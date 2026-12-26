@@ -1,17 +1,26 @@
 /** Two separate spaces: the tree I am building, and the gift tree I received. */
 import type { Progress, Role, Tree } from '../types';
 import { sameTree, treeStorage } from '../services/treeStorageService';
-import { giftBackTree } from '../data/templates';
+import { emptyTree, giftBackTree } from '../data/templates';
 import { uid } from './id';
 
-export interface Slot { tree: Tree; pristine?: boolean }
+/**
+ * What the app itself put in My Tree, untouched since: the built-in 'sample', or the 'blank' placeholder
+ * of someone who has no tree yet (shown as an empty state). Anything the user opens or edits is 'none'.
+ */
+export type Auto = 'sample' | 'blank' | 'none';
+export interface Slot { tree: Tree; pristine?: boolean; auto?: Auto }
 export interface Workspace { tab: Role; mine: Slot; partner: Slot | null }
 
 /** Each space has its own slot, so putting a tree in one never touches the other. */
-export function place(ws: Workspace, tree: Tree, role: Role, pristine = false): Workspace {
+export function place(ws: Workspace, tree: Tree, role: Role, pristine = false, lang: 'en' | 'vi' = 'vi'): Workspace {
   const slot: Slot = { tree, pristine };
-  return role === 'mine' ? { ...ws, tab: role, mine: slot } : { ...ws, tab: role, partner: slot };
+  if (role === 'mine') return { ...ws, tab: role, mine: slot };
+  // the sample was written by whoever built this app: someone who receives a gift does not get to keep it
+  return { ...ws, tab: role, partner: slot, mine: ws.mine.auto === 'sample' ? blankSlot(lang) : ws.mine };
 }
+
+export const blankSlot = (lang: 'en' | 'vi'): Slot => ({ tree: emptyTree(lang), pristine: true, auto: 'blank' });
 
 /** Keeps what `next` is about to replace (and every received gift) in the library. */
 export async function keepInLibrary(cur: Slot | null, next: Tree, role: Role, suffix: string) {

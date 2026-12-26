@@ -31,7 +31,7 @@ The app has two spaces, switched with the tabs at the top. The sidebar keeps a s
 | Build Tree | Cards first; then templates, names, look, finale message and backup in expandable sections. Drag cards on the tree to move them. |
 | Gift Gallery | In My Tree: all cards, filterable by card type or unopened. In the Received Tree tab: only the cards already opened, with an *Opened X / Y* counter. |
 | My Trees / Received Gifts | The saved list of the current tab: open, export, delete (and copy, in My Tree); paste a link or import a JSON file. |
-| Settings → Music & Ambiance | ⚙️ in the top bar, on both tabs. Holiday jazz (with an optional video backdrop), synthesised music, chimes, fireplace, snow wind. Only these built-in sounds can be played. Press Play first: browsers block autoplay. |
+| Settings → Music & Ambiance | ⚙️ in the top bar, on both tabs. Holiday jazz (with a video backdrop if a video is configured), synthesised music, chimes, fireplace, snow wind. Only these built-in sounds can be played. Press Play first: browsers block autoplay. |
 
 **Templates:** Classic Warm, Frosted Minimalist, Trip Memories (polaroids), Weekend Date Night (tiered, with an invite and love notes), Rose Romance, First Christmas Together, Winter Cabin & Cocoa, Long-Distance Love Letters, Midnight Starlight, Cozy Dalat Getaway, Beach Getaway, Year-End Gratitude. Pick one, then choose *Apply style to current tree* (silhouette, colours, lights and topper change; cards and decorations stay) or *Create new tree from template* (a fresh tree with sample cards; if the current one has unsaved changes you are asked first, and it is kept in My Trees). Edit them in `src/data/templates.ts`, or make new ones with [AI](#ai-template-generator).
 
@@ -110,7 +110,7 @@ There is no server unless you add one. A tree travels as a link or a file.
 3. **Receive:** opening the link saves the gift to the Received Tree tab and greets them with the sender's name and optional note (written in the share dialog). *Open Tree* starts Open Cards, with music unless they turn it off. A JSON file goes in through the empty Received Tree tab or *Received Gifts*. Importing from *My Trees* asks whether the file is a gift or your own backup. Until a card is opened it is left out of the gallery and the sidebar, and its polaroid photo stays off the tree.
 4. **Give back:** *Create a Tree Back* (Received Tree banner, or the finale behind the star) switches to My Tree with the names swapped and asks for a theme. It carries over none of the sender's cards. If the gift was shared as *Also edit*, *Add to it in My Tree* makes an editable copy there instead.
 
-On a device whose first visit is a gift link, My Tree starts empty instead of showing the sample.
+Someone who receives a gift and has no tree of their own finds an empty state in My Tree, with *New Tree* and *Browse Templates*; the sample is not shown to them.
 
 A visit without a share link opens My Tree. A reload stays on the current tab, and reopening a link for a gift already held shows no greeting. A broken or expired link shows a banner with paste and JSON import.
 
@@ -155,11 +155,17 @@ The sample cards are in `src/data/seed.ts`; the app opens in Vietnamese. The pho
 
 ## Music and video backdrop
 
-The default track is `public/media/holiday-jazz-ambience.mp4` (H.264/AAC), a copy of the file in `src/data/`. It is streamed, not bundled. In *Settings → Music & Ambiance* choose *Audio Only* or *Cozy Video Backdrop*; that choice, the volume and mute are remembered in the browser. If the file is missing or cannot be decoded, the app plays its synthesised music instead. Use music you have the right to use and to publish.
+The default track is `public/media/holiday-jazz-ambience.m4a` (AAC, 64 kbps, about 30 MB), committed to Git so every deployment has it. It is streamed only after Play is pressed. If it cannot be loaded the app says so and plays synthesised music. Use music you have the right to use and to publish.
 
-**Deploying:** the file is about 118 MB and `npm run build` copies it into `dist/`. That is over the per-file limits of GitHub (100 MB, so also GitHub Pages) and may exceed what Vercel or Netlify accept, depending on your plan. `*.mp4` is therefore in `.gitignore`. Either host it elsewhere (object storage or a CDN) and set `VITE_AUDIO_TRACK_URL=https://…/holiday-jazz-ambience.mp4` (the build then leaves the local copy out of `dist/`), or delete `dist/media/` before uploading and let the synthesised fallback play.
+It was made from the original video with:
 
-To use another default, set `VITE_AUDIO_TRACK_URL` (for a local file, put it in `public/` and use a relative path such as `./media/your-song.mp3`).
+```bash
+ffmpeg -i holiday-jazz-ambience.mp4 -vn -c:a aac -b:a 64k -movflags +faststart holiday-jazz-ambience.m4a
+```
+
+**Video backdrop:** *Settings → Music & Ambiance* offers *Cozy Video Backdrop* only when the track is a video. The 118 MB MP4 is too large for Git and Vercel, so host it elsewhere and set `VITE_AUDIO_TRACK_URL` to its direct `https://` file URL. For local use only, `VITE_AUDIO_TRACK_URL=./media/holiday-jazz-ambience.mp4` also works.
+
+To use another default, set `VITE_AUDIO_TRACK_URL` (for a local file, put it in `public/` and leave `public/` out of the address, for example `./media/your-song.mp3`).
 
 ## Project layout
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from './store';
 import type { Category, Role, Tree } from './types';
 import { mergeTrees } from './lib/share';
@@ -6,10 +6,11 @@ import { readShareHash, type LinkError } from './lib/link';
 import { sameTree, treeStorage } from './services/treeStorageService';
 import WelcomeGift from './components/WelcomeGift';
 import LinkErrorBanner from './components/LinkErrorBanner';
-import { TEMPLATES, applyTemplate, emptyTree } from './data/templates';
+import { TEMPLATES, applyTemplate, emptyTree, newTreeFrom, type Template } from './data/templates';
 import { concealPhotos, copyToMine, giftShell } from './lib/workspace';
 import WorkspaceTabs from './components/WorkspaceTabs';
 import PartnerEmpty from './components/PartnerEmpty';
+import MyTreeEmpty from './components/MyTreeEmpty';
 import LibraryPanel from './components/LibraryPanel';
 import ShareModal from './components/ShareModal';
 import { TemplateGrid } from './components/TemplateGallery';
@@ -30,9 +31,11 @@ import { Modal } from './components/ui';
 import UnsavedDialog from './components/UnsavedDialog';
 
 export default function App() {
-  const { t, lang, tree, role, canEdit, partner, progress, setTree, openTree, switchTab, saveToLibrary, hasUnsavedChanges, deleteTree, storageError } = useStore();
+  const { t, lang, tree, role, canEdit, partner, progress, setTree, openTree, switchTab, saveToLibrary, hasUnsavedChanges, deleteTree, storageError, mineEmpty } = useStore();
   const gift = role === 'received';
   const empty = gift && !partner;
+  const fresh = !gift && mineEmpty;
+  const audioError = useSyncExternalStore(audioEngine.subscribe, () => audioEngine.getSnapshot().error);
   const [view, setView] = useState<View>('explore');
   const [openMode, setOpenMode] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -58,6 +61,7 @@ export default function App() {
   const [composing, setComposing] = useState<Category | null>(null);
   const [askNew, setAskNew] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [browsing, setBrowsing] = useState(false);
 
   const opened = tree.cards.filter((c) => progress.opened.includes(c.id)).length;
   const unlocked = tree.cards.length > 0 && opened === tree.cards.length;
@@ -88,18 +92,21 @@ export default function App() {
     openOnArrival.current = false;
   }, [space]);
 
-  // the last gift was deleted: close whatever was open over it
+  // the last gift was deleted, or there is no tree of your own: close whatever was open over it
   useEffect(() => {
-    if (!empty) return;
+    if (!empty && !fresh) return;
     setView('explore');
     setFinale(false);
     setRendering(false);
-  }, [empty]);
+  }, [empty, fresh]);
 
   const flash = (code: string, ms = 3000) => {
     setNotice(code);
     setTimeout(() => setNotice((n) => (n === code ? '' : n)), ms);
   };
+
+  // said out loud: the settings dialog that also reports it may well be closed
+  useEffect(() => { if (audioError) flash('track-failed', 6000); }, [audioError]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
    * A tree from a partner is saved to their tab at once. From a link or a file picked in the error
@@ -115,6 +122,7 @@ export default function App() {
     setDrawer(false);
     setLinkError(null);
     setWelcome(null);
+    setBrowsing(false);
     setView('explore');
     const alreadyHeld = !!partner && partner.id === next.id && sameTree(partner, next);
     const alreadyShowing = role === 'received' && partner?.id === next.id;
@@ -199,6 +207,7 @@ export default function App() {
     setDrawer(false);
     setSharing(false);
     setGiftBack(false);
+    setBrowsing(false);
     switchTab(next);
   };
 
@@ -224,6 +233,12 @@ export default function App() {
     const tpl = TEMPLATES.find((x) => x.id === templateId) ?? TEMPLATES[0];
     setTree((x) => applyTemplate(x, tpl, true, lang));
     setGiftBack(false);
+  };
+  /** The empty state's shortcut: a first tree made from a template. */
+  const startFromTemplate = async (tpl: Template) => {
+    setBrowsing(false);
+    if (await openTree(newTreeFrom(tree, tpl, lang), 'mine')) goto('build');
+    else flash('save-failed');
   };
   const editGiftCopy = async () => {
     if (await openTree(copyToMine(tree), 'mine')) goto('build');
@@ -289,7 +304,7 @@ export default function App() {
         </div>
         {linkError && <LinkErrorBanner error={linkError} onImport={(next) => void receive(next, true)} onDismiss={() => { setLinkError(null); switchTab('mine'); }} />}
         <div role="tabpanel" className="relative min-h-0 flex-1 overflow-hidden">
-        {empty ? <PartnerEmpty onImport={(next) => void receive(next)} /> : (
+        {empty ? <PartnerEmpty onImport={(next) => void receive(next)} /> : fresh ? <MyTreeEmpty onNew={() => void newTree()} onTemplates={() => setBrowsing(true)} /> : (
         <>
         {/* side panels shrink the stage so the tree stays visible while editing */}
         <div className={`absolute inset-0 ${view === 'build' ? 'max-sm:bottom-[62%] sm:right-[372px]' : ''}`}>
@@ -356,6 +371,8 @@ export default function App() {
                 ? t('Browser storage is nearly full or blocked. Export JSON backups, then remove large media or old saved trees.', 'Bộ nhớ trình duyệt sắp đầy hoặc bị chặn. Hãy xuất JSON để sao lưu, rồi xóa bớt ảnh/âm thanh hoặc cây cũ.')
                 : notice === 'saved'
                   ? t('Saved to My Trees.', 'Đã lưu vào Cây đã lưu.')
+                  : notice === 'track-failed'
+                    ? t('The music could not be loaded. Playing the built-in music instead.', 'Không tải được bài nhạc. Đang phát nhạc dự phòng.')
                   : notice === 'save-failed'
                     ? t('Could not save: storage is full or blocked.', 'Không lưu được: bộ nhớ đầy hoặc bị chặn.')
                 : notice === 'next-gift'
@@ -404,6 +421,14 @@ export default function App() {
               {tree.fromName || '?'} → {tree.forName || '?'} · {t('Pick a theme.', 'Chọn một chủ đề.')}
             </p>
             <TemplateGrid onPick={(tpl) => pickGiftTemplate(tpl.id)} />
+          </div>
+        </Modal>
+      )}
+      {browsing && fresh && (
+        <Modal label={t('Templates', 'Mẫu cây')} onClose={() => setBrowsing(false)}>
+          <div className="space-y-3">
+            <h2 className="pr-10 font-serif text-xl font-bold">✨ {t('Pick a template', 'Chọn một mẫu')}</h2>
+            <TemplateGrid onPick={(tpl) => void startFromTemplate(tpl)} />
           </div>
         </Modal>
       )}

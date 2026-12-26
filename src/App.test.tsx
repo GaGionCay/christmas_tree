@@ -15,6 +15,8 @@ import type { Tree } from './types';
 
 // no WebGL in jsdom, so the flat tree is used; set before the app modules load
 vi.hoisted(() => {
+  // a video track, so that the backdrop can be tested too
+  vi.stubEnv('VITE_AUDIO_TRACK_URL', './media/holiday-jazz-ambience.mp4');
   HTMLCanvasElement.prototype.getContext = () => null;
   // jsdom does not play media
   HTMLMediaElement.prototype.play = () => Promise.resolve();
@@ -108,6 +110,102 @@ describe('shared link visit', () => {
     await visit(); // a new visit starts on My Tree
     expect(selectedTab()).toContain('Cây của tôi');
     expect(screen.getByRole('tab', { name: /Cây của Anh/ })).toBeTruthy();
+  });
+});
+
+describe('My Tree for someone who received a gift', () => {
+  const click = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
+  const tab = (name: RegExp) => fireEvent.click(screen.getByRole('tab', { name }));
+  const save = () => new Promise((r) => setTimeout(r, 350));
+  const emptyState = () => screen.queryByRole('heading', { name: 'Bạn chưa có cây của mình' });
+  const myTree = async () => (await treeStorage.loadDraft('mine'))!.tree;
+  const arrive = async (tree = gift()) => {
+    await visit(await linkTo(tree));
+    fireEvent.click(await screen.findByRole('button', { name: /Lưu vào Cây của/ }));
+  };
+  const expectNothingOfTheSenders = async () => {
+    expect((await myTree()).cards).toEqual([]);
+    expect((await myTree()).id).not.toBe(gift().id);
+    for (const c of seedTree('vi').cards) expect(document.body.textContent).not.toContain(c.title);
+    expect((await treeStorage.list()).filter((m) => m.role === 'mine')).toEqual([]);
+  };
+
+  it('lands on the gift tab, then shows an empty My Tree with a New Tree button', async () => {
+    await arrive();
+    expect(selectedTab()).toContain('Cây của Anh');
+    tab(/Cây của tôi/);
+    expect(emptyState()).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /Tạo cây mới/ }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /Xem các mẫu/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Trang trí cây|Kho quà tặng|Chia sẻ hoặc xuất/ })).toBeNull();
+    await save();
+    await expectNothingOfTheSenders();
+
+    cleanup();
+    await visit(); // still empty after a reload
+    expect(emptyState()).toBeTruthy();
+  });
+
+  it('takes the untouched sample away from someone who had already visited before the link', async () => {
+    await visit();
+    await save();
+    cleanup();
+    await arrive();
+    tab(/Cây của tôi/);
+    expect(emptyState()).toBeTruthy();
+    await save();
+    await expectNothingOfTheSenders();
+  });
+
+  it('clears the sample left by an older version, which did not record where it came from', async () => {
+    await treeStorage.saveDraft(seedTree('vi'), 'mine', true);
+    await treeStorage.saveDraft(gift(), 'received');
+    localStorage.setItem('merryconnect.v4.repaired', '1'); // or the unfiled gift is taken for a deleted one
+    await new Promise<void>((resolve) => {
+      const open = indexedDB.open('merryconnect');
+      open.onsuccess = () => {
+        const tx = open.result.transaction('draft', 'readwrite');
+        const store = tx.objectStore('draft');
+        const get = store.get('current');
+        get.onsuccess = () => { const { auto: _, ...old } = get.result; store.put(old, 'current'); };
+        tx.oncomplete = () => { open.result.close(); resolve(); };
+      };
+    });
+    await visit();
+    expect(emptyState()).toBeTruthy();
+  });
+
+  it('keeps a tree of the recipient’s own', async () => {
+    const own = { ...seedTree('vi'), id: 'own', title: 'My own tree' };
+    await treeStorage.saveDraft(own, 'mine');
+    await arrive();
+    tab(/Cây của tôi/);
+    expect(emptyState()).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'My own tree' })).toBeTruthy();
+    await save();
+    expect((await myTree()).id).toBe('own');
+  });
+
+  it('starts a blank tree from the empty state', async () => {
+    await arrive();
+    tab(/Cây của tôi/);
+    fireEvent.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: /Tạo cây mới/ }));
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Trang trí cây' })).toBeTruthy());
+    expect(emptyState()).toBeNull();
+    await save();
+    cleanup();
+    await visit();
+    expect(emptyState()).toBeNull();
+  });
+
+  it('starts from a template through the shortcut', async () => {
+    await arrive();
+    tab(/Cây của tôi/);
+    click(/Xem các mẫu/);
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Mẫu cây' })).getByRole('button', { name: /Kỷ niệm chuyến đi/ }));
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Trang trí cây' })).toBeTruthy());
+    await save();
+    expect((await myTree()).cards.length).toBeGreaterThan(0);
   });
 });
 
@@ -288,6 +386,8 @@ describe('deleting a tree', () => {
   it('also takes a deleted tree off My Tree, without touching a gift with the same id', async () => {
     await arrive({ ...gift(), id: 'same' });
     tab(/Cây của tôi/);
+    fireEvent.click(screen.getAllByRole('button', { name: '＋ Tạo cây mới' })[0]); // a gift recipient starts with none
+    await screen.findByRole('region', { name: 'Trang trí cây' });
     click(/Lưu vào Cây đã lưu/);
     await save();
     const mine = (await treeStorage.loadDraft('mine'))!.tree;

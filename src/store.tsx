@@ -5,7 +5,7 @@ import { sanitizeTree } from './lib/share';
 import { sameTree, treeStorage } from './services/treeStorageService';
 import { emptyTree } from './data/templates';
 import { isShareHash } from './lib/link';
-import { keepInLibrary, place, progressKey, unopenedCount, type Slot, type Workspace } from './lib/workspace';
+import { blankSlot, keepInLibrary, place, progressKey, unopenedCount, type Slot, type Workspace } from './lib/workspace';
 
 const KEY = { legacyTree: 'merryconnect.v1.tree', progress: 'merryconnect.v1.progress', lang: 'merryconnect.v2.lang', tab: 'merryconnect.v3.tab', repaired: 'merryconnect.v4.repaired' };
 
@@ -32,6 +32,8 @@ interface Store {
   role: Role;
   /** Only your own tree can be edited. */
   canEdit: boolean;
+  /** True when there is no tree of your own yet: My Tree shows an empty state. */
+  mineEmpty: boolean;
   /** The received gift, if any. */
   partner: Tree | undefined;
   /** Cards in the received gift that have not been opened. */
@@ -65,7 +67,7 @@ type AllProgress = Record<string, Progress>;
 const EMPTY: Progress = { opened: [], rsvp: {} };
 const fill = (p?: Partial<Progress>): Progress => ({ opened: p?.opened ?? [], rsvp: p?.rsvp ?? {} });
 
-/** A device whose first visit is a gift link gets an empty My Tree, so the built-in sample spoils nothing. */
+/** Someone who received a gift gets no sample in My Tree, only an empty state until they make a tree. */
 async function loadInitial(lang: Lang): Promise<Workspace> {
   const [current, received] = await Promise.all([
     treeStorage.loadDraft('mine').catch(() => null),
@@ -103,9 +105,12 @@ async function loadInitial(lang: Lang): Promise<Workspace> {
     try { mine = { tree: upgradeSample(sanitizeTree(read(KEY.legacyTree)), lang) }; }
     catch {
       const giftFirst = !!partner || isShareHash(globalThis.location?.hash ?? '');
-      mine = { tree: giftFirst ? emptyTree(lang) : seedTree(lang), pristine: true };
+      mine = giftFirst ? blankSlot(lang) : { tree: seedTree(lang), pristine: true, auto: 'sample' };
     }
   }
+  // drafts from before `auto` was recorded
+  if (mine.pristine && !mine.auto) mine = { ...mine, auto: mine.tree.cards.length ? 'sample' : 'blank' };
+  if (partner && mine.auto === 'sample') mine = blankSlot(lang);
   if (!upgraded) await moveGiftProgress(partner?.tree.id);
   try { localStorage.setItem(KEY.tab, '1'); } catch { /* checked again next time */ }
   return { tab: movedGift ? 'received' : sessionTab(), mine, partner };
@@ -149,7 +154,7 @@ function useAutosave(slot: Slot | null, role: Role, onResult: (failed: boolean) 
     const s = latest.current;
     if (!dirty.current || !s) return;
     dirty.current = false;
-    treeStorage.saveDraft(s.tree, role, s.pristine).then(
+    treeStorage.saveDraft(s.tree, role, s.pristine, s.auto).then(
       () => onResult(false),
       () => { dirty.current = true; onResult(true); },
     );
@@ -222,7 +227,7 @@ function Loaded({ initial, children }: { initial: Workspace; children: ReactNode
       // never replace a tree that could not be kept; an empty space has nothing to lose
       if (cur && !cur.pristine) return false;
     }
-    setWs((w) => place(w, next, nextRole, pristine));
+    setWs((w) => place(w, next, nextRole, pristine, lang));
     return true;
   };
 
@@ -263,6 +268,7 @@ function Loaded({ initial, children }: { initial: Workspace; children: ReactNode
     tree: localized,
     role,
     canEdit: role === 'mine',
+    mineEmpty: ws.mine.auto === 'blank',
     partner: ws.partner?.tree,
     unopened: ws.partner ? unopenedCount(ws.partner.tree, all[progressKey('received', ws.partner.tree.id)]) : 0,
     switchTab,

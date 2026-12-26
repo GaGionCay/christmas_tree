@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { useStore } from '../store';
-import { DEFAULT_TRACK, DEFAULT_TRACK_NAME, audioEngine, volumeLocked } from '../services/audioEngine';
+import { DEFAULT_TRACK, DEFAULT_TRACK_NAME, audioEngine, isVideoTrack, volumeLocked } from '../services/audioEngine';
 import { Choices, Toggle } from './ui';
 
 export default function AudioPanel() {
@@ -24,7 +24,7 @@ export default function AudioPanel() {
       <Choices label={t('Music', 'Nhạc')} value={isDefault ? 'default' : 'synth'}
         options={[{ value: 'default', label: `🎷 ${t('Holiday Jazz', 'Jazz Giáng sinh')}` }, { value: 'synth', label: `✨ ${t('Synthesised', 'Nhạc tổng hợp')}` }]}
         onChange={(v) => (v === 'default' ? use(DEFAULT_TRACK, DEFAULT_TRACK_NAME) : use('', ''))} />
-      {isDefault && (
+      {isDefault && isVideoTrack(DEFAULT_TRACK) && (
         <Choices label={t('Mode', 'Chế độ')} value={a.backdrop ? 'video' : 'audio'}
           options={[{ value: 'audio', label: t('Audio Only', 'Chỉ âm thanh') }, { value: 'video', label: t('Cozy Video Backdrop', 'Video nền ấm cúng') }]}
           onChange={(v) => audioEngine.set({ backdrop: v === 'video' })} />

@@ -18,7 +18,7 @@ export interface SidebarProps {
 }
 
 export default function Sidebar(p: SidebarProps) {
-  const { t, tree, lang, setLang, progress, role, partner } = useStore();
+  const { t, tree, lang, setLang, progress, role, partner, mineEmpty } = useStore();
   const mine = role === 'mine';
   const empty = !mine && !partner;
   const audio = useSyncExternalStore(audioEngine.subscribe, audioEngine.getSnapshot);
@@ -28,7 +28,8 @@ export default function Sidebar(p: SidebarProps) {
     ['gallery', '🎁', t('Gift Gallery', 'Kho quà tặng')],
     ['library', '📚', mine ? t('My Trees', 'Cây đã lưu') : t('Received Gifts', 'Quà đã nhận')],
   ];
-  const nav = all.filter(([id]) => !empty && (mine || id !== 'build'));
+  // with no tree of your own there is only the saved list, to restore a backup from
+  const nav = all.filter(([id]) => !empty && (mine ? !mineEmpty || id === 'library' : id !== 'build'));
   // a gift shows only what has been opened
   const known = tree.cards.filter((c) => progress.opened.includes(c.id));
   const recent = known.slice(-6).reverse();
@@ -97,7 +98,7 @@ export default function Sidebar(p: SidebarProps) {
           </button>
           <div className="min-w-0 flex-1 text-xs">
             <p className="truncate font-medium" title={audio.trackName || undefined}>{audio.trackName || 'Holiday Acoustics'}</p>
-            <p className="text-slate-400">• {audio.loading ? t('Loading…', 'Đang tải…') : audio.playing ? t('Playing', 'Đang phát') : t('Paused', 'Tạm dừng')}</p>
+            <p className="text-slate-400">• {audio.loading ? t('Loading…', 'Đang tải…') : audio.error && audio.playing ? t('Track unavailable: built-in music', 'Lỗi bài nhạc: phát nhạc dự phòng') : audio.playing ? t('Playing', 'Đang phát') : t('Paused', 'Tạm dừng')}</p>
           </div>
         </div>
         <div className="grid grid-cols-5 gap-1">

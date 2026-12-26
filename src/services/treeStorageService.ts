@@ -6,6 +6,7 @@
 import type { Role, Tree } from '../types';
 import { sanitizeTree } from '../lib/share';
 import { secretId, uid } from '../lib/id';
+import type { Auto } from '../lib/workspace';
 
 export interface TreeMeta {
   id: string;
@@ -27,6 +28,8 @@ export interface TreeRecord {
   savedAt: string;
   /** The built-in sample that nobody has touched: not worth keeping in the library. */
   pristine?: boolean;
+  /** See `Slot.auto`. Missing only in drafts saved by older versions. */
+  auto?: Auto;
 }
 
 export const sameTree = (a: Tree, b: Tree) => JSON.stringify(sanitizeTree(a)) === JSON.stringify(sanitizeTree(b));
@@ -118,7 +121,7 @@ function parseRecord(v: unknown): TreeRecord | null {
   const r = v as (Partial<TreeRecord> & { origin?: unknown }) | undefined;
   if (!r?.tree) return null;
   try {
-    return { tree: sanitizeTree(r.tree), role: roleOf(r), savedAt: String(r.savedAt ?? ''), pristine: r.pristine === true };
+    return { tree: sanitizeTree(r.tree), role: roleOf(r), savedAt: String(r.savedAt ?? ''), pristine: r.pristine === true, auto: r.auto };
   } catch { return null; }
 }
 
@@ -196,9 +199,9 @@ export const treeStorage = {
     try { return parseRecord(JSON.parse(localStorage.getItem(slot.fallback) ?? 'null')); } catch { return null; }
   },
 
-  async saveDraft(tree: Tree, role: Role, pristine = false) {
+  async saveDraft(tree: Tree, role: Role, pristine = false, auto: Auto = 'none') {
     const slot = draftSlot(role);
-    const record: TreeRecord = { tree, role, pristine, savedAt: new Date().toISOString() };
+    const record: TreeRecord = { tree, role, pristine, auto, savedAt: new Date().toISOString() };
     if (hasIdb()) {
       try {
         await run('draft', 'readwrite', (s) => s.put(record, slot.key));

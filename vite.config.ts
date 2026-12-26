@@ -37,25 +37,26 @@ function devApi(mode: string): Plugin {
   };
 }
 
-/** With the music hosted elsewhere, the 118 MB copy from public/ is left out of dist/. */
-function dropHostedTrack(mode: string): Plugin {
+/** The 118 MB video in public/ is copied into dist/ only when VITE_AUDIO_TRACK_URL asks for that very file. */
+function dropUnusedVideo(mode: string): Plugin {
   let outDir = '';
-  let hosted = false;
+  let used = false;
   return {
-    name: 'merryconnect-drop-hosted-track',
+    name: 'merryconnect-drop-unused-video',
     apply: 'build',
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir);
-      hosted = /^https?:\/\//i.test(loadEnv(mode, config.root).VITE_AUDIO_TRACK_URL ?? '');
+      const track = loadEnv(mode, config.root).VITE_AUDIO_TRACK_URL ?? '';
+      used = !/^https?:/i.test(track) && track.includes('holiday-jazz-ambience.mp4');
     },
     async closeBundle() {
-      if (hosted) await rm(resolve(outDir, 'media/holiday-jazz-ambience.mp4'), { force: true });
+      if (!used) await rm(resolve(outDir, 'media/holiday-jazz-ambience.mp4'), { force: true });
     },
   };
 }
 
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [react(), tailwindcss(), devApi(mode), dropHostedTrack(mode)],
+  plugins: [react(), tailwindcss(), devApi(mode), dropUnusedVideo(mode)],
   build: { chunkSizeWarningLimit: 1200 },
 }));

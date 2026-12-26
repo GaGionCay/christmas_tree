@@ -1,6 +1,6 @@
 /**
- * Background music. The default is the holiday jazz video in public/media, streamed by one <video>
- * element that also serves as the optional backdrop. A soundscape synthesised with Web Audio takes
+ * Background music. The default is the holiday jazz track in public/media, streamed by one <video>
+ * element that also serves as the optional backdrop when the track is a video. A soundscape synthesised with Web Audio takes
  * over when no track can be played, and supplies the fireplace, wind and card chimes.
  */
 export interface AudioState {
@@ -20,8 +20,17 @@ export interface AudioState {
   backdrop: boolean;
 }
 
-export const DEFAULT_TRACK: string = import.meta.env.VITE_AUDIO_TRACK_URL || './media/holiday-jazz-ambience.mp4';
-export const DEFAULT_TRACK_NAME = DEFAULT_TRACK.endsWith('holiday-jazz-ambience.mp4') ? 'Cozy Christmas Bookstore Café • Holiday Jazz' : '';
+/** Audio only and small enough for Git, so every deployment has it. The 118 MB video does not fit. */
+export const BUNDLED_TRACK = './media/holiday-jazz-ambience.m4a';
+
+/** VITE_AUDIO_TRACK_URL, forgiving stray quotes and a `public/` prefix, which is not part of the address. */
+export const resolveTrack = (configured?: string) =>
+  configured?.trim().replace(/^["']|["']$/g, '').replace(/^(\.?\/)?public\//, './') || BUNDLED_TRACK;
+
+export const isVideoTrack = (url: string) => /\.(mp4|webm)([?#]|$)/i.test(url);
+
+export const DEFAULT_TRACK: string = resolveTrack(import.meta.env.VITE_AUDIO_TRACK_URL);
+export const DEFAULT_TRACK_NAME = /holiday-jazz-ambience\.\w+$/.test(DEFAULT_TRACK) ? 'Cozy Christmas Bookstore Café • Holiday Jazz' : '';
 /** iPhone and iPad ignore a media element's volume: only the side buttons change it. */
 export const volumeLocked = (() => {
   if (typeof document === 'undefined') return false;
@@ -30,7 +39,7 @@ export const volumeLocked = (() => {
   return probe.volume !== 0.5;
 })();
 
-export const videoShown = (s: AudioState) => s.backdrop && s.trackUrl === DEFAULT_TRACK;
+export const videoShown = (s: AudioState) => s.backdrop && s.trackUrl === DEFAULT_TRACK && isVideoTrack(s.trackUrl);
 
 const PREFS_KEY = 'merryconnect.v1.audio';
 function loadPrefs(): Partial<Pick<AudioState, 'volume' | 'muted' | 'backdrop'>> {
@@ -86,9 +95,7 @@ class AudioEngine {
     el.playsInline = true;
     el.preload = 'none';
     el.onerror = () => {
-      const failed = el.dataset.url;
-      if (!failed || failed !== this.state.trackUrl) return;
-      this.set({ trackUrl: '', trackName: '', error: 'track', loading: false }); // the synthesiser takes over
+      this.fail(el.dataset.url);
     };
     el.onwaiting = () => { if (this.state.playing) this.set({ loading: true }); };
     el.onplaying = () => { if (this.state.loading) this.set({ loading: false }); };
@@ -102,6 +109,12 @@ class AudioEngine {
     };
     this.apply();
     return el;
+  }
+
+  /** The track cannot be played (missing, blocked, unknown format): the synthesiser takes over. */
+  private fail(url?: string) {
+    if (!url || url !== this.state.trackUrl) return;
+    this.set({ trackUrl: '', trackName: '', error: 'track', loading: false });
   }
 
   /** Silences the background while a voice note is recorded or played; call the result to resume. */
@@ -119,8 +132,16 @@ class AudioEngine {
     } else {
       this.init();
       const resumed = this.ctx?.resume();
+      const { muted, volume, trackUrl, error } = this.state;
       // no await before this: browsers only allow playback started directly by the tap
-      this.set({ playing: true, error: '' });
+      this.set({
+        playing: true,
+        error: '',
+        // pressing Play asks to hear something, whatever was remembered from last time
+        ...((muted || !volume) && { muted: false, volume: volume || 0.6 }),
+        // try a failed track again: the network may be back
+        ...(!trackUrl && error === 'track' && { trackUrl: DEFAULT_TRACK, trackName: DEFAULT_TRACK_NAME }),
+      });
       await resumed;
     }
   }
@@ -212,7 +233,11 @@ class AudioEngine {
     el.volume = s.volume;
     el.muted = s.muted;
     if (s.playing && s.trackUrl && !this.holds.size) {
-      el.play().catch((e: DOMException) => { if (e.name === 'NotAllowedError') this.set({ playing: false }); });
+      const url = s.trackUrl;
+      el.play()?.catch((e: DOMException) => {
+        if (e.name === 'NotAllowedError') this.set({ playing: false, loading: false });
+        else if (e.name === 'NotSupportedError') this.fail(url);
+      });
     } else el.pause();
   }
 
