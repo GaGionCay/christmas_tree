@@ -1,0 +1,112 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { handleGenerate, type Env } from '../../server/generateTemplate';
+import { TEMPLATES, newTreeFrom, emptyTree } from '../data/templates';
+import { sanitizeGeneratedTemplate, toTemplate } from './generatedTemplate';
+import { sanitizeTree } from './share';
+import { TOPPERS } from './toppers';
+import { TOPPER_IDS } from './generatedTemplate';
+
+describe('generated template schema', () => {
+  it('replaces bad colours and enums with safe defaults and drops unknown fields', () => {
+    const out = sanitizeGeneratedTemplate({
+      name: `  Snow\u0000 ${'x'.repeat(100)}`, silhouette: 'cube', foliageColor: 'red', lightColor: '#ABCDEF',
+      accentColor: 'url(javascript:1)', topper: 'skull', script: '<x>',
+      starterCards: [
+        { category: 'voucher', shape: 'bomb', title: 'A', message: 5, image: 'data:x' },
+        { category: 'invite', title: 'B', slots: ['one', 2, ''] },
+        { title: '' }, null,
+        ...Array.from({ length: 10 }, () => ({ title: 'more' })),
+      ],
+    });
+    expect(Object.keys(out).sort()).toEqual(['accentColor', 'description', 'foliageColor', 'lightColor', 'name', 'silhouette', 'starterCards', 'topper']);
+    expect([out.silhouette, out.foliageColor, out.lightColor, out.accentColor, out.topper]).toEqual(['pine', '#146c43', '#abcdef', '#c8102e', 'star']);
+    expect(out.name).toHaveLength(40);
+    expect(out.name).not.toContain('\u0000');
+    expect(out.starterCards).toHaveLength(6);
+    expect(out.starterCards[0]).toEqual({ category: 'wish', shape: 'envelope', title: 'A', message: '' });
+    expect(out.starterCards[1].slots).toEqual(['one']);
+  });
+
+  it.each([null, 'text', [], {}])('always yields a usable template (%j)', (input) => {
+    const tree = newTreeFrom(emptyTree('en'), toTemplate(sanitizeGeneratedTemplate(input, 'en'), 'x'), 'en');
+    expect(sanitizeTree(tree).cards).toHaveLength(1);
+    expect(tree.colors).toEqual({ foliage: '#146c43', lights: '#ffc56b', ornaments: '#c8102e' });
+  });
+
+  it('offers the same toppers as the app', () => {
+    expect([...TOPPER_IDS].sort()).toEqual(TOPPERS.map((x) => x.id).sort());
+    expect(TEMPLATES.every((t) => TOPPER_IDS.includes(t.look.topper))).toBe(true);
+  });
+});
+
+describe('provider fallback', () => {
+  const keys: Env = { OPENROUTER_API_KEY: 'or-key', GEMINI_API_KEY: 'g-key', OPENROUTER_MODEL: 'some/model', GEMINI_MODEL: 'gem' };
+  const template = JSON.stringify({ name: 'T', silhouette: 'wood' });
+  const openOk = () => Response.json({ choices: [{ message: { content: `\`\`\`json\n${template}\n\`\`\`` } }] });
+  const geminiOk = () => Response.json({ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { text: template }] } }] });
+  const status = (code: number) => () => new Response('secret upstream detail', { status: code });
+
+  const run = async (answers: (() => Response)[], env = keys, body: unknown = { prompt: 'snow', lang: 'en' }) => {
+    const fetcher = vi.fn(async (_url: string, _init: RequestInit) => answers[fetcher.mock.calls.length - 1]());
+    const res = await handleGenerate(new Request('http://x/api', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }), env, fetcher as unknown as typeof fetch);
+    return { status: res.status, body: await res.json(), fetcher };
+  };
+
+  beforeEach(() => vi.spyOn(console, 'warn').mockImplementation(() => {}));
+  afterEach(() => vi.restoreAllMocks());
+
+  it('uses OpenRouter first, with the configured model', async () => {
+    const out = await run([openOk]);
+    expect([out.status, out.body.provider, out.body.silhouette]).toEqual([200, 'openrouter', 'wood']);
+    expect(out.fetcher).toHaveBeenCalledTimes(1);
+    const [url, init] = out.fetcher.mock.calls[0];
+    expect(url).toContain('openrouter.ai');
+    expect(JSON.parse(init.body as string)).toMatchObject({ model: 'some/model', reasoning: { enabled: false } });
+  });
+
+  it.each([
+    ['429', status(429)], ['402', status(402)], ['500', status(500)], ['503', status(503)],
+    ['a timeout', () => { throw new DOMException('slow', 'TimeoutError'); }],
+    ['a network error', () => { throw new TypeError('fetch failed'); }],
+    ['an error inside a 200', () => Response.json({ error: { code: 429 } })],
+    ['a reply that is not JSON', () => Response.json({ choices: [{ message: { content: 'sorry' } }] })],
+  ] as [string, () => Response][])('falls back to Gemini on %s', async (_, first) => {
+    const out = await run([first, geminiOk]);
+    expect([out.status, out.body.provider, out.body.name]).toEqual([200, 'gemini', 'T']);
+    const [url, init] = out.fetcher.mock.calls[1];
+    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gem:generateContent');
+    expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe('g-key');
+  });
+
+  it('asks again without the reasoning setting when a model refuses it', async () => {
+    const out = await run([status(400), openOk]);
+    expect([out.status, out.body.provider]).toEqual([200, 'openrouter']);
+    expect(JSON.parse(out.fetcher.mock.calls[1][1].body as string)).not.toHaveProperty('reasoning');
+  });
+
+  it.each([400, 401, 403])('does not fall back on %i, and hides the upstream reply', async (code) => {
+    const out = await run([status(code), status(code)]);
+    expect([out.status, out.body]).toEqual([502, { error: 'provider_error' }]);
+    expect(out.fetcher.mock.calls.every(([url]) => url.includes('openrouter.ai'))).toBe(true);
+  });
+
+  it('reports when both fail', async () => {
+    expect((await run([status(500), status(429)])).body).toEqual({ error: 'rate_limited' });
+    expect((await run([status(429), status(500)])).body).toEqual({ error: 'unavailable' });
+  });
+
+  it('works with a single key and says so when there is none', async () => {
+    expect((await run([geminiOk], { GEMINI_API_KEY: 'g' })).body.provider).toBe('gemini');
+    const none = await run([], {});
+    expect([none.status, none.body]).toEqual([503, { error: 'no_keys' }]);
+    expect((await run([], { AI_TEMPLATE_MOCK: '1' })).body.provider).toBe('mock');
+  });
+
+  it('rejects empty, oversized and non-JSON requests without calling a provider', async () => {
+    for (const body of [{}, { prompt: '  ' }, { prompt: 'x'.repeat(301) }]) expect((await run([], keys, body)).status).toBe(400);
+    const plain = await handleGenerate(new Request('http://x/api', { method: 'POST', body: '{"prompt":"a"}' }), keys);
+    expect(plain.status).toBe(415);
+  });
+});

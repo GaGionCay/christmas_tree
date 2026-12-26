@@ -1,0 +1,230 @@
+/**
+ * Background music. The default is the holiday jazz video in public/media, streamed by one <video>
+ * element that also serves as the optional backdrop. A soundscape synthesised with Web Audio takes
+ * over when no track can be played, and supplies the fireplace, wind and card chimes.
+ */
+export interface AudioState {
+  playing: boolean;
+  muted: boolean;
+  volume: number;
+  pad: boolean;
+  chimes: boolean;
+  fireplace: boolean;
+  snowfall: boolean;
+  trackUrl: string;
+  trackName: string;
+  error: string;
+  /** Asked to play but still downloading, as on a slow mobile network. */
+  loading: boolean;
+  /** Show the track's video behind the app. */
+  backdrop: boolean;
+}
+
+export const DEFAULT_TRACK: string = import.meta.env.VITE_AUDIO_TRACK_URL || './media/holiday-jazz-ambience.mp4';
+export const DEFAULT_TRACK_NAME = DEFAULT_TRACK.endsWith('holiday-jazz-ambience.mp4') ? 'Cozy Christmas Bookstore Café • Holiday Jazz' : '';
+/** iPhone and iPad ignore a media element's volume: only the side buttons change it. */
+export const volumeLocked = (() => {
+  if (typeof document === 'undefined') return false;
+  const probe = document.createElement('video');
+  probe.volume = 0.5;
+  return probe.volume !== 0.5;
+})();
+
+export const videoShown = (s: AudioState) => s.backdrop && s.trackUrl === DEFAULT_TRACK;
+
+const PREFS_KEY = 'merryconnect.v1.audio';
+function loadPrefs(): Partial<Pick<AudioState, 'volume' | 'muted' | 'backdrop'>> {
+  try {
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}');
+    return {
+      ...(typeof p.volume === 'number' && p.volume >= 0 && p.volume <= 1 && { volume: p.volume }),
+      ...(typeof p.muted === 'boolean' && { muted: p.muted }),
+      ...(typeof p.backdrop === 'boolean' && { backdrop: p.backdrop }),
+    };
+  } catch { return {}; }
+}
+
+const CHORDS = [[196, 246.94, 293.66], [174.61, 220, 261.63], [164.81, 196, 246.94], [146.83, 196, 246.94]];
+const PENTA = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+
+class AudioEngine {
+  state: AudioState = {
+    playing: false, muted: false, volume: 0.6, pad: true, chimes: true,
+    fireplace: false, snowfall: false,
+    trackUrl: DEFAULT_TRACK, trackName: DEFAULT_TRACK_NAME, error: '', loading: false, backdrop: false,
+    ...loadPrefs(),
+  };
+  private listeners = new Set<() => void>();
+  private ctx?: AudioContext;
+  private master?: GainNode;
+  private buses = {} as Record<'pad' | 'chimes' | 'fireplace' | 'snowfall', GainNode>;
+  private timer = 0;
+  private nextChord = 0;
+  private nextChime = 0;
+  private chord = 0;
+  private element?: HTMLVideoElement;
+  private holds = new Set<symbol>();
+
+  subscribe = (fn: () => void) => { this.listeners.add(fn); return () => void this.listeners.delete(fn); };
+  getSnapshot = () => this.state;
+
+  set(patch: Partial<AudioState>) {
+    this.state = { ...this.state, ...patch };
+    if ('volume' in patch || 'muted' in patch || 'backdrop' in patch) {
+      const { volume, muted, backdrop } = this.state;
+      try { localStorage.setItem(PREFS_KEY, JSON.stringify({ volume, muted, backdrop })); } catch { /* kept for this visit only */ }
+    }
+    this.apply();
+    this.listeners.forEach((f) => f());
+  }
+
+  /** The one media element. Nothing is downloaded until the user presses Play. */
+  media(): HTMLVideoElement {
+    if (this.element) return this.element;
+    const el = (this.element = document.createElement('video'));
+    el.loop = true;
+    el.playsInline = true;
+    el.preload = 'none';
+    el.onerror = () => {
+      const failed = el.dataset.url;
+      if (!failed || failed !== this.state.trackUrl) return;
+      this.set({ trackUrl: '', trackName: '', error: 'track', loading: false }); // the synthesiser takes over
+    };
+    el.onwaiting = () => { if (this.state.playing) this.set({ loading: true }); };
+    el.onplaying = () => { if (this.state.loading) this.set({ loading: false }); };
+    // a phone call, unplugged headphones or a locked screen pauses the element behind our back
+    el.onpause = () => {
+      const { playing, muted, trackUrl } = this.state;
+      // browsers pause muted video in a hidden tab and resume it themselves
+      if (!playing || this.holds.size || !el.paused || el.error || el.dataset.url !== trackUrl || (muted && document.hidden)) return;
+      this.set({ playing: false, loading: false });
+      void this.ctx?.suspend();
+    };
+    this.apply();
+    return el;
+  }
+
+  /** Silences the background while a voice note is recorded or played; call the result to resume. */
+  hold(): () => void {
+    const key = Symbol();
+    this.holds.add(key);
+    this.apply();
+    return () => { if (this.holds.delete(key)) this.apply(); };
+  }
+
+  async toggle() {
+    if (this.state.playing) {
+      this.set({ playing: false, loading: false });
+      await this.ctx?.suspend();
+    } else {
+      this.init();
+      const resumed = this.ctx?.resume();
+      // no await before this: browsers only allow playback started directly by the tap
+      this.set({ playing: true, error: '' });
+      await resumed;
+    }
+  }
+
+  private init() {
+    if (this.ctx || typeof AudioContext === 'undefined') return;
+    const ctx = (this.ctx = new AudioContext());
+    this.master = ctx.createGain();
+    this.master.connect(ctx.destination);
+    for (const k of ['pad', 'chimes', 'fireplace', 'snowfall'] as const) {
+      this.buses[k] = ctx.createGain();
+      this.buses[k].connect(this.master);
+    }
+    const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
+    const crackle = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
+    const n = noise.getChannelData(0);
+    const c = crackle.getChannelData(0);
+    let burst = 0;
+    for (let i = 0; i < n.length; i++) {
+      n[i] = Math.random() * 2 - 1;
+      if (Math.random() < 0.00012) burst = 0.3 + Math.random() * 0.7;
+      c[i] = (Math.random() * 2 - 1) * burst;
+      burst *= 0.992;
+    }
+    const loop = (buf: AudioBuffer, type: BiquadFilterType, freq: number, gain: number, out: GainNode) => {
+      const src = ctx.createBufferSource();
+      const f = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      src.buffer = buf; src.loop = true;
+      f.type = type; f.frequency.value = freq; g.gain.value = gain;
+      src.connect(f).connect(g).connect(out);
+      src.start();
+    };
+    loop(noise, 'lowpass', 260, 0.12, this.buses.fireplace);
+    loop(crackle, 'highpass', 900, 0.22, this.buses.fireplace);
+    loop(noise, 'bandpass', 500, 0.05, this.buses.snowfall);
+    this.nextChord = this.nextChime = ctx.currentTime + 0.1;
+    this.timer = window.setInterval(() => this.schedule(), 250);
+  }
+
+  private tone(freq: number, at: number, dur: number, peak: number, out: AudioNode, type: OscillatorType = 'sine') {
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(peak, at + Math.min(dur * 0.35, type === 'sine' ? 0.02 : 2));
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(g).connect(out);
+    osc.start(at);
+    osc.stop(at + dur + 0.05);
+  }
+
+  private schedule() {
+    const ctx = this.ctx!;
+    if (!this.state.playing) return;
+    if (ctx.currentTime + 1 > this.nextChord) {
+      for (const f of CHORDS[this.chord++ % CHORDS.length]) {
+        this.tone(f, this.nextChord, 8, 0.05, this.buses.pad, 'triangle');
+        this.tone(f * 1.004, this.nextChord, 8, 0.03, this.buses.pad, 'triangle');
+      }
+      this.nextChord += 6.5;
+    }
+    if (ctx.currentTime + 1 > this.nextChime) {
+      this.tone(PENTA[Math.floor(Math.random() * PENTA.length)], this.nextChime, 2.4, 0.06, this.buses.chimes);
+      this.nextChime += 1.2 + Math.random() * 2.6;
+    }
+  }
+
+  private apply() {
+    const s = this.state;
+    if (this.master) {
+      this.master.gain.value = s.muted || this.holds.size ? 0 : s.volume;
+      const hasTrack = !!s.trackUrl;
+      this.buses.pad.gain.value = s.pad && !hasTrack ? 1 : 0;
+      // random chimes would clash with the jazz; card chimes go straight to master and still sound
+      this.buses.chimes.gain.value = s.chimes && s.trackUrl !== DEFAULT_TRACK ? 1 : 0;
+      this.buses.fireplace.gain.value = s.fireplace ? 1 : 0;
+      this.buses.snowfall.gain.value = s.snowfall ? 1 : 0;
+    }
+    const el = this.element ?? (s.playing && s.trackUrl && typeof document !== 'undefined' ? this.media() : undefined);
+    if (!el) return;
+    if ((el.dataset.url ?? '') !== s.trackUrl) {
+      el.pause();
+      el.dataset.url = s.trackUrl;
+      if (s.trackUrl) el.src = s.trackUrl;
+    }
+    el.volume = s.volume;
+    el.muted = s.muted;
+    if (s.playing && s.trackUrl && !this.holds.size) {
+      el.play().catch((e: DOMException) => { if (e.name === 'NotAllowedError') this.set({ playing: false }); });
+    } else el.pause();
+  }
+
+  /** Little arpeggio for opening cards and the finale; silent unless the user started audio. */
+  chime(big = false) {
+    if (!this.ctx || !this.state.playing || !this.master) return;
+    const notes = big ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568] : [783.99, 1046.5];
+    notes.forEach((f, i) => this.tone(f, this.ctx!.currentTime + i * 0.11, 1.6, 0.14, this.master!));
+  }
+
+  dispose() { clearInterval(this.timer); void this.ctx?.close(); this.element?.pause(); this.element?.remove(); }
+}
+
+export const audioEngine = new AudioEngine();
+if (import.meta.hot) import.meta.hot.dispose(() => audioEngine.dispose());

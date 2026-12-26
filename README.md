@@ -1,0 +1,179 @@
+# MerryConnect · Holiday Wishes
+
+Christmas trees that two people make for each other: start from a template, hang cards on a 3D tree, send it, open the cards one by one, answer invites, and make a tree back. English and Vietnamese (toggle at the top of the sidebar).
+
+## Setup
+
+Requires Node.js 20.19+ (22 LTS recommended).
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm test           # unit tests
+npm run build      # type-check + production build into dist/
+npm run preview    # serve the build
+```
+
+`dist/` is a static site; any static host works. Serve it over **HTTPS**: the microphone and clipboard are blocked on plain HTTP (except `localhost`). To try it on a phone on your Wi-Fi, run `npm run dev -- --host`.
+
+## Using it
+
+The app has two spaces, switched with the tabs at the top. The sidebar keeps a small playback bar (play, mute); everything else about sound is in Settings. Each keeps its own tree, saved list and progress.
+
+- **My Tree** (gold): building and sending. Templates, editing, Save, Share, JSON and 3D picture export.
+- **Received Tree** (*Cây tặng*; rose; named after the sender once a gift is loaded): opening cards, RSVP and the star finale, with no editing. The badge counts unopened cards. Until a gift is loaded it offers *paste a link* and *import JSON*.
+
+| Area | What it does |
+| --- | --- |
+| Explore Tree | Drag to rotate, scroll or pinch to zoom, hover for a preview, click a tag to open it. |
+| Open Cards | Dims the tree and shows progress. Unopened cards glow and pulse, opened ones are dimmed but can be read again. Tap a card to open it, `Esc` leaves. |
+| New Tree | My Tree only, at the top of the sidebar: starts a blank tree with the same names and card types. With unsaved changes you can save it to My Trees first, create without saving, or cancel. |
+| Build Tree | Cards first; then templates, names, look, finale message and backup in expandable sections. Drag cards on the tree to move them. |
+| Gift Gallery | In My Tree: all cards, filterable by card type or unopened. In the Received Tree tab: only the cards already opened, with an *Opened X / Y* counter. |
+| My Trees / Received Gifts | The saved list of the current tab: open, export, delete (and copy, in My Tree); paste a link or import a JSON file. |
+| Settings → Music & Ambiance | ⚙️ in the top bar, on both tabs. Holiday jazz (with an optional video backdrop), synthesised music, chimes, fireplace, snow wind. Only these built-in sounds can be played. Press Play first: browsers block autoplay. |
+
+**Templates:** Classic Warm, Frosted Minimalist, Trip Memories (polaroids), Weekend Date Night (tiered, with an invite and love notes), Rose Romance, First Christmas Together, Winter Cabin & Cocoa, Long-Distance Love Letters, Midnight Starlight, Cozy Dalat Getaway, Beach Getaway, Year-End Gratitude. Pick one, then choose *Apply style to current tree* (silhouette, colours, lights and topper change; cards and decorations stay) or *Create new tree from template* (a fresh tree with sample cards; if the current one has unsaved changes you are asked first, and it is kept in My Trees). Edit them in `src/data/templates.ts`, or make new ones with [AI](#ai-template-generator).
+
+**Invites** have a date, time, place and optional time slots. The recipient accepts or declines on the card.
+
+**Look:** *Build Tree → Lights & decorations* has presets plus a hue slider, colour picker and hex field for the foliage, the fairy lights and the ornaments, and a choice of toppers (star, crystal snowflake, angel, ribbon bow, crescent moon, bell, heart).
+
+**Card types:** memories, wishes and invites are built in. Add your own (name, icon, colour) in *Build Tree → Card Types* or from the card form. They belong to the tree, so they travel in links and JSON. Deleting a type that is in use asks where to move its cards. Single cards (memory, wish, invite or your own type, with optional photo and voice note) are added, edited, reordered and placed in *Build Tree → Cards on Tree*. Voucher cards from older versions are turned into wishes when loaded.
+
+**Voice notes:** each card holds one audio: record up to 5 minutes, upload a file or paste a link, and listen before saving. *Replace* or *Remove* it to attach another. Recording needs `https://` or `localhost` (not a plain `http://` address such as `npm run dev -- --host` opened on a phone). **Links cannot carry recordings:** send the JSON file, or configure cloud storage for short links. A recording made in one browser may not play in an old one; MP4/AAC is used where the browser can record it.
+
+The topper stays locked until every card has been opened, then reveals the finale: a summary of all the cards, each of which opens again from there.
+
+Delete a tree from its saved list, or a gift with 🗑 on the Received Tree tab. It also leaves the screen; the newest remaining one takes its place, or the empty state. For a gift this forgets opened cards and replies, so opening its link again starts fresh.
+
+## AI template generator
+
+*Build Tree → Templates → Generate with AI* turns a short description into a template: preview it, apply or create as above, and optionally keep it under *My templates* (stored in this browser).
+
+This is the only part that needs a server: `api/generate-template.ts`, a Vercel Function. The keys stay there.
+
+| variable | meaning |
+| --- | --- |
+| `OPENROUTER_API_KEY` | tried first |
+| `OPENROUTER_MODEL` | default `google/gemini-3.8-flash` |
+| `GEMINI_API_KEY` | fallback, or the only provider if there is no OpenRouter key |
+| `GEMINI_MODEL` | default `gemini-3.5-flash-lite` |
+
+Gemini is tried when OpenRouter answers 402, 408, 429 or 5xx, takes over 25 s, cannot be reached, or returns something that is not JSON. A rejected key or request (400, 401, 403, …) is reported instead. The reply is checked field by field: bad colours, shapes and names are replaced with safe defaults.
+
+OpenRouter is asked not to use hidden reasoning, which can take most of a minute; a model that insists on it is asked again without that setting. If requests time out, pick a smaller or *lite* model.
+
+**Local development:** put the variables in `.env.local` and run `npm run dev`; the dev server answers `/api/generate-template` itself (restart after editing). Without keys the app says that AI is not set up. To try the UI with no keys or cost, set `AI_TEMPLATE_MOCK=1`. `npm run preview` and static hosts have no endpoint.
+
+**Deploying:** import the project into Vercel (framework preset *Vite*) and add the variables in the project settings. See the note on the large music file below.
+
+**Cost and abuse:** the endpoint has no login or rate limit, so anyone who finds your site can spend your quota. Set a spending limit on both accounts, or add rate limiting in your host's firewall. The description you type is sent to the provider.
+
+## Why there is no backend
+
+Apart from the optional AI generator, there is none. For one couple, the link or JSON file is the whole delivery: the tree is inside it, the app is static files, and everything else stays in each browser. There is nothing to run, pay for or secure. Add a server when you need one of these:
+
+- **Short links with heavy media.** Links leave out uploaded photos and audio, so today those travel as a JSON file.
+- **Two-way sync.** Edits, opened cards and RSVPs do not flow back.
+- **Spoiler protection enforced by a server.** Hidden titles and the star lock are courtesy only: anyone with the link or file can read every card.
+
+The optional REST adapter below covers the first one.
+
+## Where trees are kept
+
+- The tree on screen and your saved trees are in **IndexedDB**, so photos and audio keep their quality. A small listing index, opened/RSVP state and the language are in `localStorage`.
+- Uploads: up to 25 MB per file. Photos keep the original file unless it is over 8 MB, over 3000 px, or not JPG/PNG/WebP/GIF. Voice notes record up to 5 minutes.
+- Everything stays in that one browser. Clearing site data deletes it, so keep JSON backups.
+- A tree from the previous version of the app is migrated automatically; the old copy is left in place.
+
+### Optional cloud backend
+
+Set `VITE_STORAGE_API_URL` (and optionally `VITE_STORAGE_API_KEY`) to mirror saved trees to your own server and to get short share links that carry all media. The server implements:
+
+| request | does |
+| --- | --- |
+| `PUT /trees/:id` | stores the JSON body |
+| `GET /trees/:id` | returns it |
+| `DELETE /trees/:id` | deletes it |
+
+It needs CORS for your site, and a body limit large enough for photos (tens of MB). The key is compiled into the site, so anyone who can open the app can read it: protect the server some other way if that matters. It mirrors saves; it does not sync the library between devices. For Supabase or Firebase, implement `RemoteTreeAdapter` in `src/services/treeStorageService.ts` (not included).
+
+## Giving and giving back
+
+There is no server unless you add one. A tree travels as a link or a file.
+
+1. **Build:** start from a template and make it yours.
+2. **Send:** *Build Tree → Create & Share Tree*. Choose whether they can only view or also edit, then:
+   - **Link / code:** the tree is compressed into the URL after `#`, which is not sent to the web host. Uploaded photos and recordings are **left out** (the dialog tells you); bundled and `https://` media are kept. The app must be deployed somewhere they can reach.
+   - **JSON file:** everything, including uploaded media.
+3. **Receive:** opening the link saves the gift to the Received Tree tab and greets them with the sender's name and optional note (written in the share dialog). *Open Tree* starts Open Cards, with music unless they turn it off. A JSON file goes in through the empty Received Tree tab or *Received Gifts*. Importing from *My Trees* asks whether the file is a gift or your own backup. Until a card is opened it is left out of the gallery and the sidebar, and its polaroid photo stays off the tree.
+4. **Give back:** *Create a Tree Back* (Received Tree banner, or the finale behind the star) switches to My Tree with the names swapped and asks for a theme. It carries over none of the sender's cards. If the gift was shared as *Also edit*, *Add to it in My Tree* makes an editable copy there instead.
+
+On a device whose first visit is a gift link, My Tree starts empty instead of showing the sample.
+
+A visit without a share link opens My Tree. A reload stays on the current tab, and reopening a link for a gift already held shows no greeting. A broken or expired link shows a banner with paste and JSON import.
+
+Changes do not sync: send a new link or file after editing. Opened cards and RSVPs stay on the recipient's device.
+
+Notes:
+
+- Anyone with a link or file can read every card in it. Treat it as private.
+- View-only and the star lock are rules between two people, not security.
+- Anyone who opens your deployed app without a gift link sees the built-in sample (its cards and photo) in My Tree.
+
+## RSVP answers
+
+An invite answer is saved on the recipient's device only. Nothing is sent to the builder, so the recipient tells them directly.
+
+## 3D images and the AI render service
+
+*Generate 3D Image* renders a 1600×2000 PNG with bloom from one of four angles, with an optional frame, entirely in the browser. Without WebGL it draws a flat illustration instead.
+
+To add an AI render, set these in `.env.local` and restart or rebuild:
+
+```bash
+VITE_RENDER_API_URL=https://your-proxy.example.com/render
+VITE_RENDER_API_KEY=            # optional, sent as "Authorization: Bearer …"
+```
+
+An **Enhance with AI** button appears. The adapter in `src/services/treeRenderService.ts` sends `POST multipart/form-data`:
+
+| field | content |
+| --- | --- |
+| `image` | the unframed PNG snapshot |
+| `prompt` | a text description of the tree's style |
+| `scene` | JSON: style, palette, lights, topper, category and shape of each item |
+
+Card text, names and card photos are not sent (polaroids are blank in this snapshot). Reply with an `image/*` body, or JSON `{ "imageUrl": "…" }` or `{ "imageBase64": "…" }` (PNG). On an error or after 90 s the local render is shown instead. An `imageUrl` must allow CORS.
+
+Vendor APIs differ and none is wired in. Either put a small proxy in front that translates the request above, or replace `httpRenderAdapter` with your own `TreeRenderAdapter`. **Never ship a real vendor key in a `VITE_` variable**: it is readable by anyone who opens the site. Keep it in the proxy.
+
+## Sample cards and bundled photos
+
+The sample cards are in `src/data/seed.ts`; the app opens in Vietnamese. The photo `src/data/LH.jpg` is built into the site, so **anyone who can open your deployed app can see it**. Trees refer to it by the key `bundled:da-nang` (see `src/lib/photos.ts`), so it also travels in share links.
+
+## Music and video backdrop
+
+The default track is `public/media/holiday-jazz-ambience.mp4` (H.264/AAC), a copy of the file in `src/data/`. It is streamed, not bundled. In *Settings → Music & Ambiance* choose *Audio Only* or *Cozy Video Backdrop*; that choice, the volume and mute are remembered in the browser. If the file is missing or cannot be decoded, the app plays its synthesised music instead. Use music you have the right to use and to publish.
+
+**Deploying:** the file is about 118 MB and `npm run build` copies it into `dist/`. That is over the per-file limits of GitHub (100 MB, so also GitHub Pages) and may exceed what Vercel or Netlify accept, depending on your plan. `*.mp4` is therefore in `.gitignore`. Either host it elsewhere (object storage or a CDN) and set `VITE_AUDIO_TRACK_URL=https://…/holiday-jazz-ambience.mp4` (the build then leaves the local copy out of `dist/`), or delete `dist/media/` before uploading and let the synthesised fallback play.
+
+To use another default, set `VITE_AUDIO_TRACK_URL` (for a local file, put it in `public/` and use a relative path such as `./media/your-song.mp3`).
+
+## Project layout
+
+```
+src/
+  App.tsx              modes, dialogs, keyboard handling
+  store.tsx            current tree + progress state
+  components/          sidebar, panels, card modal, finale, 2D fallback
+  three/               scene builders (shared by live view and export), R3F canvas, bloom
+  services/            treeStorage, treeRender, audioEngine, templates (AI + library)
+  lib/                 layout, colours, card types, voice helpers, share/import validation (+ tests)
+  data/                seed.ts (sample cards), templates.ts
+api/                   Vercel Function for the AI generator
+server/                its provider fallback logic (also used by the dev server)
+```
+
+Append `?2d` to the URL to preview the flat fallback.

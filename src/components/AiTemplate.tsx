@@ -1,0 +1,77 @@
+import { useState, type FormEvent } from 'react';
+import { useStore } from '../store';
+import type { Template } from '../data/templates';
+import { MAX_PROMPT, toTemplate, type GeneratedTemplate, type Provider } from '../lib/generatedTemplate';
+import { generateTemplate, type GenerateError } from '../services/templateService';
+import TreePreview from './TreePreview';
+import TemplateActions from './TemplateActions';
+
+const ERRORS: Record<GenerateError, [en: string, vi: string]> = {
+  no_keys: ['AI is not set up: add OPENROUTER_API_KEY or GEMINI_API_KEY on the server (see README).', 'Chưa cấu hình AI: hãy thêm OPENROUTER_API_KEY hoặc GEMINI_API_KEY ở máy chủ (xem README).'],
+  rate_limited: ['The AI is busy or out of quota. Try again in a few minutes.', 'AI đang bận hoặc hết hạn mức. Thử lại sau vài phút nhé.'],
+  unavailable: ['Could not reach the AI. Check your connection and try again.', 'Không kết nối được với AI. Kiểm tra mạng rồi thử lại.'],
+  provider_error: ['The AI service rejected the request. Check the API key and model on the server.', 'Dịch vụ AI từ chối yêu cầu. Kiểm tra khóa API và tên model ở máy chủ.'],
+  bad_request: ['That description could not be sent. Keep it short.', 'Không gửi được mô tả này. Hãy viết ngắn lại.'],
+  no_endpoint: ['This site has no AI endpoint. It needs a host that runs api/generate-template.', 'Trang này chưa có máy chủ AI. Cần nơi chạy được api/generate-template.'],
+};
+
+export default function AiTemplate({ onApply, onCreate, onSave }: {
+  onApply: (tpl: Template) => void;
+  onCreate: (tpl: Template) => void;
+  /** False when the library could not be written. */
+  onSave: (g: GeneratedTemplate) => boolean;
+}) {
+  const { t, lang } = useStore();
+  const [prompt, setPrompt] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<GenerateError | null>(null);
+  const [result, setResult] = useState<{ template: GeneratedTemplate; provider: Provider } | null>(null);
+  const [saved, setSaved] = useState<boolean | null>(null);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (loading || !prompt.trim()) return;
+    setLoading(true);
+    setError(null);
+    const out = await generateTemplate(prompt.trim(), lang);
+    setLoading(false);
+    if ('error' in out) setError(out.error);
+    else { setResult(out); setSaved(null); }
+  };
+  const tpl = result && toTemplate(result.template, 'ai-preview');
+
+  return (
+    <section className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+      <form onSubmit={(e) => void submit(e)} className="space-y-2">
+        <label className="block"><span className="label">{t('Generate with AI', 'Tạo mẫu bằng AI')}</span>
+          <textarea className="input min-h-16" maxLength={MAX_PROMPT} value={prompt} onChange={(e) => setPrompt(e.target.value)}
+            placeholder={t('e.g. a snowy night in Dalat, lilac and silver', 'vd: đêm sương ở Đà Lạt, tím nhạt và bạc')} />
+        </label>
+        <button type="submit" className="btn w-full" disabled={loading || !prompt.trim()}>
+          {loading ? t('⏳ Generating…', '⏳ Đang tạo…') : t('✨ Generate', '✨ Tạo mẫu')}
+        </button>
+      </form>
+      {error && <p role="alert" className="text-xs text-rose-300">{t(...ERRORS[error])}</p>}
+      {result && tpl && (
+        <div role="region" aria-label={t('Generated template', 'Mẫu vừa tạo')} className="space-y-2">
+          <div className="flex gap-3">
+            <TreePreview {...tpl.look} colors={tpl.colors} className="w-24 shrink-0 self-start" />
+            <div className="min-w-0 text-xs">
+              <p className="text-sm font-semibold">{result.template.name}</p>
+              <p className="text-slate-400">{result.template.description}</p>
+              <ul className="mt-1 list-inside list-disc text-slate-300">
+                {result.template.starterCards.map((c, i) => <li key={i} className="truncate">{c.title}</li>)}
+              </ul>
+              <p className="mt-1 text-slate-500">{t('Made by', 'Tạo bởi')} {{ openrouter: 'OpenRouter', gemini: 'Gemini', mock: 'mock' }[result.provider]}</p>
+            </div>
+          </div>
+          <TemplateActions onApply={() => onApply(tpl)} onCreate={() => onCreate(tpl)} />
+          <button type="button" className="btn w-full" disabled={saved === true} onClick={() => setSaved(onSave(result.template))}>
+            {saved ? t('✓ Saved to my templates', '✓ Đã lưu vào mẫu của tôi') : t('💾 Save to my templates', '💾 Lưu vào mẫu của tôi')}
+          </button>
+          {saved === false && <p role="alert" className="text-xs text-rose-300">{t('Could not save: storage is full or blocked.', 'Không lưu được: bộ nhớ đầy hoặc bị chặn.')}</p>}
+        </div>
+      )}
+    </section>
+  );
+}

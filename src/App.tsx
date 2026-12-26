@@ -1,0 +1,433 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useStore } from './store';
+import type { Category, Role, Tree } from './types';
+import { mergeTrees } from './lib/share';
+import { readShareHash, type LinkError } from './lib/link';
+import { sameTree, treeStorage } from './services/treeStorageService';
+import WelcomeGift from './components/WelcomeGift';
+import LinkErrorBanner from './components/LinkErrorBanner';
+import { TEMPLATES, applyTemplate, emptyTree } from './data/templates';
+import { concealPhotos, copyToMine, giftShell } from './lib/workspace';
+import WorkspaceTabs from './components/WorkspaceTabs';
+import PartnerEmpty from './components/PartnerEmpty';
+import LibraryPanel from './components/LibraryPanel';
+import ShareModal from './components/ShareModal';
+import { TemplateGrid } from './components/TemplateGallery';
+import { audioEngine } from './services/audioEngine';
+import type { CameraCommand } from './three/TreeScene';
+import Sidebar, { type View } from './components/Sidebar';
+import Stage from './components/Stage';
+import Snow from './components/Snow';
+import BuildPanel, { type CardsTab } from './components/BuildPanel';
+import CardEditor from './components/CardEditor';
+import CardModal from './components/CardModal';
+import Gallery from './components/Gallery';
+import SettingsModal from './components/SettingsModal';
+import Backdrop from './components/Backdrop';
+import Finale from './components/Finale';
+import RenderDialog from './components/RenderDialog';
+import { Modal } from './components/ui';
+import UnsavedDialog from './components/UnsavedDialog';
+
+export default function App() {
+  const { t, lang, tree, role, canEdit, partner, progress, setTree, openTree, switchTab, saveToLibrary, hasUnsavedChanges, deleteTree, storageError } = useStore();
+  const gift = role === 'received';
+  const empty = gift && !partner;
+  const [view, setView] = useState<View>('explore');
+  const [openMode, setOpenMode] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  // kept here so it survives the card editor taking over the panel
+  const [cardsTab, setCardsTab] = useState<CardsTab>('cards');
+  const [drawer, setDrawer] = useState(false);
+  const [autoRotate, setAutoRotate] = useState(false);
+  const [command, setCommand] = useState<CameraCommand | null>(null);
+  // 'summary' is the finale shown again after re-reading a card from it: no second celebration
+  const [finale, setFinale] = useState<false | 'celebrate' | 'summary'>(false);
+  const backToFinale = useRef(false);
+  const [rendering, setRendering] = useState(false);
+  const [welcome, setWelcome] = useState<Tree | null>(null);
+  const [linkError, setLinkError] = useState<LinkError | null>(null);
+  const [incoming, setIncoming] = useState<Tree | null>(null);
+  const [notice, setNotice] = useState('');
+  const [sharing, setSharing] = useState(false);
+  const [giftBack, setGiftBack] = useState(false);
+  // the type of the card being written; null when the form is not open for a new card
+  const [composing, setComposing] = useState<Category | null>(null);
+  const [askNew, setAskNew] = useState(false);
+  const [settings, setSettings] = useState(false);
+
+  const opened = tree.cards.filter((c) => progress.opened.includes(c.id)).length;
+  const unlocked = tree.cards.length > 0 && opened === tree.cards.length;
+  const space = `${role}:${tree.id}`;
+  const stageTree = useMemo(() => (gift ? concealPhotos(tree, progress.opened) : tree), [gift, tree, progress.opened]);
+
+  // Celebrate the moment the last card is opened, once that card is closed.
+  const finaleDue = useRef(false);
+  const before = useRef({ unlocked, space });
+  useEffect(() => {
+    if (unlocked && !before.current.unlocked && before.current.space === space) finaleDue.current = true;
+    if (!unlocked) finaleDue.current = false;
+    before.current = { unlocked, space };
+    if (finaleDue.current && !activeId) { finaleDue.current = false; setFinale('celebrate'); }
+  }, [unlocked, activeId, space]);
+
+  // set when a gift arrives, so its tab starts in Open Cards mode
+  const openOnArrival = useRef(false);
+  useEffect(() => {
+    setActiveId(null);
+    setFocusId(null);
+    setSelectedId(null);
+    setEditingId(null);
+    setComposing(null);
+    setAskNew(false);
+    backToFinale.current = false;
+    setOpenMode(openOnArrival.current);
+    openOnArrival.current = false;
+  }, [space]);
+
+  // the last gift was deleted: close whatever was open over it
+  useEffect(() => {
+    if (!empty) return;
+    setView('explore');
+    setFinale(false);
+    setRendering(false);
+  }, [empty]);
+
+  const flash = (code: string, ms = 3000) => {
+    setNotice(code);
+    setTimeout(() => setNotice((n) => (n === code ? '' : n)), ms);
+  };
+
+  /**
+   * A tree from a partner is saved to their tab at once. From a link or a file picked in the error
+   * banner it is announced first; from the partner tab itself it opens straight into Open Cards.
+   */
+  const receive = async (next: Tree, announce = false) => {
+    setIncoming(null);
+    setSharing(false);
+    setGiftBack(false);
+    setSettings(false);
+    setFinale(false);
+    setRendering(false);
+    setDrawer(false);
+    setLinkError(null);
+    setWelcome(null);
+    setView('explore');
+    const alreadyHeld = !!partner && partner.id === next.id && sameTree(partner, next);
+    const alreadyShowing = role === 'received' && partner?.id === next.id;
+    openOnArrival.current = !announce && !alreadyShowing;
+    if (!(await openTree(next, 'received'))) {
+      openOnArrival.current = false;
+      flash('save-failed');
+    } else if (announce) {
+      if (!alreadyHeld) setWelcome(next);
+    } else if (alreadyShowing) setOpenMode(true);
+  };
+  const receiveRef = useRef(receive);
+  receiveRef.current = receive;
+
+  // Couple links: #tree=<compressed json>, or #share=<cloud id>
+  useEffect(() => {
+    const load = async () => {
+      const hash = location.hash;
+      const reading = readShareHash(hash);
+      // cleared before any await, so a link is handled once and a reload does not greet again
+      if (/^#(tree|share)=/.test(hash)) history.replaceState(null, '', location.pathname + location.search);
+      const result = await reading;
+      if (!result) return;
+      if ('tree' in result) await receiveRef.current(result.tree, true);
+      else {
+        setWelcome(null);
+        setView('explore');
+        switchTab('mine');
+        setLinkError(result.error);
+      }
+    };
+    void load();
+    window.addEventListener('hashchange', load);
+    return () => window.removeEventListener('hashchange', load);
+  }, [switchTab]);
+
+  const openCard = useCallback((id: string) => { setActiveId(id); setFocusId(id); setDrawer(false); }, []);
+  const closeCard = () => {
+    setActiveId(null);
+    setFocusId(null); // a focused card is highlighted, which would hide that it is now dimmed
+    if (backToFinale.current) { backToFinale.current = false; setFinale('summary'); }
+  };
+  const reread = (id: string) => { backToFinale.current = true; setFinale(false); openCard(id); };
+
+  const goto = (v: View) => {
+    setComposing(null);
+    setDrawer(false);
+    setEditingId(null);
+    setSelectedId(null);
+    setView(v);
+    if (v !== 'explore') setOpenMode(false);
+  };
+  const toggleOpenMode = (on: boolean) => {
+    setOpenMode(on);
+    if (on) { setView('explore'); setSelectedId(null); setDrawer(false); }
+    else setFocusId(null);
+  };
+
+  // Escape leaves Open Cards mode.
+  useEffect(() => {
+    if (!openMode || activeId || finale || rendering || incoming || welcome || sharing || giftBack || settings) return;
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && toggleOpenMode(false);
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+
+  const onCard = (id: string) => {
+    if (view === 'build' && canEdit) { setSelectedId(id); setCardsTab('cards'); }
+    else openCard(id);
+  };
+  const onTopper = () => {
+    if (unlocked) setFinale('celebrate');
+    else {
+      setNotice('locked');
+      setTimeout(() => setNotice((n) => (n === 'locked' ? '' : n)), 3000);
+    }
+  };
+
+  const switchSpace = (next: Role) => {
+    if (next === role) return;
+    setView('explore');
+    setDrawer(false);
+    setSharing(false);
+    setGiftBack(false);
+    switchTab(next);
+  };
+
+  /** Importing from My Tree asks what the file is: it may be your own backup. */
+  const accept = async (mode: 'gift' | 'mine' | 'merge') => {
+    if (!incoming) return;
+    if (mode === 'gift') return receive(incoming);
+    if (mode === 'merge') setTree((mine) => mergeTrees(mine, incoming));
+    else if (!(await openTree(incoming, 'mine'))) return flash('save-failed');
+    setIncoming(null);
+    goto('explore');
+  };
+
+  /** Gift-back: over to My Tree with the names swapped, then pick a theme. */
+  const startGiftBack = async () => {
+    if (!partner) return;
+    setFinale(false);
+    if (!(await openTree(giftShell(partner, lang), 'mine'))) return flash('save-failed');
+    goto('build');
+    setGiftBack(true);
+  };
+  const pickGiftTemplate = (templateId: string) => {
+    const tpl = TEMPLATES.find((x) => x.id === templateId) ?? TEMPLATES[0];
+    setTree((x) => applyTemplate(x, tpl, true, lang));
+    setGiftBack(false);
+  };
+  const editGiftCopy = async () => {
+    if (await openTree(copyToMine(tree), 'mine')) goto('build');
+    else flash('save-failed');
+  };
+  const deleteGift = async () => {
+    if (!confirm(t(`Delete the gift “${tree.title}”? Its opened cards and replies are forgotten too.`, `Xóa món quà “${tree.title}”? Thiệp đã mở và câu trả lời cũng bị xóa.`))) return;
+    try {
+      const next = await deleteTree(tree.id, 'received');
+      if (next) flash('next-gift');
+    } catch { flash('delete-failed'); }
+  };
+  const keepCopy = async () => {
+    try { await saveToLibrary(); flash('saved'); } catch { flash('save-failed'); }
+  };
+
+  /** A blank tree in My Tree, keeping the names and card types. */
+  const createTree = async (discard = false) => {
+    setAskNew(false);
+    const blank = { ...emptyTree(lang), fromName: tree.fromName, forName: tree.forName, cardTypes: tree.cardTypes };
+    if (await openTree(blank, 'mine', { discard, pristine: true })) goto('build');
+    else flash('save-failed');
+  };
+  const newTree = async () => {
+    setDrawer(false);
+    if (await hasUnsavedChanges()) setAskNew(true);
+    else await createTree();
+  };
+  const saveAndCreateTree = async () => {
+    // saved explicitly: a tree without cards would otherwise not be kept
+    try { await saveToLibrary(); }
+    catch { setAskNew(false); return flash('save-failed'); }
+    await createTree();
+  };
+
+  const panelTitle: Record<View, string> = {
+    explore: '',
+    build: t('Build Tree', 'Trang trí cây'),
+    gallery: t('Gift Gallery', 'Kho quà tặng'),
+    library: gift ? t('Received Gifts', 'Quà đã nhận') : t('My Trees', 'Cây đã lưu'),
+  };
+  const editing = tree.cards.find((c) => c.id === editingId);
+  const showEditor = canEdit && view === 'build' && (!!editing || composing !== null);
+  const closeEditor = () => { setEditingId(null); setComposing(null); };
+  const wide = view === 'gallery' || view === 'library';
+  const saved = (id: string) => { closeEditor(); setSelectedId(id); };
+  const zoom = (type: CameraCommand['type']) => setCommand((c) => ({ type, n: (c?.n ?? 0) + 1 }));
+
+  return (
+    <div className="flex h-dvh pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+      <Backdrop />
+      {drawer && <div className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={() => setDrawer(false)} />}
+      <aside className={`glass ${gift ? '!border-rose-400/40' : '!border-amber-300/30'} fixed inset-y-0 left-0 z-40 w-[calc(300px+env(safe-area-inset-left))] max-w-[85vw] shrink-0 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] transition-transform lg:visible lg:static lg:w-[300px] lg:translate-x-0 lg:pl-0 ${drawer ? 'translate-x-0' : 'invisible -translate-x-full'}`}>
+        <Sidebar view={view} onView={goto} onNewTree={() => void newTree()} onOpenCard={openCard}
+          autoRotate={autoRotate} onRotate={() => setAutoRotate((v) => !v)} onZoom={zoom} />
+      </aside>
+
+      <main className="flex min-w-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]">
+        <div className={`glass z-20 flex items-center gap-2 border-x-0 border-t-0 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] short:pb-1 ${gift ? '!border-b-rose-400/40' : '!border-b-amber-300/40'}`}>
+          <button className="btn glass lg:hidden" onClick={() => setDrawer(true)} aria-label={t('Open menu', 'Mở menu')}>☰</button>
+          <WorkspaceTabs onSwitch={switchSpace} />
+          <button className="btn glass shrink-0" onClick={() => setSettings(true)} aria-haspopup="dialog" aria-label={t('Settings', 'Cài đặt')}>⚙️ <span className="max-md:hidden">{t('Settings', 'Cài đặt')}</span></button>
+        </div>
+        {linkError && <LinkErrorBanner error={linkError} onImport={(next) => void receive(next, true)} onDismiss={() => { setLinkError(null); switchTab('mine'); }} />}
+        <div role="tabpanel" className="relative min-h-0 flex-1 overflow-hidden">
+        {empty ? <PartnerEmpty onImport={(next) => void receive(next)} /> : (
+        <>
+        {/* side panels shrink the stage so the tree stays visible while editing */}
+        <div className={`absolute inset-0 ${view === 'build' ? 'max-sm:bottom-[62%] sm:right-[372px]' : ''}`}>
+        <Stage tree={stageTree} locked={!unlocked} autoRotate={autoRotate} command={command}
+          view={{ opened: new Set(progress.opened), openMode, focusId: view === 'build' ? selectedId : focusId, hoverId: null }}
+          onDrag={view === 'build' && canEdit ? (id, pos) => { setSelectedId(id); setCardsTab('cards'); setTree((x) => ({ ...x, cards: x.cards.map((c) => (c.id === id ? { ...c, pos } : c)) })); } : undefined}
+          onCard={onCard} onTopper={onTopper}
+          onSurface={view === 'build' && canEdit && selectedId ? (pos) => setTree((x) => ({ ...x, cards: x.cards.map((c) => (c.id === selectedId ? { ...c, pos } : c)) })) : undefined} />
+        </div>
+        <Snow />
+
+        <header className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-2 p-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate font-serif text-lg font-semibold drop-shadow sm:text-2xl">{tree.title}</h2>
+            {(tree.fromName || tree.forName) && <p className="text-xs text-slate-300">{[tree.fromName, tree.forName].filter(Boolean).join(' ♥ ')}</p>}
+          </div>
+          {!gift && (
+            <>
+              <button className="btn glass pointer-events-auto" onClick={() => void keepCopy()} aria-label={t('Save to My Trees', 'Lưu vào Cây đã lưu')}>💾 <span className="max-md:hidden">{t('Save', 'Lưu')}</span></button>
+              <button className="btn glass pointer-events-auto" onClick={() => setSharing(true)} aria-label={t('Share or export', 'Chia sẻ hoặc xuất')}>🔗 <span className="max-md:hidden">{t('Share', 'Chia sẻ')}</span></button>
+            </>
+          )}
+          <button className={`btn glass pointer-events-auto ${openMode ? 'btn-on' : ''}`} aria-pressed={openMode} onClick={() => toggleOpenMode(!openMode)}>
+            💌 <span className="max-sm:sr-only">{t('Open Cards', 'Mở thiệp')}</span>
+          </button>
+        </header>
+
+        {gift && view === 'explore' && (
+          <div className="glass absolute inset-x-3 top-16 z-10 flex flex-wrap items-center gap-2 rounded-2xl !border-rose-400/40 px-3 py-2 lg:top-[4.5rem]">
+            <p className="min-w-0 basis-full truncate text-sm sm:flex-1 sm:basis-0">
+              🎁 {tree.fromName ? t(`A gift from ${tree.fromName}`, `Quà từ ${tree.fromName}`) : t('A gift for you', 'Một món quà cho bạn')}
+            </p>
+            {tree.editMode === 'collaborative' && <button className="btn !py-1 text-xs" onClick={() => void editGiftCopy()}>✏️ {t('Add to it in My Tree', 'Thêm thiệp ở Cây của tôi')}</button>}
+            <button className="btn btn-gold !py-1 text-xs" onClick={() => void startGiftBack()}>🎁 {t('Create a Tree Back', 'Tạo cây tặng lại')}</button>
+            <button className="btn !py-1 text-xs" onClick={() => void deleteGift()} aria-label={t('Delete this gift', 'Xóa món quà này')}>🗑</button>
+          </div>
+        )}
+
+        {openMode && (
+          <div className="glass pop absolute bottom-20 left-1/2 w-[min(92%,360px)] -translate-x-1/2 rounded-2xl p-3 text-center short:bottom-3 short:!p-2">
+            <p className="text-sm font-semibold">{t(`${opened} / ${tree.cards.length} cards opened`, `Đã mở ${opened} / ${tree.cards.length} thiệp`)}</p>
+            <div role="progressbar" aria-valuenow={opened} aria-valuemin={0} aria-valuemax={tree.cards.length} className="my-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div className="h-full bg-amber-300 transition-all" style={{ width: `${tree.cards.length ? (opened / tree.cards.length) * 100 : 0}%` }} />
+            </div>
+            {unlocked
+              ? <button className="btn btn-gold w-full !py-1" onClick={() => setFinale('celebrate')}>🎉 {t('Finale summary', 'Tổng kết')}</button>
+              : <p className="text-xs text-slate-300">{t('Tap a glowing card to open it.', 'Chạm vào thiệp đang sáng để mở.')}</p>}
+          </div>
+        )}
+
+        <footer className={`glass absolute inset-x-3 bottom-3 flex items-center gap-3 rounded-2xl px-4 py-2 short:left-auto short:!p-1.5 ${gift ? 'short:hidden' : ''}`}>
+          <p className="min-w-0 flex-1 text-xs text-slate-300 short:hidden sm:text-sm">
+            {t(`Click on any glowing tag to read a holiday wish • ${tree.cards.length} tags hung`, `Chạm vào thiệp đang sáng để đọc lời chúc • ${tree.cards.length} thiệp đã treo`)}
+          </p>
+          {!gift && <button className="btn btn-gold shrink-0" onClick={() => setRendering(true)}>✨ <span className="max-sm:sr-only">{t('Generate 3D Image', 'Tạo ảnh 3D')}</span></button>}
+        </footer>
+        </>
+        )}
+
+        <div role="status" className={`pointer-events-none absolute inset-x-0 z-20 flex justify-center px-3 ${gift ? 'top-40' : 'top-16'}`}>
+          {(notice || storageError) && (
+            <p className="glass rounded-xl px-4 py-2 text-sm">
+              {storageError
+                ? t('Browser storage is nearly full or blocked. Export JSON backups, then remove large media or old saved trees.', 'Bộ nhớ trình duyệt sắp đầy hoặc bị chặn. Hãy xuất JSON để sao lưu, rồi xóa bớt ảnh/âm thanh hoặc cây cũ.')
+                : notice === 'saved'
+                  ? t('Saved to My Trees.', 'Đã lưu vào Cây đã lưu.')
+                  : notice === 'save-failed'
+                    ? t('Could not save: storage is full or blocked.', 'Không lưu được: bộ nhớ đầy hoặc bị chặn.')
+                : notice === 'next-gift'
+                  ? t(`Deleted. Now showing “${tree.title}”, another saved gift.`, `Đã xóa. Đang hiển thị “${tree.title}”, một món quà khác đã lưu.`)
+                : notice === 'delete-failed'
+                  ? t('Could not delete: browser storage is blocked.', 'Không xóa được: bộ nhớ trình duyệt bị chặn.')
+                : t(`🔒 The star is locked: ${tree.cards.length - opened} card(s) left.`, `🔒 Ngôi sao đang khóa: còn ${tree.cards.length - opened} thiệp.`)}
+            </p>
+          )}
+        </div>
+
+        {view !== 'explore' && (
+          <section aria-label={panelTitle[view]}
+            className={`glass pop absolute z-10 flex flex-col rounded-3xl short:!bottom-2 short:!top-2 short:!bg-slate-900/95 max-sm:inset-x-2 max-sm:bottom-2 max-sm:top-[38%] sm:bottom-20 sm:right-3 sm:top-16 ${wide ? 'sm:w-[min(640px,calc(100%-1.5rem))]' : 'sm:w-[360px]'}`}>
+            <header className="flex items-center justify-between border-b border-white/10 px-4 py-3 short:py-1">
+              <h2 className="font-serif text-lg font-semibold">{showEditor ? (editing ? t('Edit card', 'Sửa thiệp') : t('New card', 'Thiệp mới')) : panelTitle[view]}</h2>
+              <button className="btn h-8 w-8 !p-0" onClick={() => goto('explore')} aria-label={t('Close panel', 'Đóng bảng')}>✕</button>
+            </header>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+              {showEditor ? (
+                <CardEditor key={editingId ?? `new-${composing}`} category={composing ?? undefined} card={editing} onSaved={saved} onCancel={closeEditor} />
+              ) : view === 'build' && canEdit ? (
+                <BuildPanel tab={cardsTab} onTab={setCardsTab} selectedId={selectedId} onSelect={setSelectedId} onEdit={setEditingId} onAdd={setComposing} onShare={() => setSharing(true)} onNewTree={() => void newTree()} />
+              ) : view === 'library' ? (
+                <LibraryPanel onImport={gift ? (next) => void receive(next) : setIncoming} onOpened={() => goto('explore')} onNew={() => void newTree()} />
+              ) : view === 'gallery' ? (
+                <Gallery onOpen={openCard} onExplore={() => { goto('explore'); toggleOpenMode(true); }} />
+              ) : null}
+            </div>
+          </section>
+        )}
+        </div>
+      </main>
+
+      {activeId && tree.cards.some((c) => c.id === activeId) && (
+        <CardModal id={activeId} onClose={closeCard} />
+      )}
+      {askNew && !gift && <UnsavedDialog onSave={() => void saveAndCreateTree()} onDiscard={() => void createTree(true)} onCancel={() => setAskNew(false)} />}
+      {settings && <SettingsModal onClose={() => setSettings(false)} />}
+      {sharing && <ShareModal onClose={() => setSharing(false)} />}
+      {giftBack && !gift && (
+        <Modal label={t('Create a Tree Back', 'Tạo cây tặng lại')} onClose={() => setGiftBack(false)}>
+          <div className="space-y-3">
+            <h2 className="pr-10 font-serif text-xl font-bold">🎁 {t('Create a Tree Back', 'Tạo cây tặng lại')}</h2>
+            <p className="text-sm text-slate-300">
+              {tree.fromName || '?'} → {tree.forName || '?'} · {t('Pick a theme.', 'Chọn một chủ đề.')}
+            </p>
+            <TemplateGrid onPick={(tpl) => pickGiftTemplate(tpl.id)} />
+          </div>
+        </Modal>
+      )}
+      {finale && <Finale celebrate={finale === 'celebrate'} onOpenCard={reread} onGiftBack={gift ? () => void startGiftBack() : undefined} onClose={() => setFinale(false)} onSnapshot={() => { setFinale(false); setRendering(true); audioEngine.chime(); }} />}
+      {rendering && <RenderDialog unlocked={unlocked} onClose={() => setRendering(false)} />}
+      {welcome && (
+        <WelcomeGift gift={welcome} onLater={() => setWelcome(null)} onOpen={() => { setWelcome(null); setOpenMode(true); }} />
+      )}
+      {incoming && (
+        <Modal label={t('Import a tree', 'Nhập cây')} onClose={() => setIncoming(null)}>
+          <div className="space-y-3">
+            <h2 className="pr-10 font-serif text-xl font-bold">{incoming.title}</h2>
+            <p className="text-sm text-slate-300">
+              {t(`${incoming.cards.length} cards`, `${incoming.cards.length} thiệp`)}
+              {incoming.fromName && ` · ${t('from', 'từ')} ${incoming.fromName}`}
+            </p>
+            <button className="btn btn-gold w-full" onClick={() => void accept('gift')}>🎁 {t('It’s a gift for me (Received Tree tab)', 'Quà tặng mình (mở ở Cây tặng)')}</button>
+            <button className="btn w-full" onClick={() => void accept('mine')}>🎄 {t('Restore as my own tree', 'Khôi phục làm cây của mình')}</button>
+            <button className="btn w-full" onClick={() => void accept('merge')}>{t('Add its cards to my current tree', 'Thêm thiệp vào cây đang mở')}</button>
+            <p className="text-xs text-slate-400">{t('A tree you replace is kept in My Trees.', 'Cây bị thay thế được giữ trong Cây đã lưu.')}</p>
+            <button className="btn w-full" onClick={() => setIncoming(null)}>{t('Ignore', 'Bỏ qua')}</button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

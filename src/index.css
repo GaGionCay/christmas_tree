@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+/* phones held sideways */
+@custom-variant short (@media (max-height: 500px));
+
+:root { color-scheme: dark; }
+html, body, #root { height: 100%; }
+/* no pull-to-refresh or rubber-banding behind the app */
+html, body { overscroll-behavior: none; }
+/* no double-tap zoom on controls */
+button, summary, label, input { touch-action: manipulation; }
+body {
+  background: linear-gradient(180deg, #0b1324, #132238);
+  color: #e8eefc;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overflow: hidden;
+}
+
+@layer components {
+  .glass { @apply border border-white/10 bg-slate-900/70 shadow-2xl shadow-black/40 backdrop-blur-xl; }
+  .btn { @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm font-medium transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn-gold { @apply border-amber-200/50 bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 shadow-lg shadow-amber-500/20 hover:from-amber-200 hover:to-amber-400; }
+  .btn-on { @apply border-amber-300/70 bg-amber-300/15 text-amber-200; }
+  .input { @apply w-full rounded-lg border border-white/10 bg-slate-950/60 px-3 py-2 text-sm outline-none focus:border-amber-300/70; }
+  .label { @apply mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-400; }
+  /* finger-sized targets; in this layer so that utilities such as min-h-20 or min-w-0 still win */
+  @media (pointer: coarse) {
+    .btn { min-height: 2.75rem; min-width: 2.75rem; }
+    .input { min-height: 2.75rem; min-width: 0; }
+    summary { padding-block: .625rem; }
+    label:has(> input[type="checkbox"]) { min-height: 2.75rem; }
+    input[type="checkbox"] { width: 1.25rem; height: 1.25rem; }
+    input[type="range"]:not(.hue) { height: 2.75rem; }
+  }
+}
+
+/* iOS zooms the page into a focused field whose text is smaller than 16px */
+@media (pointer: coarse), (max-width: 767px) {
+  input, textarea, select { font-size: 16px !important; }
+}
+
+:focus-visible { outline: 2px solid #fcd34d; outline-offset: 2px; }
+@keyframes pop { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+.pop { animation: pop .25s ease-out both; }
+@keyframes sway { 50% { transform: translate(-50%, -50%) rotate(8deg) scale(1.12); } }
+.sway { animation: sway 1.8s ease-in-out infinite; }
+/* cards on the flat tree: unopened ones glow and pulse, opened ones are dimmed but still clickable */
+@keyframes glow { 0%, 100% { box-shadow: 0 0 8px var(--glow); } 50% { box-shadow: 0 0 24px 4px var(--glow); } }
+.card-unopened { filter: brightness(1.2); animation: glow 1.8s ease-in-out infinite; }
+.card-unopened.sway { animation: sway 1.8s ease-in-out infinite, glow 1.8s ease-in-out infinite; }
+.card-opened { opacity: .5; filter: brightness(.55) saturate(.6); }
+.card-opened:hover, .card-opened:focus-visible { opacity: .85; filter: brightness(.85); }
+@media (prefers-reduced-motion: reduce) { .pop, .sway, .card-unopened, .card-unopened.sway { animation: none; } .card-unopened { box-shadow: 0 0 14px var(--glow); } }
+/* the topper on the finale summary */
+.topper-shine { position: relative; width: 6rem; height: 6rem; margin-inline: auto; display: flex; align-items: center; justify-content: center; }
+.topper-aura { position: absolute; inset: -1.25rem; border-radius: 9999px; pointer-events: none; background: radial-gradient(circle, rgb(252 211 77 / .5), rgb(252 211 77 / .16) 45%, transparent 70%); animation: aura 2.4s ease-in-out infinite; }
+.topper-float { position: relative; animation: float 3.2s ease-in-out infinite; }
+.topper-spark { position: absolute; pointer-events: none; background: #fff7d6; opacity: 0; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation: twinkle 1.8s ease-in-out infinite; }
+@keyframes aura { 50% { transform: scale(1.15); opacity: .65; } }
+@keyframes float { 50% { transform: translateY(-5px) scale(1.06); } }
+@keyframes twinkle { 0%, 100% { opacity: 0; transform: scale(.3) rotate(0); } 50% { opacity: 1; transform: scale(1) rotate(45deg); } }
+@media (prefers-reduced-motion: reduce) { .topper-aura, .topper-float { animation: none; } .topper-spark { display: none; } }
+.hue { -webkit-appearance: none; appearance: none; height: .6rem; border-radius: 9999px; cursor: pointer; }
+.hue::-webkit-slider-thumb { -webkit-appearance: none; width: 1.1rem; height: 1.1rem; border-radius: 9999px; border: 2px solid #0b1324; background: #fff; }
+.hue::-moz-range-thumb { width: 1rem; height: 1rem; border-radius: 9999px; border: 2px solid #0b1324; background: #fff; }
+@media (pointer: coarse) {
+  .hue { height: 1rem; margin-block: .75rem; }
+  .hue::-webkit-slider-thumb { width: 1.75rem; height: 1.75rem; }
+  .hue::-moz-range-thumb { width: 1.6rem; height: 1.6rem; }
+}

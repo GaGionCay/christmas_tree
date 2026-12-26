@@ -1,0 +1,61 @@
+import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
+import TreeFlat from './Tree2D';
+import type { Hover, SceneProps } from '../three/TreeScene';
+import { useStore } from '../store';
+
+const TreeScene = lazy(() => import('../three/TreeScene'));
+
+class Boundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(e: unknown) { console.warn('3D view failed, using 2D fallback', e); }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
+
+export const webglAvailable = (() => {
+  if (new URLSearchParams(location.search).has('2d')) return false;
+  try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
+})();
+
+export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost'>) {
+  const { t, role, progress } = useStore();
+  const [hover, setHover] = useState<Hover | null>(null);
+  const [lost, setLost] = useState(false);
+  const { tree, view } = props;
+  const full: SceneProps = { ...props, view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };
+  const flat = <TreeFlat {...full} />;
+
+  const card = hover && tree.cards.find((c) => c.id === hover.id);
+  const remaining = tree.cards.filter((c) => !progress.opened.includes(c.id)).length;
+  let tip = '';
+  if (card && role === 'received' && !progress.opened.includes(card.id)) {
+    tip = `${t('From', 'Từ')} ${card.from || '♥'} · ${t('tap to open 🎁', 'chạm để mở 🎁')}`;
+  } else if (card) {
+    const msg = card.message.length > 60 ? `${card.message.slice(0, 60)}…` : card.message || card.title;
+    tip = `${t('From', 'Từ')} ${card.from || '♥'}: '${msg}'`;
+  } else if (hover?.id === 'topper') {
+    tip = !props.locked
+      ? t('Unlocked! Tap for your grand finale ✨', 'Đã mở khóa! Chạm để xem điều bất ngờ ✨')
+      : tree.cards.length === 0
+        ? t('🔒 Hang some cards first', '🔒 Hãy treo vài tấm thiệp trước')
+        : t(`🔒 Open ${remaining} more card(s) to unlock`, `🔒 Còn ${remaining} thiệp nữa để mở khóa`);
+  }
+
+  return (
+    <div className="absolute inset-0">
+      {webglAvailable && !lost ? (
+        <Boundary fallback={flat}>
+          <Suspense fallback={<p className="flex h-full items-center justify-center text-slate-400">✨ {t('Lighting the tree…', 'Đang thắp đèn…')}</p>}>
+            <TreeScene {...full} />
+          </Suspense>
+        </Boundary>
+      ) : flat}
+      {hover && tip && (
+        <div role="tooltip" className="glass pointer-events-none absolute z-20 max-w-64 -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
+          style={{ left: hover.x, top: hover.y - 14 }}>
+          {tip}
+        </div>
+      )}
+    </div>
+  );
+}
