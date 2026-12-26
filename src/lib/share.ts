@@ -5,12 +5,16 @@ import { TOPPERS } from './toppers';
 import { clamp, freeSpot } from './layout';
 import { uid } from './id';
 import { BUNDLED_PHOTOS } from './photos';
-import { MAX_MEDIA_CHARS } from './media';
+import { MAX_MEDIA_CHARS, shrinkImage } from './media';
 
 export const DECOR: readonly Decor[] = ['baubles', 'ribbons', 'gifts', 'snowflakes'];
 /** Longer links get truncated by some chat apps. */
 export const COMFORTABLE_LINK = 8000;
+/** What photos are shrunk to reach, when they can. */
+export const PREFERRED_LINK_DATA = 64_000;
 export const MAX_LINK_DATA = 200_000;
+/** [longest side, JPEG quality], best first. */
+const PHOTO_STEPS = [[1280, 0.8], [960, 0.75], [720, 0.7], [560, 0.65], [420, 0.6], [320, 0.5]] as const;
 
 const oneOf = <T extends string>(v: unknown, list: readonly T[], fallback: T): T =>
   list.includes(v as T) ? (v as T) : fallback;
@@ -85,6 +89,7 @@ export function sanitizeTree(input: unknown): Tree {
             slots: (Array.isArray(inv.slots) ? inv.slots : []).map((v) => str(v, 60)).filter(Boolean).slice(0, 8),
           }
         : undefined;
+    const image = safeImage(c.image);
     cards.push({
       id,
       category,
@@ -95,7 +100,9 @@ export function sanitizeTree(input: unknown): Tree {
       message: str(c.message, 2000),
       from: str(c.from, 40),
       date: str(c.date, 10),
-      image: safeImage(c.image),
+      image,
+      imageOf: image ? str(c.imageOf, 40) || undefined : undefined,
+      imageOmitted: (!image && (c.imageOmitted === true || !!str(c.image, 1))) || undefined,
       pos,
       alt,
     });
@@ -134,16 +141,71 @@ const pipe = async (bytes: Uint8Array, stream: CompressionStream | Decompression
     await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(stream)).arrayBuffer(),
   );
 
-/** Uploaded photos are too large for a URL, so links carry https and bundled images only. */
-export async function encodeTree(tree: Tree): Promise<{ data: string; droppedMedia: number }> {
-  let droppedMedia = 0;
-  const keep = (v?: string) => {
-    if (v?.startsWith('data:')) { droppedMedia++; return undefined; }
-    return v;
+/** Tells whether two data URLs are the same photo, without carrying the original around (FNV-1a). */
+export function fingerprint(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return `${s.length.toString(36)}-${(h >>> 0).toString(36)}`;
+}
+
+export type Shrink = (src: string, maxSide: number, quality: number) => Promise<string | null>;
+
+// the share dialog encodes again on every keystroke of its note
+const shrunk = new WeakMap<Shrink, Map<string, Promise<string | null>>>();
+function shrinkOnce(shrink: Shrink, src: string, maxSide: number, quality: number) {
+  let cache = shrunk.get(shrink);
+  if (!cache || cache.size > 300) shrunk.set(shrink, (cache = new Map()));
+  const key = `${fingerprint(src)}:${maxSide}:${quality}`;
+  let found = cache.get(key);
+  if (!found) cache.set(key, (found = shrink(src, maxSide, quality)));
+  return found;
+}
+
+const isUpload = (c: Card) => !!c.image?.startsWith('data:');
+const omitPhoto = (c: Card): Card => ({ ...c, image: undefined, imageOf: undefined, imageOmitted: true });
+const pack = async (tree: Tree, cards: Card[]) =>
+  toB64Url(await pipe(new TextEncoder().encode(JSON.stringify({ ...tree, cards })), new CompressionStream('deflate-raw')));
+
+async function shrinkPhotos(cards: Card[], shrink: Shrink, maxSide: number, quality: number) {
+  const out: Card[] = [];
+  // one at a time: decoding many large photos at once can run a phone out of memory
+  for (const c of cards) {
+    const small = isUpload(c) ? await shrinkOnce(shrink, c.image!, maxSide, quality) : null;
+    out.push(small && small !== c.image ? { ...c, image: small, imageOf: c.imageOf ?? fingerprint(c.image!) } : c);
+  }
+  return out;
+}
+
+/**
+ * Packs a tree into link data. Uploaded photos travel inside it, made smaller as needed. A photo that
+ * still does not fit is left out and its card says so (`imageOmitted`); the tree itself is not changed.
+ */
+export async function encodeTree(tree: Tree, shrink: Shrink = shrinkImage): Promise<{ data: string; resized: number; droppedMedia: number }> {
+  // anything else, such as a blob: address, only means something on this device
+  const source = tree.cards.map((c) => (c.image && !safeImage(c.image) ? omitPhoto(c) : c));
+  let cards = source;
+  let data = await pack(tree, cards);
+  if (data.length > PREFERRED_LINK_DATA && source.some(isUpload)) {
+    let fits: { cards: Card[]; data: string } | undefined;
+    for (const [maxSide, quality] of PHOTO_STEPS) {
+      cards = await shrinkPhotos(source, shrink, maxSide, quality);
+      data = await pack(tree, cards);
+      if (data.length <= PREFERRED_LINK_DATA) break;
+      if (data.length <= MAX_LINK_DATA) fits ??= { cards, data };
+    }
+    // too many photos for a short link: then the best quality that still opens
+    if (data.length > PREFERRED_LINK_DATA && fits) ({ cards, data } = fits);
+    while (data.length > MAX_LINK_DATA && cards.some(isUpload)) {
+      const largest = cards.filter(isUpload).reduce((a, b) => (b.image!.length > a.image!.length ? b : a));
+      cards = cards.map((c) => (c === largest ? omitPhoto(c) : c));
+      data = await pack(tree, cards);
+    }
+  }
+  return {
+    data,
+    resized: cards.filter((c, i) => c.image && c.image !== tree.cards[i].image).length,
+    droppedMedia: cards.filter((c, i) => !c.image && tree.cards[i].image).length,
   };
-  const cards = tree.cards.map((c) => ({ ...c, image: keep(c.image) }));
-  const bytes = await pipe(new TextEncoder().encode(JSON.stringify({ ...tree, cards })), new CompressionStream('deflate-raw'));
-  return { data: toB64Url(bytes), droppedMedia };
 }
 
 export async function decodeTree(data: string): Promise<Tree> {
@@ -157,7 +219,11 @@ export function mergeTrees(mine: Tree, incoming: Tree): Tree {
   const map = new Map(mine.cards.map((c) => [c.id, c]));
   for (const c of incoming.cards) {
     const old = map.get(c.id);
-    if (old) map.set(c.id, { ...c, image: c.image ?? old.image });
+    if (old) {
+      // a photo that came back shrunk, or not at all, must not replace the original
+      const keep = old.image && (!c.image || c.imageOf === fingerprint(old.image));
+      map.set(c.id, keep ? { ...c, image: old.image, imageOf: old.imageOf, imageOmitted: undefined } : c);
+    }
     else map.set(c.id, { ...c, pos: freeSpot(mine.style, [...map.values()].map((x) => x.pos)) });
   }
   const types = new Map([...mine.cardTypes, ...incoming.cardTypes].map((x) => [x.id, x]));

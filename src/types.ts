@@ -33,6 +33,10 @@ export interface Card {
   from: string;
   date: string;
   image?: string;
+  /** `image` is a smaller copy made for a link; this fingerprints the full-resolution original. */
+  imageOf?: string;
+  /** There was a photo, but it could not travel with the tree. */
+  imageOmitted?: boolean;
   pos: TreePos;
   invite?: InviteDetails;
   /** A starter card from a template that has not been edited yet. */

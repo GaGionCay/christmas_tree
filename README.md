@@ -72,7 +72,7 @@ OpenRouter is asked not to use hidden reasoning, which can take most of a minute
 
 Apart from the optional AI generator, there is none. For one couple, the link or JSON file is the whole delivery: the tree is inside it, the app is static files, and everything else stays in each browser. There is nothing to run, pay for or secure. Add a server when you need one of these:
 
-- **Short links with heavy media.** Links leave out uploaded photos, so today those travel as a JSON file.
+- **Short links with full-resolution photos.** Links carry smaller copies, so originals travel as a JSON file.
 - **Two-way sync.** Edits, opened cards and RSVPs do not flow back.
 - **Spoiler protection enforced by a server.** Hidden titles and the star lock are courtesy only: anyone with the link or file can read every card.
 
@@ -103,7 +103,7 @@ There is no server unless you add one. A tree travels as a link or a file.
 
 1. **Build:** start from a template and make it yours.
 2. **Send:** *Build Tree → Create & Share Tree*. Choose whether they can only view or also edit, then:
-   - **Link / code:** the tree is compressed into the URL after `#`, which is not sent to the web host. Uploaded photos are **left out** (the dialog tells you); bundled and `https://` media are kept. The app must be deployed somewhere they can reach.
+   - **Link / code:** the tree is compressed into the URL after `#`, which is not sent to the web host. Uploaded photos travel inside the link as smaller JPEG copies (the link aims for under 64,000 characters, at most 200,000); any that still cannot fit are left out, and both you and the recipient are told. Bundled and `https://` photos are kept as they are. A link with photos is long and some chat apps cut long messages: send the JSON file if it does not open. The app must be deployed somewhere they can reach.
    - **JSON file:** everything, including uploaded media.
 3. **Receive:** opening the link saves the gift to the Received Tree tab and greets them with the sender's name and optional note (written in the share dialog). *Open Tree* starts Open Cards, with music unless they turn it off. A JSON file goes in through the empty Received Tree tab or *Received Gifts*. Importing from *My Trees* asks whether the file is a gift or your own backup. Until a card is opened it is left out of the gallery and the sidebar, and its polaroid photo stays off the tree.
 4. **Give back:** *Create a Tree Back* (Received Tree banner, or the finale behind the star) switches to My Tree with the names swapped and asks for a theme. It carries over none of the sender's cards. If the gift was shared as *Also edit*, *Add to it in My Tree* makes an editable copy there instead.

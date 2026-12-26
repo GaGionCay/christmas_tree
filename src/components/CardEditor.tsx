@@ -8,7 +8,7 @@ import { safeImage } from '../lib/share';
 import { Choices } from './ui';
 import { allTypes, isBuiltin, saveType } from '../lib/cardTypes';
 import CardTypeForm from './CardTypeForm';
-import { photoSrc } from '../lib/photos';
+import CardImage from './CardImage';
 
 const DEFAULT_SHAPE: Record<string, Shape> = { memory: 'star', wish: 'envelope', invite: 'envelope' };
 const shapeFor = (category: Category): Shape => DEFAULT_SHAPE[category] ?? 'ornament';
@@ -50,6 +50,8 @@ export default function CardEditor({ card, category = 'wish', onSaved, onCancel 
     const id = card?.id ?? uid();
     saveCard({
       ...f,
+      imageOf: f.image && f.image === card?.image ? card.imageOf : undefined,
+      imageOmitted: f.image ? undefined : card?.imageOmitted,
       // the chosen type may have been deleted while this editor was open
       category: types.some((x) => x.id === f.category) ? f.category : 'wish',
       id,
@@ -121,7 +123,7 @@ export default function CardEditor({ card, category = 'wish', onSaved, onCancel 
           }} />
         <input className="input" placeholder={t('…or paste an https image link', '…hoặc dán link ảnh https')} aria-label={t('Image link', 'Link ảnh')}
           defaultValue={f.image?.startsWith('https') ? f.image : ''} onBlur={(e) => e.target.value && imageLink(e.target.value)} />
-        {f.image && <div className="flex items-center gap-2"><img src={photoSrc(f.image)} alt="" className="max-h-40 min-w-0 rounded-lg object-contain" /><button type="button" className="btn" onClick={() => set('image', undefined)}>{t('Remove', 'Xóa')}</button></div>}
+        {f.image && <div className="flex items-center gap-2"><div className="min-w-0"><CardImage image={f.image} className="max-h-40 max-w-full rounded-lg object-contain" /></div><button type="button" className="btn" onClick={() => set('image', undefined)}>{t('Remove', 'Xóa')}</button></div>}
       </fieldset>
 
       {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}

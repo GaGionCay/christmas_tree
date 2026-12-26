@@ -643,6 +643,53 @@ describe('creating a card', () => {
   });
 });
 
+describe('card photos for the recipient', () => {
+  const pixel = 'data:image/png;base64,iVBORw0KGgo=';
+  const huge = () => {
+    let s = '';
+    for (let i = 0; i < 6; i++) s += String.fromCharCode(...crypto.getRandomValues(new Uint8Array(60_000)));
+    return `data:image/jpeg;base64,${btoa(s)}`;
+  };
+  const withPhoto = (image: string): Tree => ({ ...gift(), cards: [{ ...gift().cards[0], shape: 'star', image }] });
+  const openCard = async (tree: Tree) => {
+    await visit(await linkTo(tree));
+    fireEvent.click(await screen.findByRole('button', { name: 'Mở cây' }));
+    fireEvent.click(document.querySelector('button[data-state]')!);
+    return within(screen.getByRole('dialog', { name: tree.cards[0].title }));
+  };
+
+  it('shows a photo that came inside the link, with a loading state', async () => {
+    const card = await openCard(withPhoto(pixel));
+    const img = card.getByRole('img');
+    expect(img.getAttribute('src')).toBe(pixel);
+    expect(card.getByRole('status').textContent).toContain('Đang tải ảnh');
+    fireEvent.load(img);
+    expect(card.queryByRole('status')).toBeNull();
+  });
+
+  it('replaces a photo that cannot load with a message, not a broken image', async () => {
+    const card = await openCard(withPhoto('https://example.com/gone.jpg'));
+    fireEvent.error(card.getByRole('img'));
+    expect(card.queryByRole('img')).toBeNull();
+    expect(card.getByRole('alert').textContent).toContain('Không tải được ảnh');
+  });
+
+  it('says why a photo is missing when it was too large for the link', async () => {
+    const card = await openCard(withPhoto(huge()));
+    expect(card.queryByRole('img')).toBeNull();
+    expect(card.getByText(/không gửi kèm link được.*file JSON/)).toBeTruthy();
+  });
+
+  it('warns the sender, with no upload storage, before the link goes out', async () => {
+    await treeStorage.saveDraft({ ...withPhoto(huge()), id: 'own' }, 'mine');
+    await visit();
+    fireEvent.click(screen.getByRole('button', { name: 'Chia sẻ hoặc xuất' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Tạo & chia sẻ cây' }));
+    expect((await dialog.findByText(/1 ảnh không nhét vừa link/)).textContent).toMatch(/chưa cấu hình nơi lưu ảnh.*file JSON.*độ phân giải/);
+    expect(dialog.queryByRole('button', { name: /Link ngắn/ })).toBeNull();
+  });
+});
+
 describe('reading cards', () => {
   const small = (): Tree => ({ ...gift(), cards: gift().cards.slice(0, 3) });
   const tags = () => [...document.querySelectorAll<HTMLButtonElement>('button[data-state]')];

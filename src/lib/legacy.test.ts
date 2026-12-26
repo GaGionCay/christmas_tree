@@ -66,13 +66,4 @@ describe('share links', () => {
     expect(droppedMedia).toBe(0);
     expect(await decodeTree(data)).toEqual(sanitizeTree(tree));
   });
-
-  it('leaves out an uploaded photo, and merging keeps the local one', async () => {
-    const mine = clean();
-    mine.cards[0].image = 'data:image/png;base64,AAAA';
-    const { data, droppedMedia } = await encodeTree(mine);
-    const back = await decodeTree(data);
-    expect([droppedMedia, back.cards[0].image]).toEqual([1, undefined]);
-    expect(mergeTrees(mine, back).cards[0].image).toBe(mine.cards[0].image);
-  });
 });

@@ -3,7 +3,7 @@ import { useStore } from '../store';
 import { audioEngine } from '../services/audioEngine';
 import { tint } from './ui';
 import { allTypes, typeOf } from '../lib/cardTypes';
-import { photoSrc } from '../lib/photos';
+import CardImage from './CardImage';
 
 export type View = 'explore' | 'build' | 'gallery' | 'library';
 
@@ -76,7 +76,7 @@ export default function Sidebar(p: SidebarProps) {
               return (
               <button key={c.id} onClick={() => p.onOpenCard(c.id)} title={c.title}
                 className="relative aspect-square cursor-pointer overflow-hidden rounded-xl border" style={tint(type.color)}>
-                {c.image ? <img src={photoSrc(c.image)} alt="" className="h-full w-full object-cover object-[center_52%]" /> : <span className="text-2xl">{type.icon}</span>}
+                {c.image ? <CardImage compact image={c.image} className="h-full w-full object-cover object-[center_52%]" /> : <span className="text-2xl">{type.icon}</span>}
                 <span className="absolute inset-x-0 bottom-0 truncate bg-slate-950/75 px-1 text-[10px]">{c.title}</span>
                 {!progress.opened.includes(c.id) && <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-amber-300 shadow-[0_0_6px_#fcd34d]" />}
               </button>

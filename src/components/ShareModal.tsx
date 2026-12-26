@@ -7,7 +7,7 @@ import { downloadTree } from './LibraryPanel';
 
 export default function ShareModal({ onClose }: { onClose: () => void }) {
   const { t, tree, setTree, saveToLibrary } = useStore();
-  const [link, setLink] = useState<{ url: string; code: string; dropped: number } | null>(null);
+  const [link, setLink] = useState<{ of: typeof tree; url: string; code: string; resized: number; dropped: number } | null>(null);
   const [cloud, setCloud] = useState('');
   const [status, setStatus] = useState('');
 
@@ -17,17 +17,19 @@ export default function ShareModal({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     let live = true;
     setCloud('');
-    void encodeTree(tree).then(({ data, droppedMedia }) => {
-      if (live) setLink({ url: `${location.origin}${location.pathname}#tree=${data}`, code: data, dropped: droppedMedia });
-    });
+    void encodeTree(tree).then(({ data, resized, droppedMedia }) => {
+      if (live) setLink({ of: tree, url: `${location.origin}${location.pathname}#tree=${data}`, code: data, resized, dropped: droppedMedia });
+    }, () => { if (live) setStatus(t('Could not make a link. Send the JSON file.', 'Không tạo được link. Hãy gửi file JSON.')); });
     return () => { live = false; };
-  }, [tree]);
+  }, [tree]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const copy = async (text: string) => {
     try { await navigator.clipboard.writeText(text); setStatus(t('Copied.', 'Đã chép.')); }
     catch { setStatus(t('Could not copy; select the text and copy it.', 'Không chép được; hãy bôi đen rồi chép.')); }
   };
   const drafts = tree.cards.filter((c) => c.placeholder).length;
+  /** Shrinking photos takes a moment; an outdated link must not be copied meanwhile. */
+  const stale = !!link && link.of !== tree;
   const tooBig = !!link && link.code.length > MAX_LINK_DATA;
   const local = /^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname);
 
@@ -41,21 +43,23 @@ export default function ShareModal({ onClose }: { onClose: () => void }) {
           <textarea className="input min-h-16" maxLength={200} value={tree.note ?? ''} onChange={(e) => setTree((x) => ({ ...x, note: e.target.value || undefined }))} />
         </label>
         {drafts > 0 && <p className="text-sm text-amber-200">⚠️ {t(`${drafts} sample card(s) are still unedited.`, `Còn ${drafts} thiệp gợi ý chưa sửa.`)}</p>}
+        {(!link || stale) && <p className="animate-pulse text-sm text-slate-400">{t('Preparing the link…', 'Đang chuẩn bị link…')}</p>}
         {link && !tooBig && (
           <div className="space-y-2">
             <label className="block"><span className="label">{t('Link', 'Link')}</span>
               <input readOnly className="input" aria-label="Link" value={link.url} onFocus={(e) => e.target.select()} /></label>
             <div className="flex gap-2">
-              <button className="btn btn-gold flex-1" onClick={() => void copy(link.url)}>🔗 {t('Copy link', 'Chép link')}</button>
-              <button className="btn" onClick={() => void copy(link.code)}>{t('Copy code', 'Chép mã')}</button>
+              <button className="btn btn-gold flex-1" disabled={stale} onClick={() => void copy(link.url)}>🔗 {t('Copy link', 'Chép link')}</button>
+              <button className="btn" disabled={stale} onClick={() => void copy(link.code)}>{t('Copy code', 'Chép mã')}</button>
             </div>
           </div>
         )}
-        {link && (link.dropped > 0 || tooBig || link.url.length > COMFORTABLE_LINK || local) && (
+        {link && (link.dropped > 0 || link.resized > 0 || tooBig || link.url.length > COMFORTABLE_LINK || local) && (
           <ul className="space-y-1 rounded-xl border border-amber-300/40 bg-amber-300/10 p-3 text-xs text-amber-100">
             {tooBig && <li>{t('This tree is too large for a link. Send the JSON file.', 'Cây quá lớn để tạo link. Hãy gửi file JSON.')}</li>}
-            {link.dropped > 0 && <li>{t(`The link leaves out ${link.dropped} uploaded photo(s). Send the JSON file to keep them.`, `Link không chứa ${link.dropped} ảnh tải lên. Gửi file JSON để giữ đủ.`)}</li>}
-            {!tooBig && link.url.length > COMFORTABLE_LINK && <li>{t('This link is very long and some chat apps may cut it.', 'Link rất dài, một số ứng dụng chat có thể cắt mất.')}</li>}
+            {link.resized > 0 && <li>{t(`${link.resized} photo(s) were made smaller to fit in the link. The JSON file keeps full resolution.`, `${link.resized} ảnh đã được thu nhỏ để vừa link. File JSON giữ nguyên độ phân giải.`)}</li>}
+            {link.dropped > 0 && <li><strong>{t(`${link.dropped} photo(s) could not fit in the link: links have a size limit${remote ? '' : ' and no photo storage is set up'}. The recipient will see a notice instead. `, `${link.dropped} ảnh không nhét vừa link: link có giới hạn dung lượng${remote ? '' : ' và chưa cấu hình nơi lưu ảnh'}. Người nhận sẽ thấy thông báo thay cho ảnh. `)}{remote ? t('Use the short link below.', 'Hãy dùng link ngắn bên dưới.') : t('Send the JSON file to keep them in full resolution.', 'Hãy gửi file JSON để giữ ảnh đúng độ phân giải.')}</strong></li>}
+            {!tooBig && link.url.length > COMFORTABLE_LINK && <li>{t('This link is very long and some chat apps may cut it. If it does not open, send the JSON file.', 'Link rất dài, một số ứng dụng chat có thể cắt mất. Nếu không mở được, hãy gửi file JSON.')}</li>}
             {local && <li>{t('This address only works on your own network. Deploy the app before sending links.', 'Địa chỉ này chỉ dùng được trong mạng của bạn. Hãy đưa app lên mạng trước khi gửi link.')}</li>}
           </ul>
         )}

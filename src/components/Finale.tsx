@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useStore } from '../store';
 import { audioEngine } from '../services/audioEngine';
 import { Modal, tint, tintText } from './ui';
-import { photoSrc } from '../lib/photos';
+import CardImage from './CardImage';
 import { allTypes, typeOf } from '../lib/cardTypes';
 import TopperIcon from './TopperIcon';
 
@@ -78,7 +78,7 @@ export default function Finale({ celebrate, onClose, onOpenCard, onSnapshot, onG
                 <li key={c.id}>
                   <button type="button" onClick={() => onOpenCard(c.id)} className="flex h-full w-full cursor-pointer items-center gap-3 rounded-xl border border-white/10 bg-white/5 p-2 text-left transition hover:border-amber-300/60">
                     {c.image
-                      ? <img src={photoSrc(c.image)} alt="" referrerPolicy="no-referrer" className="h-12 w-16 shrink-0 rounded-lg object-cover object-[center_52%]" />
+                      ? <CardImage compact image={c.image} className="h-12 w-16 shrink-0 rounded-lg object-cover object-[center_52%]" />
                       : <span aria-hidden className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg text-2xl" style={tint(type.color)}>{type.icon}</span>}
                     <span className="min-w-0">
                       <span className="block text-xs font-semibold" style={tintText(type.color)}>{type.icon} {type.name}</span>

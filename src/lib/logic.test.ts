@@ -5,16 +5,16 @@ import { BUNDLED_PHOTOS } from './photos';
 import { decodeTree, encodeTree, mergeTrees, safeImage, sanitizeTree } from './share';
 
 describe('sharing', () => {
-  it('round-trips a tree through a link and drops uploaded media only', async () => {
+  it('round-trips a tree through a link keeping https and small uploaded photos', async () => {
     const tree = seedTree('vi');
     tree.cards[0].image = 'https://example.com/a.jpg';
     tree.cards[1].image = 'data:image/jpeg;base64,AAAA';
     const { data, droppedMedia } = await encodeTree(tree);
     const back = await decodeTree(data);
-    expect(droppedMedia).toBe(1); // the uploaded (data:) photo
+    expect(droppedMedia).toBe(0);
     expect(back.cards.map((c) => c.title)).toEqual(tree.cards.map((c) => c.title));
     expect(back.cards[0].image).toBe('https://example.com/a.jpg');
-    expect(back.cards[1].image).toBeUndefined();
+    expect(back.cards[1].image).toBe(tree.cards[1].image);
   });
   it('rejects junk and unsafe values', () => {
     expect(() => sanitizeTree({ hello: 1 })).toThrow();

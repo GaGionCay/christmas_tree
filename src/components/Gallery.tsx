@@ -3,7 +3,7 @@ import { useStore } from '../store';
 import { Choices, tint, tintText } from './ui';
 import { allTypes, typeOf } from '../lib/cardTypes';
 import type { Card } from '../types';
-import { photoSrc } from '../lib/photos';
+import CardImage from './CardImage';
 
 /** 'all', 'unopened' or a card type id. */
 type Filter = string;
@@ -58,7 +58,7 @@ export default function Gallery({ onOpen, onExplore }: { onOpen: (id: string) =>
           return (
             <li key={c.id}>
               <button onClick={() => onOpen(c.id)} className="h-full w-full cursor-pointer overflow-hidden rounded-2xl border text-left transition hover:-translate-y-0.5" style={tint(m.color)}>
-                {c.image && <img src={photoSrc(c.image)} alt="" className="h-28 w-full object-cover object-[center_52%]" />}
+                {c.image && <CardImage compact image={c.image} className="h-28 w-full object-cover object-[center_52%]" />}
                 <span className="block p-3">
                   <span className="text-xs" style={tintText(m.color)}>{m.icon} {m.name}</span>
                   <span className="block font-semibold">{c.title}</span>
