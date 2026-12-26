@@ -7,7 +7,7 @@ import { downloadTree } from './LibraryPanel';
 
 export default function ShareModal({ onClose }: { onClose: () => void }) {
   const { t, tree, setTree, saveToLibrary } = useStore();
-  const [link, setLink] = useState<{ url: string; code: string; dropped: number; voices: number } | null>(null);
+  const [link, setLink] = useState<{ url: string; code: string; dropped: number } | null>(null);
   const [cloud, setCloud] = useState('');
   const [status, setStatus] = useState('');
 
@@ -17,8 +17,8 @@ export default function ShareModal({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     let live = true;
     setCloud('');
-    void encodeTree(tree).then(({ data, droppedMedia, droppedAudio }) => {
-      if (live) setLink({ url: `${location.origin}${location.pathname}#tree=${data}`, code: data, dropped: droppedMedia, voices: droppedAudio });
+    void encodeTree(tree).then(({ data, droppedMedia }) => {
+      if (live) setLink({ url: `${location.origin}${location.pathname}#tree=${data}`, code: data, dropped: droppedMedia });
     });
     return () => { live = false; };
   }, [tree]);
@@ -54,8 +54,7 @@ export default function ShareModal({ onClose }: { onClose: () => void }) {
         {link && (link.dropped > 0 || tooBig || link.url.length > COMFORTABLE_LINK || local) && (
           <ul className="space-y-1 rounded-xl border border-amber-300/40 bg-amber-300/10 p-3 text-xs text-amber-100">
             {tooBig && <li>{t('This tree is too large for a link. Send the JSON file.', 'Cây quá lớn để tạo link. Hãy gửi file JSON.')}</li>}
-            {link.dropped > 0 && <li>{t(`The link leaves out ${link.dropped} uploaded photo/audio file(s). Send the JSON file to keep them.`, `Link không chứa ${link.dropped} ảnh/âm thanh tải lên. Gửi file JSON để giữ đủ.`)}</li>}
-            {link.voices > 0 && <li><strong>{t(`${link.voices} voice note(s) will NOT play from this link.`, `${link.voices} lời nhắn thoại sẽ KHÔNG nghe được qua link này.`)}</strong></li>}
+            {link.dropped > 0 && <li>{t(`The link leaves out ${link.dropped} uploaded photo(s). Send the JSON file to keep them.`, `Link không chứa ${link.dropped} ảnh tải lên. Gửi file JSON để giữ đủ.`)}</li>}
             {!tooBig && link.url.length > COMFORTABLE_LINK && <li>{t('This link is very long and some chat apps may cut it.', 'Link rất dài, một số ứng dụng chat có thể cắt mất.')}</li>}
             {local && <li>{t('This address only works on your own network. Deploy the app before sending links.', 'Địa chỉ này chỉ dùng được trong mạng của bạn. Hãy đưa app lên mạng trước khi gửi link.')}</li>}
           </ul>
@@ -66,7 +65,7 @@ export default function ShareModal({ onClose }: { onClose: () => void }) {
               setStatus(t('Uploading…', 'Đang tải lên…'));
               try { setCloud(`${location.origin}${location.pathname}#share=${await treeStorage.publish(tree)}`); setStatus(''); }
               catch (e) { setStatus((e as Error).message); }
-            }}>☁️ {t('Short link with all photos & audio', 'Link ngắn kèm đủ ảnh & âm thanh')}</button>
+            }}>☁️ {t('Short link with all photos', 'Link ngắn kèm đủ ảnh')}</button>
             {cloud && <div className="flex gap-2"><input readOnly className="input" aria-label="Cloud link" value={cloud} onFocus={(e) => e.target.select()} /><button className="btn" onClick={() => void copy(cloud)}>{t('Copy', 'Chép')}</button></div>}
           </div>
         )}

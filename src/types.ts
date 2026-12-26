@@ -33,12 +33,6 @@ export interface Card {
   from: string;
   date: string;
   image?: string;
-  /** At most one per card: a recorded note, an uploaded file or a link. */
-  audio?: string;
-  /** Length of `audio` in seconds, measured while recording. */
-  durationSec?: number;
-  /** The sender's voice note was too large for the link this card came in. */
-  audioOmitted?: boolean;
   pos: TreePos;
   invite?: InviteDetails;
   /** A starter card from a template that has not been edited yet. */

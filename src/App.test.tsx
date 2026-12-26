@@ -24,7 +24,6 @@ vi.hoisted(() => {
 });
 
 // jsdom's Blob cannot stream; link compression needs one that can
-const DomBlob = window.Blob;
 beforeAll(() => {
   vi.stubGlobal('Blob', NodeBlob);
 });
@@ -591,53 +590,6 @@ describe('custom card types and colours', () => {
   });
 });
 
-describe('voice notes in the editor', () => {
-  class Recorder {
-    static isTypeSupported = (x: string) => x.startsWith('audio/webm');
-    state = 'inactive';
-    ondataavailable?: (e: { data: Blob }) => void;
-    onstop?: () => void;
-    mimeType: string;
-    constructor(public stream: unknown, options: { mimeType: string }) { this.mimeType = options.mimeType; }
-    start() { this.state = 'recording'; }
-    stop() { this.state = 'inactive'; this.ondataavailable!({ data: new DomBlob(['sound']) }); this.onstop!(); }
-  }
-  const track = { stop: vi.fn() };
-  const microphone = (getUserMedia: () => Promise<unknown>) => {
-    vi.stubGlobal('MediaRecorder', Recorder);
-    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
-  };
-  const open = async () => {
-    await visit();
-    addCard();
-    fireEvent.change(screen.getByLabelText('Tiêu đề'), { target: { value: 'Voice' } });
-  };
-  const click = async (name: RegExp) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })); }); };
-
-  it('does not lose a recording when the card is hung too early, and releases the mic', async () => {
-    // jsdom's FileReader only reads its own Blob, not the Node one the link tests need
-    vi.stubGlobal('Blob', DomBlob);
-    microphone(async () => ({ getTracks: () => [track] }));
-    await open();
-    await click(/Ghi âm lời nhắn/);
-    await click(/Treo lên cây/);
-    expect(screen.getByRole('alert').textContent).toContain('dừng ghi âm');
-    await click(/Dừng ghi âm/);
-    await screen.findByRole('button', { name: /Xóa âm thanh/ });
-    expect(track.stop).toHaveBeenCalled();
-    await click(/Treo lên cây/);
-    await new Promise((r) => setTimeout(r, 350));
-    expect((await treeStorage.loadDraft('mine'))!.tree.cards.at(-1)!.audio).toBe(`data:audio/webm;base64,${btoa('sound')}`);
-  });
-
-  it('says when permission is denied', async () => {
-    microphone(() => Promise.reject(Object.assign(new Error(), { name: 'NotAllowedError' })));
-    await open();
-    await click(/Ghi âm lời nhắn/);
-    expect((await screen.findByRole('alert')).textContent).toContain('từ chối quyền');
-  });
-});
-
 describe('card management sub-tabs', () => {
   const sub = (name: RegExp) => within(screen.getByRole('tablist', { name: 'Quản lý thiệp' })).getByRole('tab', { name });
   const build = async () => {
@@ -668,100 +620,30 @@ describe('card management sub-tabs', () => {
   });
 });
 
-describe('the one audio of a card', () => {
-  const click = async (name: RegExp | string) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })); }); };
-  const players = () => document.querySelectorAll('audio[src^="data:"], audio[src^="https://example"]');
-  const clock = () => screen.getByTestId('audio-time').textContent;
-  const attach = async (url: string) => {
-    const input = screen.getByLabelText('Link âm thanh');
-    fireEvent.change(input, { target: { value: url } });
-    await act(async () => { fireEvent.blur(input); });
-  };
-  const set = (el: Element, key: 'duration' | 'currentTime', value: number) =>
-    Object.defineProperty(el, key, { configurable: true, writable: true, value });
-  const compose = async () => {
+describe('creating a card', () => {
+  it('saves title, message, custom type and photo, with nothing about audio', async () => {
     await visit();
     addCard();
-    fireEvent.change(screen.getByLabelText('Tiêu đề'), { target: { value: 'Voice' } });
-  };
-
-  it('is replaced or removed, never stacked', async () => {
-    await compose();
-    await attach('https://example.com/a.mp3');
-    expect(players()).toHaveLength(1);
-    expect(screen.queryByLabelText('Link âm thanh')).toBeNull(); // nothing else to attach with
-    await click(/Thay âm thanh/);
-    await attach('https://example.com/b.mp3');
-    expect([...players()].map((x) => x.getAttribute('src'))).toEqual(['https://example.com/b.mp3']);
-    await click(/Xóa âm thanh/);
-    expect(players()).toHaveLength(0);
-    expect(screen.getByLabelText('Link âm thanh')).toBeTruthy();
-  });
-
-  it('shows the recorded length in the composer and on the card when the file reports Infinity', async () => {
-    let now = 1000;
-    const spy = vi.spyOn(performance, 'now').mockImplementation(() => now);
-    vi.stubGlobal('Blob', DomBlob);
-    vi.stubGlobal('MediaRecorder', class {
-      static isTypeSupported = () => true;
-      state = 'inactive';
-      mimeType = 'audio/webm';
-      ondataavailable?: (e: { data: Blob }) => void;
-      onstop?: () => void;
-      constructor(public stream: unknown) {}
-      start() { this.state = 'recording'; }
-      stop() { this.state = 'inactive'; this.ondataavailable!({ data: new DomBlob(['sound']) }); this.onstop!(); }
-    });
-    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [] }) } });
-    await compose();
-    await click(/Ghi âm lời nhắn/);
-    now += 7400;
-    await click(/Dừng ghi âm/);
-    await screen.findByRole('button', { name: /Xóa âm thanh/ });
-
-    const preview = players()[0];
-    set(preview, 'duration', Infinity);
-    fireEvent.loadedMetadata(preview);
-    expect(clock()).toBe('00:00 / 00:07');
-    set(preview, 'currentTime', 30);
-    fireEvent.timeUpdate(preview);
-    expect(clock()).toBe('00:07 / 00:07');
-
-    await click(/Treo lên cây/);
+    expect(screen.queryByText(/Ghi âm|âm thanh/)).toBeNull();
+    expect(document.querySelector('audio, input[accept^="audio"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Tạo loại thiệp mới/ }));
+    fireEvent.change(screen.getByLabelText('Tên loại thiệp'), { target: { value: 'Bí mật' } });
+    fireEvent.click(screen.getByRole('button', { name: /Lưu loại/ }));
+    fireEvent.change(screen.getByLabelText('Tiêu đề'), { target: { value: 'Mới' } });
+    fireEvent.change(screen.getByLabelText('Điều muốn nói'), { target: { value: 'Chúc vui' } });
+    const link = screen.getByLabelText('Link ảnh');
+    fireEvent.change(link, { target: { value: 'https://example.com/a.jpg' } });
+    fireEvent.blur(link);
+    fireEvent.click(screen.getByRole('button', { name: 'Treo lên cây' }));
     await new Promise((r) => setTimeout(r, 350));
-    expect((await treeStorage.loadDraft('mine'))!.tree.cards.at(-1)!.durationSec).toBeCloseTo(7.4);
-
-    await click(/Kho quà tặng/);
-    await act(async () => { fireEvent.click(within(screen.getByRole('region', { name: 'Kho quà tặng' })).getByRole('button', { name: /Voice/ })); });
-    expect(players()).toHaveLength(1);
-    const onCard = players()[0];
-    set(onCard, 'duration', Infinity);
-    fireEvent.loadedMetadata(onCard);
-    expect(clock()).toBe('00:00 / 00:07');
-    set(onCard, 'currentTime', 6.8);
-    fireEvent.ended(onCard);
-    expect(clock()).toBe('00:07 / 00:07');
-    spy.mockRestore();
-  });
-
-  it('works out the length of a note that has none stored', async () => {
-    await compose();
-    await attach('https://example.com/old.webm');
-    const el = players()[0] as HTMLAudioElement;
-    set(el, 'duration', Infinity);
-    set(el, 'currentTime', 0);
-    fireEvent.loadedMetadata(el);
-    expect(clock()).toBe('00:00 / --:--');
-    expect(el.currentTime).toBe(1e101); // jumped ahead to make the browser read to the end
-    set(el, 'duration', 12.3);
-    fireEvent.durationChange(el);
-    expect(el.currentTime).toBe(0);
-    expect(clock()).toBe('00:00 / 00:12');
+    const tree = (await treeStorage.loadDraft('mine'))!.tree;
+    const card = tree.cards.at(-1)!;
+    expect(card).toMatchObject({ title: 'Mới', message: 'Chúc vui', image: 'https://example.com/a.jpg', category: tree.cardTypes[0].id });
+    expect(Object.keys(card).filter((k) => /audio|duration/i.test(k))).toEqual([]);
   });
 });
 
 describe('reading cards', () => {
-  beforeAll(() => vi.stubGlobal('Blob', NodeBlob)); // earlier voice-note tests leave jsdom's Blob in place
   const small = (): Tree => ({ ...gift(), cards: gift().cards.slice(0, 3) });
   const tags = () => [...document.querySelectorAll<HTMLButtonElement>('button[data-state]')];
   const states = () => tags().map((x) => x.dataset.state);

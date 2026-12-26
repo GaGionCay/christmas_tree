@@ -72,7 +72,6 @@ class AudioEngine {
   private nextChime = 0;
   private chord = 0;
   private element?: HTMLVideoElement;
-  private holds = new Set<symbol>();
 
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => void this.listeners.delete(fn); };
   getSnapshot = () => this.state;
@@ -103,7 +102,7 @@ class AudioEngine {
     el.onpause = () => {
       const { playing, muted, trackUrl } = this.state;
       // browsers pause muted video in a hidden tab and resume it themselves
-      if (!playing || this.holds.size || !el.paused || el.error || el.dataset.url !== trackUrl || (muted && document.hidden)) return;
+      if (!playing || !el.paused || el.error || el.dataset.url !== trackUrl || (muted && document.hidden)) return;
       this.set({ playing: false, loading: false });
       void this.ctx?.suspend();
     };
@@ -115,14 +114,6 @@ class AudioEngine {
   private fail(url?: string) {
     if (!url || url !== this.state.trackUrl) return;
     this.set({ trackUrl: '', trackName: '', error: 'track', loading: false });
-  }
-
-  /** Silences the background while a voice note is recorded or played; call the result to resume. */
-  hold(): () => void {
-    const key = Symbol();
-    this.holds.add(key);
-    this.apply();
-    return () => { if (this.holds.delete(key)) this.apply(); };
   }
 
   async toggle() {
@@ -215,7 +206,7 @@ class AudioEngine {
   private apply() {
     const s = this.state;
     if (this.master) {
-      this.master.gain.value = s.muted || this.holds.size ? 0 : s.volume;
+      this.master.gain.value = s.muted ? 0 : s.volume;
       const hasTrack = !!s.trackUrl;
       this.buses.pad.gain.value = s.pad && !hasTrack ? 1 : 0;
       // random chimes would clash with the jazz; card chimes go straight to master and still sound
@@ -232,7 +223,7 @@ class AudioEngine {
     }
     el.volume = s.volume;
     el.muted = s.muted;
-    if (s.playing && s.trackUrl && !this.holds.size) {
+    if (s.playing && s.trackUrl) {
       const url = s.trackUrl;
       el.play()?.catch((e: DOMException) => {
         if (e.name === 'NotAllowedError') this.set({ playing: false, loading: false });

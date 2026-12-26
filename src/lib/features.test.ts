@@ -3,7 +3,6 @@ import { seedTree } from '../data/seed';
 import { removeType, saveType, typeOf } from './cardTypes';
 import { foliageShades, hexToHsl, hslToHex, isHex, lightColors, ornamentColors, withHue } from './colors';
 import { decodeTree, encodeTree, mergeTrees, sanitizeTree } from './share';
-import { audioType, formatClock, micError, pickRecorderType, recordingBlocker } from './voice';
 
 const secret = { id: 't-secret', name: 'Bí mật', icon: '🤫', color: '#123456' };
 
@@ -11,11 +10,11 @@ describe('removing vouchers', () => {
   const old = {
     version: 2,
     quota: { limit: 3, period: 'week', override: false },
-    cards: [{ id: 'v', category: 'voucher', shape: 'gift', title: 'Hotpot', message: 'm', audio: 'data:audio/webm;base64,AAAA' }],
+    cards: [{ id: 'v', category: 'voucher', shape: 'gift', title: 'Hotpot', message: 'm' }],
   };
   it('turns a saved voucher card into a wish without losing anything, and drops the quota', () => {
     const tree = sanitizeTree(old);
-    expect(tree.cards[0]).toMatchObject({ category: 'wish', shape: 'gift', title: 'Hotpot', message: 'm', audio: old.cards[0].audio });
+    expect(tree.cards[0]).toMatchObject({ category: 'wish', shape: 'gift', title: 'Hotpot', message: 'm' });
     expect(tree).not.toHaveProperty('quota');
   });
   it('cannot be brought back as a custom type', () => {
@@ -66,36 +65,5 @@ describe('colours', () => {
     expect(foliageShades('frosted', '#335577')).toHaveLength(4);
     expect(hslToHex(...hexToHsl('#c8102e'))).toBe('#c8102e');
     expect(Math.round(hexToHsl(withHue('#ffffff', 200))[0])).toBe(200);
-  });
-});
-
-describe('voice note helpers', () => {
-  it('prefers the most widely playable format the recorder supports', () => {
-    expect(pickRecorderType(() => true)).toBe('audio/mp4;codecs=mp4a.40.2');
-    expect(pickRecorderType((x) => x.startsWith('audio/webm'))).toBe('audio/webm;codecs=opus');
-    expect(pickRecorderType((x) => x.startsWith('audio/ogg'))).toBe('audio/ogg;codecs=opus');
-    expect(pickRecorderType(() => false)).toBeUndefined();
-  });
-  it('stores a plain audio type', () => {
-    expect(audioType('audio/webm;codecs=opus')).toBe('audio/webm');
-    expect(audioType('video/mp4')).toBe('audio/mp4');
-    expect(audioType('', 'memo.m4a')).toBe('audio/mp4');
-    expect(audioType('image/png', 'x.mp3')).toBeNull();
-  });
-  it('explains why recording failed', () => {
-    expect(recordingBlocker({ secure: false, getUserMedia: false, recorder: true })).toBe('insecure');
-    expect(recordingBlocker({ secure: true, getUserMedia: true, recorder: false })).toBe('unsupported');
-    expect(recordingBlocker({ secure: true, getUserMedia: true, recorder: true })).toBeNull();
-    expect([micError({ name: 'NotAllowedError' }), micError({ name: 'NotFoundError' }), micError(null)]).toEqual(['denied', 'no-mic', 'failed']);
-    expect(formatClock(65.9)).toBe('01:05');
-  });
-  it('marks a voice note that a link had to leave out', async () => {
-    const tree = seedTree('vi');
-    tree.cards[0].audio = 'data:audio/mp4;base64,AAAA';
-    const { data, droppedAudio } = await encodeTree(tree);
-    const back = await decodeTree(data);
-    expect([droppedAudio, back.cards[0].audio, back.cards[0].audioOmitted, back.cards[1].audioOmitted]).toEqual([1, undefined, true, undefined]);
-    const merged = mergeTrees(tree, back);
-    expect([merged.cards[0].audio, merged.cards[0].audioOmitted]).toEqual([tree.cards[0].audio, undefined]);
   });
 });

@@ -70,15 +70,15 @@ describe('templates and gift-back', () => {
 
 describe('saved trees library', () => {
   it('stores full media in IndexedDB and lists from the index, newest first', async () => {
-    const big = `data:audio/webm;base64,${'A'.repeat(8_000_000)}`;
+    const big = `data:image/jpeg;base64,${'A'.repeat(8_000_000)}`;
     const a = seedTree('vi');
-    a.cards[1].audio = big;
+    a.cards[1].image = big;
     await treeStorage.save(a, 'mine');
     await new Promise((r) => setTimeout(r, 5));
     const b = { ...seedTree('en'), title: 'Second' };
     await treeStorage.save(b, 'received');
     expect((await treeStorage.list()).map((m) => [m.title, m.role])).toEqual([['Second', 'received'], [a.title, 'mine']]);
-    expect((await treeStorage.get(a.id))!.tree.cards[1].audio).toBe(big);
+    expect((await treeStorage.get(a.id))!.tree.cards[1].image).toBe(big);
     expect(store.get('merryconnect.v2.index')!.length).toBeLessThan(2000);
     store.clear();
     expect(await treeStorage.list()).toHaveLength(2); // index rebuilt from IndexedDB

@@ -41,7 +41,7 @@ export default function LibraryPanel({ onImport, onOpened, onNew }: {
         </div>
       )}
       <p className="text-xs text-slate-400">
-        {t('Saved in this browser with full-quality photos and audio.', 'Lưu trong trình duyệt này, giữ nguyên chất lượng ảnh và âm thanh.')}
+        {t('Saved in this browser with full-quality photos.', 'Lưu trong trình duyệt này, giữ nguyên chất lượng ảnh.')}
         {remote ? t(' Also mirrored to your cloud.', ' Đồng thời lưu lên đám mây của bạn.') : t(' Keep a JSON backup: clearing browser data removes it.', ' Nên giữ bản JSON: xóa dữ liệu trình duyệt sẽ mất.')}
       </p>
       {status && <p role="status" className="text-sm text-amber-200">{status}</p>}

@@ -6,7 +6,6 @@ import { clamp, freeSpot } from './layout';
 import { uid } from './id';
 import { BUNDLED_PHOTOS } from './photos';
 import { MAX_MEDIA_CHARS } from './media';
-import { validDuration } from './audioDuration';
 
 export const DECOR: readonly Decor[] = ['baubles', 'ribbons', 'gifts', 'snowflakes'];
 /** Longer links get truncated by some chat apps. */
@@ -18,25 +17,12 @@ const oneOf = <T extends string>(v: unknown, list: readonly T[], fallback: T): T
 const str = (v: unknown, max: number, fallback = '') => (typeof v === 'string' ? v.slice(0, max) : fallback);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 
-/** Only https and inline data of the expected media type survive an import. */
-export function safeMedia(v: unknown, kind: 'image' | 'audio'): string | undefined {
+/** Only bundled photos, https links and inline images survive an import. */
+export function safeImage(v: unknown): string | undefined {
   if (typeof v !== 'string') return undefined;
-  if (kind === 'image' && Object.hasOwn(BUNDLED_PHOTOS, v)) return v;
-  if (v.startsWith(`data:${kind}/`) && v.length <= MAX_MEDIA_CHARS) return v;
+  if (Object.hasOwn(BUNDLED_PHOTOS, v)) return v;
+  if (v.startsWith('data:image/') && v.length <= MAX_MEDIA_CHARS) return v;
   if (/^https:\/\/\S+$/i.test(v) && v.length < 2000) return v;
-  return undefined;
-}
-
-/**
- * The single audio of a card. A file that lists several (`audio` or `audios` as a list)
- * keeps `audio` when it is one string, else the last usable entry.
- */
-function audioOf(c: Record<string, unknown>): string | undefined {
-  const list = [c.audios, c.audio].flat();
-  for (let i = list.length - 1; i >= 0; i--) {
-    const found = safeMedia(list[i], 'audio');
-    if (found) return found;
-  }
   return undefined;
 }
 
@@ -88,7 +74,7 @@ export function sanitizeTree(input: unknown): Tree {
       const pick = (v: unknown) => ({ title: str(obj(v).title, 80), message: str(obj(v).message, 2000) });
       alt = { en: pick(a.en), vi: pick(a.vi) };
     }
-    // older trees had 'voucher' cards: they become ordinary wishes, keeping text, photo and audio
+    // older trees had 'voucher' cards: they become ordinary wishes, keeping text and photo
     const category = oneOf(c.category, [...BUILTIN_TYPES, ...cardTypes].map((x) => x.id), 'wish');
     const inv = obj(c.invite);
     const invite =
@@ -99,7 +85,6 @@ export function sanitizeTree(input: unknown): Tree {
             slots: (Array.isArray(inv.slots) ? inv.slots : []).map((v) => str(v, 60)).filter(Boolean).slice(0, 8),
           }
         : undefined;
-    const audio = audioOf(c);
     cards.push({
       id,
       category,
@@ -110,10 +95,7 @@ export function sanitizeTree(input: unknown): Tree {
       message: str(c.message, 2000),
       from: str(c.from, 40),
       date: str(c.date, 10),
-      image: safeMedia(c.image, 'image'),
-      audio,
-      durationSec: audio ? validDuration(c.durationSec) : undefined,
-      audioOmitted: (c.audioOmitted === true && !audio) || undefined,
+      image: safeImage(c.image),
       pos,
       alt,
     });
@@ -152,22 +134,16 @@ const pipe = async (bytes: Uint8Array, stream: CompressionStream | Decompression
     await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(stream)).arrayBuffer(),
   );
 
-/** Uploaded photos and recordings are too large for a URL, so links carry https media only. */
-export async function encodeTree(tree: Tree): Promise<{ data: string; droppedMedia: number; droppedAudio: number }> {
+/** Uploaded photos are too large for a URL, so links carry https and bundled images only. */
+export async function encodeTree(tree: Tree): Promise<{ data: string; droppedMedia: number }> {
   let droppedMedia = 0;
-  let droppedAudio = 0;
   const keep = (v?: string) => {
     if (v?.startsWith('data:')) { droppedMedia++; return undefined; }
     return v;
   };
-  const cards = tree.cards.map((c) => {
-    const audio = keep(c.audio);
-    const lost = !!c.audio && !audio;
-    if (lost) droppedAudio++;
-    return { ...c, image: keep(c.image), audio, durationSec: audio ? c.durationSec : undefined, audioOmitted: lost || c.audioOmitted };
-  });
+  const cards = tree.cards.map((c) => ({ ...c, image: keep(c.image) }));
   const bytes = await pipe(new TextEncoder().encode(JSON.stringify({ ...tree, cards })), new CompressionStream('deflate-raw'));
-  return { data: toB64Url(bytes), droppedMedia, droppedAudio };
+  return { data: toB64Url(bytes), droppedMedia };
 }
 
 export async function decodeTree(data: string): Promise<Tree> {
@@ -181,11 +157,7 @@ export function mergeTrees(mine: Tree, incoming: Tree): Tree {
   const map = new Map(mine.cards.map((c) => [c.id, c]));
   for (const c of incoming.cards) {
     const old = map.get(c.id);
-    if (old) {
-      // the length travels with the audio it was measured on
-      const { audio, durationSec } = c.audio ? c : old;
-      map.set(c.id, { ...c, image: c.image ?? old.image, audio, durationSec, audioOmitted: audio ? undefined : c.audioOmitted });
-    }
+    if (old) map.set(c.id, { ...c, image: c.image ?? old.image });
     else map.set(c.id, { ...c, pos: freeSpot(mine.style, [...map.values()].map((x) => x.pos)) });
   }
   const types = new Map([...mine.cardTypes, ...incoming.cardTypes].map((x) => [x.id, x]));

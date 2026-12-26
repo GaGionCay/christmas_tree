@@ -1,6 +1,6 @@
 /**
  * Where trees live.
- *  - IndexedDB holds full trees (photos and audio included); localStorage holds a small index for listing.
+ *  - IndexedDB holds full trees (photos included); localStorage holds a small index for listing.
  *  - An optional remote adapter mirrors saves to a personal backend (VITE_STORAGE_API_URL).
  */
 import type { Role, Tree } from '../types';

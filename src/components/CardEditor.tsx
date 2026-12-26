@@ -3,14 +3,11 @@ import { useStore } from '../store';
 import type { Card, Category, Shape } from '../types';
 import { freeSpot } from '../lib/layout';
 import { uid } from '../lib/id';
-import { MAX_FILE_BYTES, blobToDataUrl, fileToImage } from '../lib/media';
-import { safeMedia } from '../lib/share';
+import { MAX_FILE_BYTES, fileToImage } from '../lib/media';
+import { safeImage } from '../lib/share';
 import { Choices } from './ui';
 import { allTypes, isBuiltin, saveType } from '../lib/cardTypes';
-import { audioType } from '../lib/voice';
 import CardTypeForm from './CardTypeForm';
-import VoiceRecorder from './VoiceRecorder';
-import VoicePlayer from './VoicePlayer';
 import { photoSrc } from '../lib/photos';
 
 const DEFAULT_SHAPE: Record<string, Shape> = { memory: 'star', wish: 'envelope', invite: 'envelope' };
@@ -26,9 +23,6 @@ export default function CardEditor({ card, category = 'wish', onSaved, onCancel 
   const { t, lang, tree, setTree, saveCard } = useStore();
   const types = allTypes(tree, lang);
   const [newType, setNewType] = useState(false);
-  const [recording, setRecording] = useState(false);
-  /** The attach controls are open over an audio that is already there. */
-  const [replacing, setReplacing] = useState(false);
   const [f, setF] = useState(() => ({
     category: card?.category ?? category,
     shape: card?.shape ?? shapeFor(category),
@@ -37,29 +31,20 @@ export default function CardEditor({ card, category = 'wish', onSaved, onCancel 
     from: card?.from ?? tree.fromName,
     date: card?.date ?? (category === 'invite' ? '' : new Date().toLocaleDateString('en-CA')),
     image: card?.image,
-    audio: card?.audio,
-    durationSec: card?.durationSec,
     invite: card?.invite ?? { time: '', location: '', slots: [] as string[] },
   }));
   const tooLarge = () => setError(t('That file is over 25 MB. Please choose a smaller one.', 'Tệp lớn hơn 25 MB. Hãy chọn tệp nhỏ hơn.'));
   const [error, setError] = useState('');
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
-  /** A card holds one audio, so a new one takes the place of the old. */
-  const setAudio = (audio?: string, durationSec?: number) => {
-    setF((s) => ({ ...s, audio, durationSec }));
-    setReplacing(false);
-  };
-  const media = (kind: 'image' | 'audio', value: string) => {
+  const imageLink = (value: string) => {
     const v = value.trim();
-    if (v && !safeMedia(v, kind)) return setError(t('Use an https:// link or a smaller file.', 'Hãy dùng link https:// hoặc tệp nhỏ hơn.'));
+    if (v && !safeImage(v)) return setError(t('Use an https:// link or a smaller file.', 'Hãy dùng link https:// hoặc tệp nhỏ hơn.'));
     setError('');
-    if (kind === 'audio') setAudio(v || undefined);
-    else set(kind, v || undefined);
+    set('image', v || undefined);
   };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (recording) return setError(t('Stop the recording first, so your voice note is not lost.', 'Hãy dừng ghi âm trước, để lời nhắn thoại không bị mất.'));
     if (!f.title.trim()) return setError(t('Give your card a title.', 'Hãy đặt tiêu đề cho thiệp.'));
     if (!card && tree.cards.length >= 60) return setError(t('The tree is full (60 cards).', 'Cây đã đầy (60 thiệp).'));
     const id = card?.id ?? uid();
@@ -67,7 +52,6 @@ export default function CardEditor({ card, category = 'wish', onSaved, onCancel 
       ...f,
       // the chosen type may have been deleted while this editor was open
       category: types.some((x) => x.id === f.category) ? f.category : 'wish',
-      audioOmitted: card?.audioOmitted && !f.audio ? true : undefined,
       id,
       invite: f.category === 'invite' ? { ...f.invite, slots: f.invite.slots.map((s) => s.trim()).filter(Boolean).slice(0, 8) } : undefined,
       title: f.title.trim(),
@@ -136,47 +120,8 @@ export default function CardEditor({ card, category = 'wish', onSaved, onCancel 
             catch { setError(t('This browser cannot show that image (HEIC?). Try JPG or PNG.', 'Trình duyệt không đọc được ảnh này (HEIC?). Hãy dùng JPG hoặc PNG.')); }
           }} />
         <input className="input" placeholder={t('…or paste an https image link', '…hoặc dán link ảnh https')} aria-label={t('Image link', 'Link ảnh')}
-          defaultValue={f.image?.startsWith('https') ? f.image : ''} onBlur={(e) => e.target.value && media('image', e.target.value)} />
+          defaultValue={f.image?.startsWith('https') ? f.image : ''} onBlur={(e) => e.target.value && imageLink(e.target.value)} />
         {f.image && <div className="flex items-center gap-2"><img src={photoSrc(f.image)} alt="" className="max-h-40 min-w-0 rounded-lg object-contain" /><button type="button" className="btn" onClick={() => set('image', undefined)}>{t('Remove', 'Xóa')}</button></div>}
-      </fieldset>
-
-      <fieldset className="space-y-2">
-        <legend className="label">{t('Voice note / audio', 'Lời nhắn thoại / âm thanh')}</legend>
-        {card?.audioOmitted && !f.audio && <p className="text-xs text-amber-200">{t('The voice note did not come with the link.', 'Lời nhắn thoại không đi kèm link.')}</p>}
-        {f.audio && (
-          <div className="space-y-2">
-            <span className="label">{t('Preview', 'Nghe thử')}</span>
-            {!recording && <VoicePlayer src={f.audio} durationSec={f.durationSec} />}
-            <div className="flex gap-2">
-              <button type="button" className={`btn flex-1 ${replacing ? 'btn-on' : ''}`} aria-expanded={replacing} onClick={() => { setReplacing(!replacing); setError(''); }}>
-                {replacing ? t('Keep current audio', 'Giữ âm thanh hiện tại') : `🔁 ${t('Replace audio', 'Thay âm thanh')}`}
-              </button>
-              <button type="button" className="btn" onClick={() => { setAudio(undefined); setError(''); }}>🗑 {t('Remove audio', 'Xóa âm thanh')}</button>
-            </div>
-          </div>
-        )}
-        {(!f.audio || replacing) && (
-          <div className="space-y-2">
-            <p className="text-xs text-slate-400">{t('One audio per card: record, upload or link.', 'Mỗi thiệp một âm thanh: ghi âm, tải tệp hoặc dán link.')}</p>
-            <VoiceRecorder hasVoice={!!f.audio}
-              onDone={(v, seconds) => { if (safeMedia(v, 'audio')) { setError(''); setAudio(v, seconds); } else media('audio', v); }}
-              onBusy={(busy) => { setRecording(busy); if (!busy) setError(''); }} />
-            <input type="file" accept="audio/*,.m4a,.mp3,.ogg,.opus,.wav,.webm" className="input" disabled={recording} aria-label={t('Upload audio', 'Tải âm thanh lên')}
-              onChange={async (e) => {
-                const input = e.target;
-                const file = input.files?.[0];
-                if (!file) return;
-                if (file.size > MAX_FILE_BYTES) return tooLarge();
-                const type = audioType(file.type, file.name);
-                if (!type) return setError(t('That is not an audio file.', 'Đó không phải tệp âm thanh.'));
-                try { media('audio', await blobToDataUrl(new Blob([file], { type }))); }
-                catch { setError(t('That file could not be read.', 'Không đọc được tệp đó.')); }
-                input.value = '';
-              }} />
-            <input className="input" disabled={recording} placeholder={t('…or an https audio link', '…hoặc link âm thanh https')} aria-label={t('Audio link', 'Link âm thanh')}
-              onBlur={(e) => e.target.value && media('audio', e.target.value)} />
-          </div>
-        )}
       </fieldset>
 
       {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}

@@ -14,7 +14,7 @@ npm run build      # type-check + production build into dist/
 npm run preview    # serve the build
 ```
 
-`dist/` is a static site; any static host works. Serve it over **HTTPS**: the microphone and clipboard are blocked on plain HTTP (except `localhost`). To try it on a phone on your Wi-Fi, run `npm run dev -- --host`.
+`dist/` is a static site; any static host works. Serve it over **HTTPS**: the clipboard is blocked on plain HTTP (except `localhost`). To try it on a phone on your Wi-Fi, run `npm run dev -- --host`.
 
 ## Using it
 
@@ -39,9 +39,7 @@ The app has two spaces, switched with the tabs at the top. The sidebar keeps a s
 
 **Look:** *Build Tree → Lights & decorations* has presets plus a hue slider, colour picker and hex field for the foliage, the fairy lights and the ornaments, and a choice of toppers (star, crystal snowflake, angel, ribbon bow, crescent moon, bell, heart).
 
-**Card types:** memories, wishes and invites are built in. Add your own (name, icon, colour) in *Build Tree → Card Types* or from the card form. They belong to the tree, so they travel in links and JSON. Deleting a type that is in use asks where to move its cards. Single cards (memory, wish, invite or your own type, with optional photo and voice note) are added, edited, reordered and placed in *Build Tree → Cards on Tree*. Voucher cards from older versions are turned into wishes when loaded.
-
-**Voice notes:** each card holds one audio: record up to 5 minutes, upload a file or paste a link, and listen before saving. *Replace* or *Remove* it to attach another. Recording needs `https://` or `localhost` (not a plain `http://` address such as `npm run dev -- --host` opened on a phone). **Links cannot carry recordings:** send the JSON file, or configure cloud storage for short links. A recording made in one browser may not play in an old one; MP4/AAC is used where the browser can record it.
+**Card types:** memories, wishes and invites are built in. Add your own (name, icon, colour) in *Build Tree → Card Types* or from the card form. They belong to the tree, so they travel in links and JSON. Deleting a type that is in use asks where to move its cards. Single cards (memory, wish, invite or your own type, with optional photo) are added, edited, reordered and placed in *Build Tree → Cards on Tree*. Voucher cards from older versions are turned into wishes when loaded.
 
 The topper stays locked until every card has been opened, then reveals the finale: a summary of all the cards, each of which opens again from there.
 
@@ -74,7 +72,7 @@ OpenRouter is asked not to use hidden reasoning, which can take most of a minute
 
 Apart from the optional AI generator, there is none. For one couple, the link or JSON file is the whole delivery: the tree is inside it, the app is static files, and everything else stays in each browser. There is nothing to run, pay for or secure. Add a server when you need one of these:
 
-- **Short links with heavy media.** Links leave out uploaded photos and audio, so today those travel as a JSON file.
+- **Short links with heavy media.** Links leave out uploaded photos, so today those travel as a JSON file.
 - **Two-way sync.** Edits, opened cards and RSVPs do not flow back.
 - **Spoiler protection enforced by a server.** Hidden titles and the star lock are courtesy only: anyone with the link or file can read every card.
 
@@ -82,8 +80,8 @@ The optional REST adapter below covers the first one.
 
 ## Where trees are kept
 
-- The tree on screen and your saved trees are in **IndexedDB**, so photos and audio keep their quality. A small listing index, opened/RSVP state and the language are in `localStorage`.
-- Uploads: up to 25 MB per file. Photos keep the original file unless it is over 8 MB, over 3000 px, or not JPG/PNG/WebP/GIF. Voice notes record up to 5 minutes.
+- The tree on screen and your saved trees are in **IndexedDB**, so photos keep their quality. A small listing index, opened/RSVP state and the language are in `localStorage`.
+- Uploads: up to 25 MB per file. Photos keep the original file unless it is over 8 MB, over 3000 px, or not JPG/PNG/WebP/GIF.
 - Everything stays in that one browser. Clearing site data deletes it, so keep JSON backups.
 - A tree from the previous version of the app is migrated automatically; the old copy is left in place.
 
@@ -105,7 +103,7 @@ There is no server unless you add one. A tree travels as a link or a file.
 
 1. **Build:** start from a template and make it yours.
 2. **Send:** *Build Tree → Create & Share Tree*. Choose whether they can only view or also edit, then:
-   - **Link / code:** the tree is compressed into the URL after `#`, which is not sent to the web host. Uploaded photos and recordings are **left out** (the dialog tells you); bundled and `https://` media are kept. The app must be deployed somewhere they can reach.
+   - **Link / code:** the tree is compressed into the URL after `#`, which is not sent to the web host. Uploaded photos are **left out** (the dialog tells you); bundled and `https://` media are kept. The app must be deployed somewhere they can reach.
    - **JSON file:** everything, including uploaded media.
 3. **Receive:** opening the link saves the gift to the Received Tree tab and greets them with the sender's name and optional note (written in the share dialog). *Open Tree* starts Open Cards, with music unless they turn it off. A JSON file goes in through the empty Received Tree tab or *Received Gifts*. Importing from *My Trees* asks whether the file is a gift or your own backup. Until a card is opened it is left out of the gallery and the sidebar, and its polaroid photo stays off the tree.
 4. **Give back:** *Create a Tree Back* (Received Tree banner, or the finale behind the star) switches to My Tree with the names swapped and asks for a theme. It carries over none of the sender's cards. If the gift was shared as *Also edit*, *Add to it in My Tree* makes an editable copy there instead.
@@ -176,7 +174,7 @@ src/
   components/          sidebar, panels, card modal, finale, 2D fallback
   three/               scene builders (shared by live view and export), R3F canvas, bloom
   services/            treeStorage, treeRender, audioEngine, templates (AI + library)
-  lib/                 layout, colours, card types, voice helpers, share/import validation (+ tests)
+  lib/                 layout, colours, card types, share/import validation (+ tests)
   data/                seed.ts (sample cards), templates.ts
 api/                   Vercel Function for the AI generator
 server/                its provider fallback logic (also used by the dev server)

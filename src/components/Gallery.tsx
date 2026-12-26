@@ -60,7 +60,7 @@ export default function Gallery({ onOpen, onExplore }: { onOpen: (id: string) =>
               <button onClick={() => onOpen(c.id)} className="h-full w-full cursor-pointer overflow-hidden rounded-2xl border text-left transition hover:-translate-y-0.5" style={tint(m.color)}>
                 {c.image && <img src={photoSrc(c.image)} alt="" className="h-28 w-full object-cover object-[center_52%]" />}
                 <span className="block p-3">
-                  <span className="text-xs" style={tintText(m.color)}>{m.icon} {m.name}{c.audio && ' · 🎙️'}</span>
+                  <span className="text-xs" style={tintText(m.color)}>{m.icon} {m.name}</span>
                   <span className="block font-semibold">{c.title}</span>
                   <span className="line-clamp-2 text-xs text-slate-300">{c.message}</span>
                   <span className="mt-1 block text-[11px] text-slate-400">

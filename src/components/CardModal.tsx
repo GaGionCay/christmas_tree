@@ -4,7 +4,6 @@ import { audioEngine } from '../services/audioEngine';
 import type { Card } from '../types';
 import { Modal, tint, tintText } from './ui';
 import { typeOf } from '../lib/cardTypes';
-import VoicePlayer from './VoicePlayer';
 import { photoSrc } from '../lib/photos';
 
 function Invite({ card }: { card: Card }) {
@@ -59,8 +58,6 @@ export default function CardModal({ id, onClose }: { id: string; onClose: () => 
         <p className="text-xs text-slate-400">{t('From', 'Từ')} {card.from || '♥'}{card.date && card.category !== 'invite' && ` · ${card.date}`}</p>
         {card.image && <img src={photoSrc(card.image)} alt={card.title} referrerPolicy="no-referrer" className="mx-auto max-h-[55dvh] max-w-full rounded-2xl border-4" style={{ borderColor: `${m.color}80` }} />}
         {card.message && <p className="whitespace-pre-wrap rounded-2xl border p-4 font-serif leading-relaxed" style={tint(m.color)}>{card.message}</p>}
-        {card.audio && <VoicePlayer key={card.id} src={card.audio} durationSec={card.durationSec} />}
-        {card.audioOmitted && !card.audio && <p className="rounded-xl border border-amber-300/40 bg-amber-300/10 p-3 text-sm text-amber-100">🎙️ {t('This card has a voice note that was too big for the link. Ask the sender for the JSON file.', 'Thiệp này có lời nhắn thoại nhưng link không chứa được. Hãy xin người gửi file JSON.')}</p>}
         {card.category === 'invite' && <Invite key={card.id} card={card} />}
       </article>
       <p className="mt-4 text-center text-xs text-slate-400">{t(`${opened} / ${tree.cards.length} cards opened`, `Đã mở ${opened} / ${tree.cards.length} thiệp`)}</p>

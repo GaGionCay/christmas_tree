@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { seedTree, upgradeSample } from '../data/seed';
 import { freeSpot, pointOnTree } from './layout';
 import { BUNDLED_PHOTOS } from './photos';
-import { decodeTree, encodeTree, mergeTrees, safeMedia, sanitizeTree } from './share';
+import { decodeTree, encodeTree, mergeTrees, safeImage, sanitizeTree } from './share';
 
 describe('sharing', () => {
   it('round-trips a tree through a link and drops uploaded media only', async () => {
@@ -18,8 +18,8 @@ describe('sharing', () => {
   });
   it('rejects junk and unsafe values', () => {
     expect(() => sanitizeTree({ hello: 1 })).toThrow();
-    expect(safeMedia('javascript:alert(1)', 'image')).toBeUndefined();
-    expect(safeMedia('data:text/html,x', 'image')).toBeUndefined();
+    expect(safeImage('javascript:alert(1)')).toBeUndefined();
+    expect(safeImage('data:text/html,x')).toBeUndefined();
     const t = sanitizeTree({ cards: [{ id: 'a' }, { id: 'a' }], style: 'palm', notify: { webhookUrl: 'https://hooks.example/x' } });
     expect(t.style).toBe('pine');
     expect(t).not.toHaveProperty('notify'); // older files may still carry a webhook
