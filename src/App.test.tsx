@@ -658,6 +658,27 @@ describe('card photos for the recipient', () => {
     return within(screen.getByRole('dialog', { name: tree.cards[0].title }));
   };
 
+  it('takes an uploaded file through the share dialog to the recipient', async () => {
+    // jsdom cannot decode images; the upload only needs their size to keep the original
+    const real = globalThis.createImageBitmap;
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 640, height: 480, close() {} }));
+    await visit();
+    addCard();
+    fireEvent.change(screen.getByLabelText('Tiêu đề'), { target: { value: 'Ảnh mới' } });
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], 'p.jpg', { type: 'image/jpeg' });
+    fireEvent.change(document.querySelector('input[type=file][accept^="image"]')!, { target: { files: [file] } });
+    await waitFor(() => expect(document.querySelector('form img')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: 'Treo lên cây' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chia sẻ hoặc xuất' }));
+    const input = await screen.findByLabelText('Link', { selector: 'input' });
+    const sent = await readShareHash(new URL((input as HTMLInputElement).value).hash);
+
+    const card = (sent as { tree: Tree }).tree.cards.at(-1)!;
+    expect(card).toMatchObject({ title: 'Ảnh mới', image: 'data:image/jpeg;base64,/9j/2Q==' });
+    expect(JSON.stringify(sent)).not.toContain('blob:');
+    vi.stubGlobal('createImageBitmap', real);
+  });
+
   it('shows a photo that came inside the link, with a loading state', async () => {
     const card = await openCard(withPhoto(pixel));
     const img = card.getByRole('img');
