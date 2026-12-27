@@ -1,10 +1,12 @@
-import type { Card, Category, Lang, Shape, Tree, TreeColors } from '../types.js';
+import type { Card, CardType, Category, Lang, Shape, Tree, TreeColors } from '../types.js';
 import { freeSpot } from '../lib/layout.js';
 import { silhouetteOf } from '../lib/archetypes.js';
 import { uid } from '../lib/id.js';
+import { saveType } from '../lib/cardTypes.js';
 
 type Pair = [en: string, vi: string];
-interface Starter { category: Category; shape: Shape; title: Pair; message: Pair; slots?: Pair[] }
+/** Without `from`, a starter card is signed by the tree's builder. */
+interface Starter { category: Category; shape: Shape; title: Pair; message: Pair; slots?: Pair[]; from?: string }
 
 export interface Template {
   id: string;
@@ -17,7 +19,16 @@ export interface Template {
   /** How memory cards hang in this theme. */
   memoryShape: Shape;
   starters: Starter[];
+  /** A title for the tree; it never replaces one the user wrote. */
+  title?: string;
+  /** Card types the starters need. */
+  cardTypes?: CardType[];
+  /** The starters were asked for by name, so applying the style hangs them too. */
+  addsCards?: boolean;
 }
+
+/** A tree takes 60 cards: a link or file keeps no more. */
+const MAX_CARDS = 60;
 
 const card = (category: 'memory' | 'wish', shape: Shape, title: Pair, message: Pair): Starter => ({ category, shape, title, message });
 const date = (title: Pair, message: Pair, ...slots: Pair[]): Starter => ({ category: 'invite', shape: 'envelope', title, message, slots });
@@ -178,7 +189,7 @@ export const TEMPLATES: Template[] = [
   },
 ];
 
-export function starterCards(tpl: Template, lang: Lang, from: string, silhouette = silhouetteOf(tpl.look)): Card[] {
+export function starterCards(tpl: Template, lang: Lang, from: string, silhouette = silhouetteOf(tpl.look), taken: Card['pos'][] = []): Card[] {
   const i = lang === 'vi' ? 1 : 0;
   const cards: Card[] = [];
   for (const s of tpl.starters) {
@@ -188,9 +199,9 @@ export function starterCards(tpl: Template, lang: Lang, from: string, silhouette
       shape: s.shape,
       title: s.title[i],
       message: s.message[i],
-      from,
+      from: s.from || from,
       date: '',
-      pos: freeSpot(silhouette, cards.map((c) => c.pos)),
+      pos: freeSpot(silhouette, [...taken, ...cards.map((c) => c.pos)]),
       invite: s.category === 'invite' ? { time: '', location: '', slots: (s.slots ?? []).map((p) => p[i]) } : undefined,
       placeholder: true,
     });
@@ -198,15 +209,33 @@ export function starterCards(tpl: Template, lang: Lang, from: string, silhouette
   return cards;
 }
 
+const isDefaultTitle = (title: string) =>
+  ['', 'My new tree', 'Cây mới của mình', 'Our Christmas Tree', 'Cây Noel của tụi mình'].includes(title.trim());
+
+/** Registers the template's card types and hangs `cards`, up to what a tree can hold. */
+function hang(tree: Tree, tpl: Template, cards: Card[]): Tree {
+  const typed = (tpl.cardTypes ?? []).reduce((x, type) => (x.cardTypes.some((c) => c.id === type.id) ? x : saveType(x, type)), tree);
+  // a type that did not fit leaves its cards as wishes
+  const missing = new Set((tpl.cardTypes ?? []).filter((t) => !typed.cardTypes.some((c) => c.id === t.id)).map((t) => t.id));
+  const added = cards.map((c) => (missing.has(c.category) ? { ...c, category: 'wish' } : c));
+  return { ...typed, cards: [...typed.cards, ...added].slice(0, MAX_CARDS) };
+}
+
 /**
- * Without `replaceCards`, only silhouette, colours, lights and topper change: cards and decorations stay.
+ * Without `replaceCards`, only silhouette, colours, lights, topper and a default title change: cards and
+ * decorations stay, and a template with cards of its own (`addsCards`) hangs the ones not there yet.
  * With it, the tree takes the whole look and the theme's starter cards.
  */
 export function applyTemplate(tree: Tree, tpl: Template, replaceCards: boolean, lang: Lang): Tree {
   const { archetype = 'classic_pine', style, palette, lights, topper, decor } = tpl.look;
   // without colours of its own, a template's presets must not stay hidden behind hand-picked ones
   const styled: Tree = { ...tree, archetype, style, palette, lights, topper, colors: tpl.colors && { ...tpl.colors } };
-  return replaceCards ? { ...styled, decor: [...decor], cards: starterCards(tpl, lang, tree.fromName) } : styled;
+  if (tpl.title && isDefaultTitle(tree.title)) styled.title = tpl.title;
+  if (replaceCards) return hang({ ...styled, decor: [...decor], cards: [] }, tpl, starterCards(tpl, lang, tree.fromName));
+  if (!tpl.addsCards) return styled;
+  const i = lang === 'vi' ? 1 : 0;
+  const starters = tpl.starters.filter((s) => !tree.cards.some((c) => c.category === s.category && c.title === s.title[i]));
+  return hang(styled, tpl, starterCards({ ...tpl, starters }, lang, tree.fromName, silhouetteOf(tpl.look), tree.cards.map((c) => c.pos)));
 }
 
 /** A brand new tree from a template, for the same two people and with the same card types. */

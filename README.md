@@ -52,6 +52,8 @@ Delete a tree from its saved list, or a gift with 🗑 on the Received Tree tab.
 
 *Build Tree → Templates → Generate with AI* turns a short description into a template: preview it, apply or create as above, and optionally keep it under *My templates* (stored in this browser).
 
+Ask for concrete things (card types, characters, senders, a number of cards, e.g. *“3 loại thiệp tới từ 3 vị tướng ngẫu nhiên”*) and the template also carries its own card types (up to 8) and written cards (up to 20). Applying it keeps the cards you have, registers the types and hangs the new cards; applying it again adds nothing twice. It also titles the tree, unless you already named it. The limits of 20 card types and 60 cards per tree still hold.
+
 This is the only part that needs a server: `api/generate-template.ts`, a Vercel Function. The keys stay there.
 
 | variable | meaning |

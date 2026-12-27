@@ -42,6 +42,8 @@ describe('keyword to archetype', () => {
     expect(resolveArchetype('candy_spiral', 'robot')).toBe('candy_spiral');
     for (const vague of ['classic_pine', 'spaceship', undefined, 5]) expect(resolveArchetype(vague, 'robot')).toBe('mechanical_gear');
     expect(resolveArchetype(undefined, 'snow')).toBe('classic_pine');
+    for (const pine of ['cây thông phong cách Liên Minh', 'cay thong mua dong', 'a Hextech pine']) expect(resolveArchetype('mechanical_gear', pine)).toBe('classic_pine');
+    expect(resolveArchetype('mechanical_gear', 'cây thông máy móc')).toBe('mechanical_gear');
   });
 });
 

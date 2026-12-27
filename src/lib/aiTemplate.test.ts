@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleGenerate, type Env } from '../../server/generateTemplate';
-import { TEMPLATES, newTreeFrom, emptyTree } from '../data/templates';
+import { TEMPLATES, applyTemplate, newTreeFrom, emptyTree } from '../data/templates';
 import { sanitizeGeneratedTemplate, toTemplate } from './generatedTemplate';
 import { sanitizeTree } from './share';
 import { TOPPERS } from './toppers';
@@ -108,5 +108,91 @@ describe('provider fallback', () => {
     for (const body of [{}, { prompt: '  ' }, { prompt: 'x'.repeat(301) }]) expect((await run([], keys, body)).status).toBe(400);
     const plain = await handleGenerate(new Request('http://x/api', { method: 'POST', body: '{"prompt":"a"}' }), keys);
     expect(plain.status).toBe(415);
+  });
+});
+
+describe('themed card types and cards', () => {
+  const champion = (id: string, label: string) => ({ id, label, emoji: '⚔️', color: '#C89B3C' });
+  const reply = {
+    name: 'Hextech', treeTitle: 'Cây Liên Minh', foliageColor: '#0a1428', accentColor: '#c89b3c',
+    customCardTypes: [champion('yasuo', 'Yasuo'), champion('lux', 'Lux'), champion('teemo', 'Teemo')],
+    cards: [
+      { typeId: 'yasuo', title: 'Gió', message: 'Hasagi!', from: 'Yasuo' },
+      { typeId: 'lux', title: 'Sáng', message: 'Toả sáng nhé', sender: 'Lux' },
+      { typeId: 'teemo', title: 'Nấm', message: 'Coi chừng', from: 'Teemo' },
+    ],
+  };
+  const themed = (input: unknown = reply) => sanitizeGeneratedTemplate(input, 'vi');
+  const template = (input?: unknown) => toTemplate(themed(input), 'x');
+
+  it('parses the types and cards, and stays the same when sanitized again', () => {
+    const out = themed();
+    expect(out.customCardTypes).toMatchObject([{ name: 'Yasuo', icon: '⚔️', color: '#c89b3c' }, { name: 'Lux' }, { name: 'Teemo' }]);
+    expect(out.cards!.map((c) => c.typeId)).toEqual(out.customCardTypes!.map((x) => x.id));
+    expect(out.cards![1]).toMatchObject({ title: 'Sáng', from: 'Lux', shape: 'envelope' });
+    expect(out.starterCards).toEqual([]);
+    expect(themed(out)).toEqual(out);
+    expect(themed(JSON.parse(JSON.stringify(out)))).toEqual(out);
+  });
+
+  it('bounds counts, colours and lengths', () => {
+    const out = themed({
+      customCardTypes: [null, { label: '' }, ...Array.from({ length: 30 }, (_, i) => ({ id: `${i}`, label: `Type ${i} ${'x'.repeat(50)}`, emoji: '🎄'.repeat(20), color: 'red' }))],
+      cards: Array.from({ length: 50 }, () => ({ typeId: '0', title: 't'.repeat(200), message: 'm'.repeat(900), from: 'f'.repeat(90), shape: 'bomb' })),
+    });
+    expect([out.customCardTypes!.length, out.cards!.length]).toEqual([8, 20]);
+    expect(out.customCardTypes![0]).toMatchObject({ icon: '🏷️', color: '#c89b3c' });
+    expect(out.customCardTypes![0].name.length).toBeLessThanOrEqual(24);
+    expect([out.cards![0].title.length, out.cards![0].message.length, out.cards![0].from.length]).toEqual([80, 600, 40]);
+    // every type still has a card
+    expect(out.customCardTypes!.every((x) => out.cards!.some((c) => c.typeId === x.id))).toBe(true);
+  });
+
+  it('repairs invalid type references and gives every type a card', () => {
+    const out = themed({
+      customCardTypes: reply.customCardTypes,
+      cards: [{ typeId: 'nobody', title: 'A' }, { typeId: 'YASUO', title: 'B' }, { typeId: 'lời chúc', title: 'C' }],
+    });
+    const [yasuo, lux, teemo] = out.customCardTypes!.map((x) => x.id);
+    expect(out.cards!.map((c) => [c.title, c.typeId])).toEqual([['A', lux], ['B', yasuo], ['C', 'wish'], ['Teemo', teemo]]);
+    const extra = themed({ customCardTypes: [reply.customCardTypes[0]], cards: [{ typeId: 'yasuo', title: 'A' }, { typeId: 'zed', title: 'B' }] });
+    expect(extra.cards![1].typeId).toBe('wish');
+  });
+
+  it('falls back to starter cards without custom types, and takes asked-for built-in cards', () => {
+    const plain = themed({ starterCards: [{ title: 'Own' }], cards: [] });
+    expect(plain).not.toHaveProperty('cards');
+    expect(plain).not.toHaveProperty('customCardTypes');
+    expect(toTemplate(plain, 'x').addsCards).toBe(false);
+    const wishes = themed({ cards: Array.from({ length: 7 }, (_, i) => ({ typeId: 'wish', title: `W${i}` })) });
+    expect(wishes.cards).toHaveLength(7);
+    expect(wishes).not.toHaveProperty('customCardTypes');
+  });
+
+  it('adds the types and cards to the current tree once, keeping what is there', () => {
+    const mine = { ...newTreeFrom(emptyTree('vi'), TEMPLATES[0], 'vi'), title: 'Cây của An', fromName: 'An' };
+    const tree = applyTemplate(mine, template(), false, 'vi');
+    expect(tree.cards.slice(0, mine.cards.length)).toEqual(mine.cards);
+    const added = tree.cards.slice(mine.cards.length);
+    expect(added.map((c) => c.from)).toEqual(['Yasuo', 'Lux', 'Teemo']);
+    expect(added.map((c) => c.category)).toEqual(tree.cardTypes.map((x) => x.id));
+    expect(new Set(tree.cards.map((c) => `${c.pos.h},${c.pos.a}`)).size).toBe(tree.cards.length);
+    expect(tree.title).toBe('Cây của An');
+    const again = applyTemplate(tree, template(), false, 'vi');
+    expect([again.cards, again.cardTypes]).toEqual([tree.cards, tree.cardTypes]);
+    const saved = sanitizeTree(JSON.parse(JSON.stringify(tree)));
+    expect(saved.cards.map((c) => c.category)).toEqual(tree.cards.map((c) => c.category));
+  });
+
+  it('creates a new tree with them, within the tree limits', () => {
+    const tree = newTreeFrom(emptyTree('vi'), template(), 'vi');
+    expect([tree.title, tree.cardTypes.length, tree.cards.length]).toEqual(['Cây Liên Minh', 3, 3]);
+    const full = {
+      ...emptyTree('vi'),
+      cardTypes: Array.from({ length: 20 }, (_, i) => ({ id: `t${i}`, name: `${i}`, icon: '⭐', color: '#000000' })),
+      cards: Array.from({ length: 59 }, (_, i) => ({ ...tree.cards[0], id: `c${i}`, category: 'wish', title: `${i}` })),
+    };
+    const out = applyTemplate(full, template(), false, 'vi');
+    expect([out.cardTypes.length, out.cards.length, out.cards.at(-1)!.category]).toEqual([20, 60, 'wish']);
   });
 });

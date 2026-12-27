@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useStore } from '../store';
+import { typeOf } from '../lib/cardTypes';
+import { tint } from './ui';
 import type { Template } from '../data/templates';
 import { MAX_PROMPT, toTemplate, type GeneratedTemplate, type Provider } from '../lib/generatedTemplate';
 import { generateTemplate, type GenerateError } from '../services/templateService';
@@ -61,13 +63,29 @@ export default function AiTemplate({ onApply, onCreate, onSave }: {
               <p className="text-sm font-semibold">{result.template.name}</p>
               <p className="text-slate-400">{result.template.description}</p>
               <p className="mt-1 text-amber-200">{t('Tree kind', 'Kiểu cây')}: {ARCHETYPES[result.template.archetype].icon} {t(ARCHETYPES[result.template.archetype].en, ARCHETYPES[result.template.archetype].vi)}</p>
-              <ul className="mt-1 list-inside list-disc text-slate-300">
-                {result.template.starterCards.map((c, i) => <li key={i} className="truncate">{c.title}</li>)}
-              </ul>
+              {result.template.treeTitle && <p>{t('Tree title', 'Tên cây')}: {result.template.treeTitle}</p>}
               <p className="mt-1 text-slate-500">{t('Made by', 'Tạo bởi')} {{ openrouter: 'OpenRouter', gemini: 'Gemini', mock: 'mock' }[result.provider]}</p>
             </div>
           </div>
-          <TemplateActions onApply={() => onApply(tpl)} onCreate={() => onCreate(tpl)} />
+          {result.template.customCardTypes && (
+            <div className="text-xs">
+              <p className="label">{t('New card types', 'Loại thiệp mới')} ({result.template.customCardTypes.length})</p>
+              <ul aria-label={t('New card types', 'Loại thiệp mới')} className="flex flex-wrap gap-1">
+                {result.template.customCardTypes.map((x) => <li key={x.id} className="rounded-full border px-2 py-0.5" style={tint(x.color)}>{x.icon} {x.name}</li>)}
+              </ul>
+            </div>
+          )}
+          <div className="text-xs">
+            <p className="label">{t('Cards', 'Thiệp')} ({tpl.starters.length})</p>
+            <ul aria-label={t('Cards', 'Thiệp')} className="max-h-40 overflow-y-auto text-slate-300">
+              {tpl.starters.map((c, i) => (
+                <li key={i} className="truncate">
+                  {typeOf({ cardTypes: tpl.cardTypes ?? [] }, c.category, lang).icon} {c.title[0]}{c.from && <span className="text-slate-500"> · {c.from}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <TemplateActions adds={tpl.addsCards ? tpl.starters.length : 0} onApply={() => onApply(tpl)} onCreate={() => onCreate(tpl)} />
           <button type="button" className="btn w-full" disabled={saved === true} onClick={() => setSaved(onSave(result.template))}>
             {saved ? t('✓ Saved to my templates', '✓ Đã lưu vào mẫu của tôi') : t('💾 Save to my templates', '💾 Lưu vào mẫu của tôi')}
           </button>

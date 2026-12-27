@@ -83,11 +83,22 @@ export function matchArchetype(text: string): Archetype | null {
   return best;
 }
 
-/** A specific archetype from the model wins; a missing, unknown or generic one gives way to the description. */
+/** “Cây thông” or “pine” asks for a pine, whatever mood the rest of the description has. */
+const namesPine = (text: string) => {
+  const s = text.normalize('NFC').toLowerCase();
+  return /(?<!\p{L})(cây thông|pine)(?!\p{L})/u.test(s) || (plain(s) === s && /\bcay thong\b/.test(s));
+};
+
+/**
+ * A specific archetype from the model wins; a missing, unknown or generic one gives way to the description.
+ * A named pine stays a pine unless the description also names another shape.
+ */
 export function resolveArchetype(fromModel: unknown, prompt = ''): Archetype {
   const value = typeof fromModel === 'string' ? fromModel.trim().toLowerCase() : '';
   const known = ARCHETYPE_IDS.find((x) => x === value);
-  return known && known !== 'classic_pine' ? known : matchArchetype(prompt) ?? 'classic_pine';
+  const named = matchArchetype(prompt);
+  if (!named && namesPine(prompt)) return 'classic_pine';
+  return known && known !== 'classic_pine' ? known : named ?? 'classic_pine';
 }
 
 export const silhouetteOf = (t: { style: TreeStyle; archetype?: Archetype }): Silhouette =>

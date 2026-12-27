@@ -466,6 +466,29 @@ describe('template actions', () => {
     vi.stubGlobal('fetch', real);
   });
 
+  it('previews generated card types, then hangs their cards on the tree', async () => {
+    const reply = {
+      name: 'Hextech', provider: 'gemini',
+      customCardTypes: [{ id: 'yasuo', label: 'Yasuo', emoji: '🌪️', color: '#0ac8b9' }, { id: 'lux', label: 'Lux', emoji: '✨', color: '#c89b3c' }],
+      cards: [{ typeId: 'yasuo', title: 'Gió', message: 'Hasagi', from: 'Yasuo' }, { typeId: 'lux', title: 'Sáng', message: 'Toả sáng', from: 'Lux' }],
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(reply))));
+    await visit();
+    click(/Trang trí cây/);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tạo mẫu bằng AI' }), { target: { value: 'lmht' } });
+    click('✨ Tạo mẫu');
+    const preview = within(await screen.findByRole('region', { name: 'Mẫu vừa tạo' }));
+    expect(within(preview.getByRole('list', { name: 'Loại thiệp mới' })).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(preview.getByRole('list', { name: 'Thiệp' })).getAllByRole('listitem')).toHaveLength(2);
+    const before = screen.getAllByRole('button', { name: /^Xóa / }).length;
+    fireEvent.click(preview.getByRole('button', { name: /Áp dụng lên cây hiện tại/ }));
+    expect(screen.getAllByRole('button', { name: /^Xóa / })).toHaveLength(before + 2);
+    await saveDraft();
+    const tree = await mine();
+    expect(tree.cardTypes.map((x) => x.name)).toEqual(['Yasuo', 'Lux']);
+    expect(tree.cards.slice(-2).map((c) => c.category)).toEqual(tree.cardTypes.map((x) => x.id));
+  });
+
   it('explains missing API keys', async () => {
     await visit();
     click(/Trang trí cây/);
