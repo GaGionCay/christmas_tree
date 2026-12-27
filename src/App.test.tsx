@@ -790,6 +790,36 @@ describe('reading cards', () => {
     expect(card(small().cards[1].title)).toBeTruthy();
   });
 
+  it('keeps a read card dimmed after a reload and after the same link is opened again', async () => {
+    await arrive();
+    fireEvent.click(tags()[1]);
+    close();
+    for (const hash of ['', await linkTo(small())]) {
+      await new Promise((r) => setTimeout(r, 350)); // the autosave a real page would also run on closing
+      cleanup();
+      await visit(hash);
+      if (!hash) fireEvent.click(workspaceTabs().getByRole('tab', { name: /Cây của Anh/ }));
+      expect(states()).toEqual(['unopened', 'opened', 'unopened']);
+    }
+  });
+
+  it('dims a read card of My Tree without touching the same card in a received gift', async () => {
+    await visit();
+    fireEvent.click(tags()[0]);
+    close();
+    expect(states()[0]).toBe('opened');
+    // saved, so that the arriving gift does not clear away the untouched sample
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu vào Cây đã lưu' }));
+    // the same tree, with the same card ids, arriving as a gift has its own read state
+    await new Promise((r) => setTimeout(r, 350));
+    cleanup();
+    await visit(await linkTo(seedTree('vi')));
+    await waitFor(() => expect(selectedTab()).not.toContain('Cây của tôi'));
+    expect(states().every((x) => x === 'unopened')).toBe(true);
+    fireEvent.click(workspaceTabs().getByRole('tab', { name: /Cây của tôi/ }));
+    expect(states()[0]).toBe('opened');
+  });
+
   it('ends on a summary of every card, from which any card can be read again', async () => {
     await arrive();
     expect(screen.queryByRole('button', { name: /Tổng kết/ })).toBeNull();

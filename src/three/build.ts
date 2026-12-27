@@ -451,10 +451,11 @@ export interface CardView { opened: Set<string>; openMode: boolean; focusId: str
 
 /**
  * How a hanging card is lit. Unopened cards are bright and pulse (pulse runs 0…1); opened ones are
- * dimmed, and lift a little while hovered or focused so they still read as clickable.
+ * dimmed, and lift only slightly while hovered or focused: the pointer often rests on the card just
+ * read, which must not look unread again.
  */
 export function cardLook(opened: boolean, active: boolean, pulse: number) {
-  if (opened) return { shade: active ? 0.7 : 0.38, opacity: active ? 0.95 : 0.6, emissive: active ? 0.35 : 0.12, halo: active ? 0.3 : 0.06, haloSize: 0.55 };
+  if (opened) return { shade: active ? 0.5 : 0.38, opacity: active ? 0.75 : 0.6, emissive: active ? 0.2 : 0.12, halo: active ? 0.12 : 0.06, haloSize: 0.55 };
   return { shade: 1, opacity: 1, emissive: 1.1 + pulse * 1.1 + (active ? 0.5 : 0), halo: active ? 0.9 : 0.55 + pulse * 0.4, haloSize: 0.7 + pulse * 0.4 + (active ? 0.35 : 0) };
 }
 

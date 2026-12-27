@@ -49,7 +49,8 @@ body {
 .card-unopened { filter: brightness(1.2); animation: glow 1.8s ease-in-out infinite; }
 .card-unopened.sway { animation: sway 1.8s ease-in-out infinite, glow 1.8s ease-in-out infinite; }
 .card-opened { opacity: .5; filter: brightness(.55) saturate(.6); }
-.card-opened:hover, .card-opened:focus-visible { opacity: .85; filter: brightness(.85); }
+/* a slight lift only: focus returns to the card just read, which must not look unread again */
+.card-opened:hover, .card-opened:focus-visible { opacity: .65; filter: brightness(.7) saturate(.7); }
 @media (prefers-reduced-motion: reduce) { .pop, .sway, .card-unopened, .card-unopened.sway { animation: none; } .card-unopened { box-shadow: 0 0 14px var(--glow); } }
 /* the topper on the finale summary */
 .topper-shine { position: relative; width: 6rem; height: 6rem; margin-inline: auto; display: flex; align-items: center; justify-content: center; }

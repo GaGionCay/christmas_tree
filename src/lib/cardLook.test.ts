@@ -53,4 +53,49 @@ describe('hanging cards in 3D', () => {
     expect(look(first.id).opacity).toBe(1);
     expect(look(first.id).brightness).toBeGreaterThan(dim.brightness * 2);
   });
+
+  it('keeps an opened card clearly dimmed while the pointer or focus is on it', () => {
+    update(0, []);
+    const lit = look(first.id);
+    update(0, [first.id]);
+    const dim = look(first.id);
+    update(0, [first.id], first.id);
+    const held = look(first.id);
+    expect(held.opacity).toBeGreaterThan(dim.opacity);
+    expect(held.opacity).toBeLessThanOrEqual(0.75);
+    expect(held.brightness).toBeLessThanOrEqual(lit.brightness * 0.55);
+    expect(held.emissive).toBeLessThan(lit.emissive / 4);
+    expect(held.halo).toBeLessThan(lit.halo / 4);
+  });
+});
+
+describe('every card shape', () => {
+  const base = seedTree('en').cards[0];
+  const shapes = ['ornament', 'gift', 'star', 'envelope', 'polaroid'] as const;
+
+  it.each(shapes)('dims all materials of an opened %s, and only its own', (shape) => {
+    const pair = buildHanging('pine', [{ ...base, id: 'a', shape }, { ...base, id: 'b', shape }], {}, false);
+    const materials = (i: number) => {
+      const found = new Set<THREE.MeshStandardMaterial>();
+      pair.group.children[i].traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+        if (m?.userData.color) found.add(m);
+      });
+      return [...found];
+    };
+    const values = (i: number) => materials(i).map((m) => ({ r: m.color.r, opacity: m.opacity, emissive: m.emissiveIntensity }));
+    const view = { openMode: false, focusId: null, hoverId: null };
+    pair.update(0, { ...view, opened: new Set() });
+    const lit = values(0);
+    const other = values(1);
+    pair.update(0, { ...view, opened: new Set(['a']) });
+    values(0).forEach((v, i) => {
+      expect(v.opacity).toBeLessThan(lit[i].opacity);
+      expect(v.r).toBeLessThan(lit[i].r);
+      if (v.emissive !== undefined) expect(v.emissive).toBeLessThan(lit[i].emissive / 4);
+    });
+    expect(values(1)).toEqual(other);
+    expect(materials(0).some((m) => materials(1).includes(m))).toBe(false);
+    dispose(pair.group);
+  });
 });
