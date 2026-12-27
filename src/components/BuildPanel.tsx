@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useStore } from '../store';
 import type { Category, Decor, Tree, TreeColors } from '../types';
 import { DECOR } from '../lib/share';
-import { applyTemplate, newTreeFrom, type Template } from '../data/templates';
+import { applyReplacingCards, applyTemplate, newTreeFrom, type Template } from '../data/templates';
 import { FOLIAGE_PRESETS, PALETTES, foliageColor, lightColors, ornamentColors } from '../lib/colors';
 import { TOPPERS } from '../lib/toppers';
 import { Choices } from './ui';
@@ -42,7 +42,7 @@ export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, tab, o
   onAdd: (category: Category) => void;
   onShare: () => void;
 }) {
-  const { t, lang, tree, setTree, closeGifts, openTree, saveToLibrary, hasUnsavedChanges } = useStore();
+  const { t, lang, tree, setTree, closeGifts, forgetCards, openTree, saveToLibrary, hasUnsavedChanges } = useStore();
   const patch = (p: Partial<Tree>) => setTree((x) => ({ ...x, ...p }));
   const setColor = (key: keyof TreeColors) => (hex: string) => setTree((x) => ({ ...x, colors: { ...x.colors, [key]: hex } }));
   /** Picking a preset drops the hand-picked colour it would otherwise be hidden behind. */
@@ -56,7 +56,11 @@ export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, tab, o
   const [pending, setPending] = useState<Template | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   // a new design is a new surprise: nothing under it has been opened yet
-  const applyStyle = (tpl: Template) => { setTree((x) => applyTemplate(x, tpl, false, lang)); closeGifts(); };
+  const applyStyle = (tpl: Template, replace: boolean) => {
+    if (replace) { onSelect(null); forgetCards(); }
+    setTree((x) => (replace ? applyReplacingCards(x, tpl, lang) : applyTemplate(x, tpl, false, lang)));
+    closeGifts();
+  };
   const create = async (tpl: Template) => {
     onSelect(null);
     setPending(null);

@@ -249,6 +249,14 @@ function restyle(tree: Tree, tpl: Template, replaceCards: boolean, lang: Lang): 
   return hang(styled, tpl, starterCards({ ...tpl, starters }, lang, tree.fromName, silhouetteOf(tpl.look), tree.cards.map((c) => c.pos)));
 }
 
+/**
+ * Applies the style, but the tree's cards and card types give way to the template's. Decorations and
+ * gift boxes are treated as in `applyTemplate`. A template without cards leaves the tree empty.
+ */
+export function applyReplacingCards(tree: Tree, tpl: Template, lang: Lang): Tree {
+  return applyTemplate({ ...tree, cards: [], cardTypes: [] }, { ...tpl, addsCards: true }, false, lang);
+}
+
 /** A brand new tree from a template, for the same two people and with the same card types. */
 export function newTreeFrom(current: Tree, tpl: Template, lang: Lang): Tree {
   const base = { ...emptyTree(lang), fromName: current.fromName, forName: current.forName, cardTypes: current.cardTypes };

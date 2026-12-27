@@ -20,7 +20,7 @@ const ERRORS: Record<GenerateError, [en: string, vi: string]> = {
 };
 
 export default function AiTemplate({ onApply, onCreate, onSave }: {
-  onApply: (tpl: Template) => void;
+  onApply: (tpl: Template, replace: boolean) => void;
   onCreate: (tpl: Template) => void;
   /** False when the library could not be written. */
   onSave: (g: GeneratedTemplate) => boolean;
@@ -98,7 +98,7 @@ export default function AiTemplate({ onApply, onCreate, onSave }: {
               </ul>
             </div>
           )}
-          <TemplateActions gifts={tpl.giftBoxes?.length} adds={tpl.addsCards ? tpl.starters.length : 0} onApply={() => onApply(tpl)} onCreate={() => onCreate(tpl)} />
+          <TemplateActions gifts={tpl.giftBoxes?.length} cards={tpl.starters.length} adds={tpl.addsCards ? tpl.starters.length : 0} onApply={(replace) => onApply(tpl, replace)} onCreate={() => onCreate(tpl)} />
           <button type="button" className="btn w-full" disabled={saved === true} onClick={() => setSaved(onSave(result.template))}>
             {saved ? t('✓ Saved to my templates', '✓ Đã lưu vào mẫu của tôi') : t('💾 Save to my templates', '💾 Lưu vào mẫu của tôi')}
           </button>

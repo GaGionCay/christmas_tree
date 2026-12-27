@@ -507,6 +507,86 @@ describe('template actions', () => {
     expect(tree.gifts).toEqual([{ slot: 0, surprise: 'heart', label: 'Một cái ôm' }]);
   });
 
+  const keep = () => screen.getByRole('radio', { name: 'Giữ thiệp hiện tại' }) as HTMLInputElement;
+  const replace = () => screen.getByRole('radio', { name: 'Xóa thiệp cũ & dùng thiệp mới' }) as HTMLInputElement;
+  const progress = async () => JSON.parse(localStorage.getItem('merryconnect.v1.progress')!)[(await mine()).id];
+  /** A tree with its own card type, one card of it, and state on its cards. */
+  const used = async () => {
+    const tree = seedTree('vi');
+    tree.cardTypes = [{ id: 'old-type', name: 'Cũ', color: '#112233', icon: '🌙' }];
+    tree.cards[0].category = 'old-type';
+    await treeStorage.saveDraft(tree, 'mine');
+    localStorage.setItem('merryconnect.v1.progress', JSON.stringify({
+      [tree.id]: { opened: ['lh-m1', 'lh-w1'], rsvp: { 'lh-w1': { status: 'accepted', at: 'x' } }, gifts: [0] },
+      'received:gift': { opened: ['lh-m1'], rsvp: {} },
+    }));
+    return tree;
+  };
+  const generate = async (reply: object) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ provider: 'gemini', ...reply }))));
+    await visit();
+    click(/Trang trí cây/);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tạo mẫu bằng AI' }), { target: { value: 'lmht' } });
+    click('✨ Tạo mẫu');
+    return within(await screen.findByRole('region', { name: 'Mẫu vừa tạo' }));
+  };
+  const themed = {
+    name: 'Hextech',
+    customCardTypes: [{ id: 'yasuo', label: 'Yasuo', emoji: '🌪️', color: '#0ac8b9' }],
+    cards: [{ typeId: 'yasuo', title: 'Gió', message: 'Hasagi', from: 'Yasuo' }],
+  };
+
+  it('keeps the existing cards by default, and applying twice adds nothing', async () => {
+    const before = await used();
+    const preview = await generate(themed);
+    expect(keep().checked).toBe(true);
+    fireEvent.click(preview.getByRole('button', { name: /Áp dụng lên cây hiện tại/ }));
+    fireEvent.click(preview.getByRole('button', { name: /Áp dụng lên cây hiện tại/ }));
+    await saveDraft();
+    const after = await mine();
+    expect(after.cards.slice(0, -1)).toEqual(before.cards);
+    expect(after.cards.at(-1)!.title).toBe('Gió');
+    expect(after.cardTypes.map((x) => x.name)).toEqual(['Cũ', 'Yasuo']);
+    expect((await progress()).opened).toEqual(['lh-m1', 'lh-w1']);
+  });
+
+  it('replaces cards, card types and their state once confirmed, leaving a received gift alone', async () => {
+    const before = await used();
+    const preview = await generate(themed);
+    const ask = vi.fn(() => false);
+    vi.stubGlobal('confirm', ask);
+    fireEvent.click(replace());
+    expect(screen.getByText(new RegExp(`Xóa ${before.cards.length} thiệp và 1 loại thiệp`))).toBeTruthy();
+
+    fireEvent.click(preview.getByRole('button', { name: /Áp dụng lên cây hiện tại/ }));
+    await saveDraft();
+    expect((await mine()).cards).toEqual(before.cards);
+
+    ask.mockReturnValue(true);
+    fireEvent.click(preview.getByRole('button', { name: /Áp dụng lên cây hiện tại/ }));
+    expect(keep().checked).toBe(true);
+    await saveDraft();
+    const after = await mine();
+    expect(after.cards.map((c) => c.title)).toEqual(['Gió']);
+    expect(after.cardTypes.map((x) => x.name)).toEqual(['Yasuo']);
+    expect(after.cards[0].category).toBe(after.cardTypes[0].id);
+    expect(await progress()).toEqual({ opened: [], rsvp: {}, gifts: [] });
+    expect(JSON.parse(localStorage.getItem('merryconnect.v1.progress')!)['received:gift'].opened).toEqual(['lh-m1']);
+  });
+
+  it('replaces with the starter cards of a built-in template', async () => {
+    await used();
+    await openBuild();
+    vi.stubGlobal('confirm', () => true);
+    fireEvent.click(replace());
+    click(/Áp dụng lên cây hiện tại/);
+    await saveDraft();
+    const after = await mine();
+    expect(after.cards).toHaveLength(4);
+    expect(after.cards.every((c) => c.placeholder)).toBe(true);
+    expect([after.cardTypes, after.decor]).toEqual([[], ['baubles']]);
+  });
+
   it('explains missing API keys', async () => {
     await visit();
     click(/Trang trí cây/);

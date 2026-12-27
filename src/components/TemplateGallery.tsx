@@ -37,7 +37,7 @@ export function TemplateGrid({ onPick, items = TEMPLATES, selected, active }: {
   );
 }
 
-export default function TemplateGallery({ onApply, onCreate }: { onApply: (tpl: Template) => void; onCreate: (tpl: Template) => void }) {
+export default function TemplateGallery({ onApply, onCreate }: { onApply: (tpl: Template, replace: boolean) => void; onCreate: (tpl: Template) => void }) {
   const { t, lang, tree } = useStore();
   const i = lang === 'vi' ? 1 : 0;
   const [saved, setSaved] = useState(loadTemplates);
@@ -72,7 +72,7 @@ export default function TemplateGallery({ onApply, onCreate }: { onApply: (tpl: 
               )}
               <button type="button" className="btn h-7 w-7 !p-0" aria-label={t('Deselect', 'Bỏ chọn')} onClick={() => setSelectedId('')}>✕</button>
             </div>
-            <TemplateActions gifts={selected.giftBoxes?.length} adds={selected.addsCards ? selected.starters.length : 0} onApply={() => onApply(selected)} onCreate={() => onCreate(selected)} />
+            <TemplateActions key={selected.id} gifts={selected.giftBoxes?.length} cards={selected.starters.length} adds={selected.addsCards ? selected.starters.length : 0} onApply={(replace) => onApply(selected, replace)} onCreate={() => onCreate(selected)} />
           </div>
         )}
       </div>

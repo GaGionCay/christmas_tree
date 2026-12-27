@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { seedTree } from '../data/seed';
+import { TEMPLATES, applyReplacingCards } from '../data/templates';
 import { removeType, saveType, typeOf } from './cardTypes';
 import { foliageShades, hexToHsl, hslToHex, isHex, lightColors, ornamentColors, withHue } from './colors';
 import { decodeTree, encodeTree, mergeTrees, sanitizeTree } from './share';
@@ -65,5 +66,14 @@ describe('colours', () => {
     expect(foliageShades('frosted', '#335577')).toHaveLength(4);
     expect(hslToHex(...hexToHsl('#c8102e'))).toBe('#c8102e');
     expect(Math.round(hexToHsl(withHue('#ffffff', 200))[0])).toBe(200);
+  });
+});
+
+describe('replacing cards with a template that has none', () => {
+  it('leaves an empty tree with no card types, and keeps the rest', () => {
+    const tree = { ...saveType(seedTree('vi'), secret), gifts: [{ slot: 1, surprise: 'heart' as const }] };
+    const out = applyReplacingCards(tree, { ...TEMPLATES[0], starters: [] }, 'vi');
+    expect([out.cards, out.cardTypes]).toEqual([[], []]);
+    expect([out.id, out.title, out.gifts, out.decor]).toEqual([tree.id, tree.title, tree.gifts, tree.decor]);
   });
 });

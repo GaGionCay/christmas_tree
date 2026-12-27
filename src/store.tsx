@@ -60,6 +60,8 @@ interface Store {
   openGift: (slot: number) => void;
   answer: (id: string, rsvp: Rsvp) => void;
   resetProgress: () => void;
+  /** Drops the opened and answered state of every card, for when all of them are taken off the tree. */
+  forgetCards: () => void;
   /** Shuts gift boxes again (all of them without `slots`): what is in them now has not been seen. */
   closeGifts: (slots?: readonly number[]) => void;
   /** Everything this browser holds about trees, including edits not saved yet. */
@@ -332,6 +334,7 @@ function Loaded({ initial, children }: { initial: Workspace; children: ReactNode
     openGift: (slot) => patchProgress((p) => (p.gifts?.includes(slot) ? p : { ...p, gifts: [...(p.gifts ?? []), slot] })),
     answer: (id, rsvp) => patchProgress((p) => ({ ...p, rsvp: { ...p.rsvp, [id]: rsvp } })),
     resetProgress: () => patchProgress(() => EMPTY),
+    forgetCards: () => patchProgress((p) => ({ ...p, opened: [], rsvp: {} })),
     closeGifts: (slots) => patchProgress((p) => ({ ...p, gifts: slots ? p.gifts?.filter((x) => !slots.includes(x)) : [] })),
     revision,
     exportBackup: async () => {
