@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import type { Card, Category, Shape } from '../types';
 import { freeSpot } from '../lib/layout';
@@ -14,10 +14,12 @@ import CardImage from './CardImage';
 const DEFAULT_SHAPE: Record<string, Shape> = { memory: 'star', wish: 'envelope', invite: 'envelope' };
 const shapeFor = (category: Category): Shape => DEFAULT_SHAPE[category] ?? 'ornament';
 
-export default function CardEditor({ card, category = 'wish', onSaved, onCancel }: {
+export default function CardEditor({ card, category = 'wish', dirty, onSaved, onCancel }: {
   card?: Card;
   /** Starting category for a new card. */
   category?: Category;
+  /** Kept true while closing the form would lose something typed. */
+  dirty: { current: boolean };
   onSaved: (id: string) => void;
   onCancel: () => void;
 }) {
@@ -34,6 +36,8 @@ export default function CardEditor({ card, category = 'wish', onSaved, onCancel 
     image: card?.image,
     invite: card?.invite ?? { time: '', location: '', slots: [] as string[] },
   }));
+  const [start] = useState(f);
+  useEffect(() => { dirty.current = newType || f !== start; });
   const tooLarge = () => setError(t('That file is over 25 MB. Please choose a smaller one.', 'Tệp lớn hơn 25 MB. Hãy chọn tệp nhỏ hơn.'));
   const [error, setError] = useState('');
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));

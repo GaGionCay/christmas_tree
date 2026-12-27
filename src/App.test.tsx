@@ -40,9 +40,9 @@ const selectedTab = () => workspaceTabs().getByRole('tab', { selected: true }).t
 const greeting = () => screen.queryByRole('dialog', { name: /Bạn nhận được một cây thông Noel/ });
 const linkTo = async (tree: Tree) => `#tree=${(await encodeTree(tree)).data}`;
 const gift = (): Tree => ({ ...seedTree('vi'), id: 'gift', fromName: 'Anh', note: 'Giáng sinh vui nha', editMode: 'view' });
-/** Opens the card form the only way there is: Build Tree → Cards on Tree. */
+/** Opens the card form the only way there is: Edit Cards → Cards on Tree. */
 const addCard = (type = '+ 💌 Lời chúc') => {
-  fireEvent.click(screen.getByRole('button', { name: /Trang trí cây/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Sửa thiệp' }));
   fireEvent.click(screen.getByRole('button', { name: type }));
 };
 const clearDrafts = () => new Promise<void>((resolve) => {
@@ -80,7 +80,7 @@ describe('shared link visit', () => {
     await screen.findByRole('dialog', { name: 'Bạn nhận được một cây thông Noel từ Anh' });
     expect(screen.getByText('“Giáng sinh vui nha”')).toBeTruthy();
     expect(selectedTab()).toContain('Cây của Anh');
-    expect(screen.queryByRole('button', { name: /Trang trí cây|Gửi lời chúc|Chia sẻ hoặc xuất|Tạo ảnh 3D/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Trang trí cây|Sửa thiệp|Gửi lời chúc|Chia sẻ hoặc xuất|Tạo ảnh 3D/ })).toBeNull();
     expect(location.hash).toBe('');
     expect(audioEngine.getSnapshot().playing).toBe(false);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Mở cây' })); });
@@ -138,7 +138,7 @@ describe('My Tree for someone who received a gift', () => {
     expect(emptyState()).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /Tạo cây mới/ }).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /Xem các mẫu/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Trang trí cây|Kho quà tặng|Chia sẻ hoặc xuất/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Trang trí cây|Sửa thiệp|Kho quà tặng|Chia sẻ hoặc xuất/ })).toBeNull();
     await save();
     await expectNothingOfTheSenders();
 
@@ -482,11 +482,11 @@ describe('template actions', () => {
     const preview = within(await screen.findByRole('region', { name: 'Mẫu vừa tạo' }));
     expect(within(preview.getByRole('list', { name: 'Loại thiệp mới' })).getAllByRole('listitem')).toHaveLength(2);
     expect(within(preview.getByRole('list', { name: 'Thiệp' })).getAllByRole('listitem')).toHaveLength(2);
-    const before = screen.getAllByRole('button', { name: /^Xóa / }).length;
+    const before = seedTree('vi').cards.length;
     fireEvent.click(preview.getByRole('button', { name: /Áp dụng lên cây hiện tại/ }));
-    expect(screen.getAllByRole('button', { name: /^Xóa / })).toHaveLength(before + 2);
     await saveDraft();
     const tree = await mine();
+    expect(tree.cards).toHaveLength(before + 2);
     expect(tree.cardTypes.map((x) => x.name)).toEqual(['Yasuo', 'Lux']);
     expect(tree.cards.slice(-2).map((c) => c.category)).toEqual(tree.cardTypes.map((x) => x.id));
   });
@@ -682,7 +682,7 @@ describe('custom card types and colours', () => {
     expect(saved.cardTypes).toMatchObject([{ name: 'Bí mật', icon: '🤫', color: '#12ab34' }]);
     expect(saved.cards.at(-1)!.category).toBe(saved.cardTypes[0].id);
 
-    click(/Trang trí cây/);
+    click('Sửa thiệp');
     fireEvent.click(screen.getByRole('tab', { name: /Loại thiệp/ }));
     click('Xóa loại Bí mật');
     click('Chuyển thiệp và xóa');
@@ -713,15 +713,15 @@ describe('custom card types and colours', () => {
 
 describe('card management sub-tabs', () => {
   const sub = (name: RegExp) => within(screen.getByRole('tablist', { name: 'Quản lý thiệp' })).getByRole('tab', { name });
-  const build = async () => {
+  const open = async () => {
     await visit();
-    fireEvent.click(screen.getByRole('button', { name: /Trang trí cây/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa thiệp' }));
   };
   const typeList = () => screen.queryByRole('list', { name: 'Loại thiệp' });
   const cardList = () => screen.queryByRole('list', { name: 'Thiệp trên cây' });
 
   it('shows cards or types, never both, and remembers the choice after editing', async () => {
-    await build();
+    await open();
     expect([!!cardList(), !!typeList()]).toEqual([true, false]);
     fireEvent.click(sub(/Loại thiệp/));
     expect([!!cardList(), !!typeList()]).toEqual([false, true]);
@@ -734,8 +734,9 @@ describe('card management sub-tabs', () => {
   });
 
   it('labels both sub-tabs in English too', async () => {
-    await build();
+    await open();
     fireEvent.click(screen.getByRole('button', { name: 'Chuyển sang tiếng Anh' }));
+    expect(screen.getByRole('region', { name: 'Edit Cards' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /Cards on Tree/ })).toBeTruthy();
     expect(screen.getByRole('tab', { name: /Card Types/ })).toBeTruthy();
   });
@@ -1029,7 +1030,7 @@ describe('unified card form', () => {
     expect(screen.queryByText(/Lời chúc tương tác|Thiệp gần đây/)).toBeNull();
 
     addCard('+ 💜 Thiệp mời');
-    expect(screen.getByRole('region', { name: 'Trang trí cây' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Sửa thiệp' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Thiệp mới' })).toBeTruthy();
     expect(screen.getByLabelText('Địa điểm')).toBeTruthy(); // the chosen type is preselected
     fireEvent.change(screen.getByLabelText('Tiêu đề'), { target: { value: 'Đi chơi' } });
@@ -1134,7 +1135,9 @@ describe('backup and reset in Settings', () => {
     await visit();
     expect(await titles()).toEqual([]);
     fireEvent.click(screen.getAllByRole('button', { name: /Tạo cây mới/ })[0]);
-    fireEvent.click(await screen.findByRole('button', { name: '+ 💌 Lời chúc' }));
+    await screen.findByRole('region', { name: 'Trang trí cây' });
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa thiệp' }));
+    fireEvent.click(screen.getByRole('button', { name: '+ 💌 Lời chúc' }));
     expect(screen.getByRole('heading', { name: 'Thiệp mới' })).toBeTruthy();
   });
 });
@@ -1297,8 +1300,8 @@ describe('gift boxes under the tree', () => {
     fireEvent.click(screen.getByRole('button', { name: /Trang trí cây/ }));
     fireEvent.click(screen.getByText('🎁 Bất ngờ trong hộp quà'));
     fireEvent.click(screen.getByRole('button', { name: /Đặt hộp quà dưới cây/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Sắp xếp/ }));
-    open(2); // on the tree, in Arrange mode: picks that box for editing
+    fireEvent.click(screen.getByRole('button', { name: /Chỉnh hộp/ }));
+    open(2); // on the tree, in Edit box mode: picks that box for editing
     expect(screen.queryByRole('dialog')).toBeNull();
     const choices = screen.getByRole('group', { name: 'Bất ngờ bên trong' }); // the decorations have a ❄️ too
     fireEvent.click(within(choices).getByRole('button', { name: /Bông tuyết/ }));
@@ -1312,60 +1315,113 @@ describe('gift boxes under the tree', () => {
   });
 });
 
-describe('the tree stays interactive during Build Tree', () => {
+describe('the tree stays interactive beside Build Tree and Edit Cards', () => {
   const click = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
   const escape = () => fireEvent.keyDown(window, { key: 'Escape' });
-  const panel = () => screen.getByRole('region', { name: 'Trang trí cây' });
-  const card = seedTree('vi').cards[0];
+  const panel = (name = 'Sửa thiệp') => screen.getByRole('region', { name });
+  const [card, other] = seedTree('vi').cards;
   /** The card's tag on the tree, not its row in the panel. */
-  const tag = () => screen.getByRole('button', { name: card.title });
-  const build = async () => {
+  const tag = (c = card) => screen.getByRole('button', { name: c.title });
+  const row = (c = card) => within(within(panel()).getByRole('list', { name: 'Thiệp trên cây' })).getByText(c.title, { exact: false, selector: 'button' });
+  const pressed = (name: RegExp | string) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
+  const title = () => screen.getByRole<HTMLInputElement>('textbox', { name: /Tiêu đề/ });
+  const save = () => new Promise((r) => setTimeout(r, 350));
+  const mine = async () => (await treeStorage.loadDraft('mine'))!.tree;
+  const start = async (tab: 'Trang trí cây' | 'Sửa thiệp') => {
     await treeStorage.saveDraft({ ...seedTree('vi'), decor: ['gifts'] }, 'mine');
     await visit();
-    click(/Trang trí cây/);
+    click(tab);
+  };
+  const openBoxAndReturn = (n = 2) => {
+    click(`Mở hộp quà ${n}`);
+    expect(screen.getByRole('dialog', { name: `Hộp quà ${n}` })).toBeTruthy();
+    escape();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: `Hộp quà ${n}, đã mở` })).toBeTruthy();
   };
 
-  it('opens cards and gift boxes from the tree with the panel still open, and Escape returns to it', async () => {
-    await build();
-    expect(screen.getByRole('button', { name: /Mở xem/ }).getAttribute('aria-pressed')).toBe('true');
+  it('switches between the two tabs, each with only its own controls', async () => {
+    await start('Trang trí cây');
+    const build = within(panel('Trang trí cây'));
+    expect(build.queryByRole('tablist', { name: 'Quản lý thiệp' })).toBeNull();
+    expect(build.queryByRole('list', { name: /Thiệp trên cây|Loại thiệp/ })).toBeNull();
+    expect(build.queryByRole('button', { name: /^\+ |Tạo loại thiệp mới|^Sửa |^Đưa (lên|xuống) / })).toBeNull();
 
-    fireEvent.click(tag());
-    expect(screen.getByRole('dialog', { name: card.title })).toBeTruthy();
-    escape();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    click('Sửa thiệp');
+    expect(screen.queryByRole('region', { name: 'Trang trí cây' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Sửa thiệp' }).getAttribute('aria-current')).toBe('page');
+    expect(within(panel()).getByRole('list', { name: 'Thiệp trên cây' })).toBeTruthy();
+    expect(within(panel()).queryByText(/Mẫu nhanh|Cây đèn & trang trí|Bất ngờ trong hộp quà|Lời kết|Tên cây/)).toBeNull();
 
-    click('Mở hộp quà 2');
-    expect(screen.getByRole('dialog', { name: 'Hộp quà 2' })).toBeTruthy();
-    escape();
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Hộp quà 2, đã mở' })).toBeTruthy();
-    expect(panel()).toBeTruthy();
+    click('Trang trí cây');
+    expect(screen.queryByRole('list', { name: 'Thiệp trên cây' })).toBeNull();
+    click('Đóng bảng');
+    expect(screen.queryByRole('region', { name: 'Trang trí cây' })).toBeNull();
   });
 
-  it('selects instead of opening in Arrange mode, which picking a card in the list also turns on', async () => {
-    await build();
-    const row = () => within(within(panel()).getByRole('list', { name: 'Thiệp trên cây' })).getByText(card.title, { exact: false, selector: 'button' });
-    click(/Sắp xếp/);
+  it('opens cards and gift boxes from the tree in Build Tree, which cannot move cards', async () => {
+    await start('Trang trí cây');
+    for (const mode of [/Mở xem/, /Chỉnh hộp/]) {
+      click(mode);
+      fireEvent.click(tag());
+      expect(screen.getByRole('dialog', { name: card.title })).toBeTruthy();
+      escape();
+    }
+    click(/Mở xem/);
+    openBoxAndReturn();
+    expect(screen.queryByRole('button', { name: /Sắp xếp/ })).toBeNull();
+  });
+
+  it('selects a card tapped on the tree in Edit Cards, and still opens gift boxes', async () => {
+    await start('Sửa thiệp');
+    expect(pressed(/Chọn/)).toBe('true');
     fireEvent.click(tag());
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(row().getAttribute('aria-pressed')).toBe('true');
+    expect(pressed(/Chọn/)).toBe('true'); // a tap alone never lets the next one move the card
+    openBoxAndReturn();
+    click(/Sắp xếp/);
+    openBoxAndReturn(3);
+  });
 
-    click(/Mở xem/);
-    fireEvent.click(tag());
-    expect(screen.getByRole('dialog', { name: card.title })).toBeTruthy();
-    escape();
-
-    fireEvent.click(row()); // deselect: not a wish to edit
-    expect(screen.getByRole('button', { name: /Mở xem/ }).getAttribute('aria-pressed')).toBe('true');
+  it('turns on Arrange when a card is picked in the list', async () => {
+    await start('Sửa thiệp');
     fireEvent.click(row());
-    expect(screen.getByRole('button', { name: /Sắp xếp/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(pressed(/Sắp xếp/)).toBe('true');
+    fireEvent.click(row()); // deselect
+    expect(row().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('moves an untouched editor to the tapped card, but never drops what was typed', async () => {
+    await start('Sửa thiệp');
+    click(`Sửa ${card.title}`);
+    fireEvent.click(tag(other));
+    expect(title().value).toBe(other.title);
+    fireEvent.change(title(), { target: { value: 'Đang viết dở' } });
+    fireEvent.click(tag());
+    expect(title().value).toBe('Đang viết dở');
+    expect(screen.getByText('Hãy lưu hoặc hủy thiệp đang viết trước đã.')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('edits the title, message and sender of a card, then deletes it', async () => {
+    vi.stubGlobal('confirm', () => true);
+    await start('Sửa thiệp');
+    click(`Sửa ${card.title}`);
+    fireEvent.change(title(), { target: { value: 'Tên mới' } });
+    fireEvent.change(screen.getByLabelText(/Câu chuyện|Lời nhắn|Điều muốn nói/), { target: { value: 'Nội dung mới' } });
+    fireEvent.change(screen.getByLabelText('Người gửi'), { target: { value: 'Em' } });
+    click('Lưu thay đổi');
+    await save();
+    expect((await mine()).cards[0]).toMatchObject({ id: card.id, title: 'Tên mới', message: 'Nội dung mới', from: 'Em' });
+    click('Xóa Tên mới');
+    await save();
+    expect((await mine()).cards.map((c) => c.id)).not.toContain(card.id);
   });
 
   it('typing and sliding in the panel opens nothing', async () => {
-    await build();
-    fireEvent.change(screen.getByLabelText('Tên cây'), { target: { value: 'Cây mới' } });
-    click(/Sắp xếp/);
-    fireEvent.click(tag());
+    await start('Sửa thiệp');
+    fireEvent.click(row());
     const slider = screen.getByLabelText('Độ cao');
     fireEvent.pointerDown(slider);
     fireEvent.change(slider, { target: { value: '0.5' } });
@@ -1374,24 +1430,34 @@ describe('the tree stays interactive during Build Tree', () => {
   });
 
   it('folds the panel away without losing a half-written card, while the tree stays usable', async () => {
-    await build();
+    await start('Sửa thiệp');
     click('+ 💌 Lời chúc');
-    fireEvent.change(screen.getByLabelText(/Tiêu đề/), { target: { value: 'Đang viết dở' } });
+    fireEvent.change(title(), { target: { value: 'Đang viết dở' } });
     click('Thu gọn bảng');
     expect(screen.queryByRole('textbox', { name: /Tiêu đề/ })).toBeNull();
-    fireEvent.click(tag());
-    expect(screen.getByRole('dialog', { name: card.title })).toBeTruthy();
-    escape();
+    openBoxAndReturn();
     click('Mở rộng bảng');
-    expect(screen.getByRole<HTMLInputElement>('textbox', { name: /Tiêu đề/ }).value).toBe('Đang viết dở');
+    expect(title().value).toBe('Đang viết dở');
   });
 
-  it('brings a folded panel back for a box picked in Arrange mode', async () => {
-    await build();
-    click(/Sắp xếp/);
+  it('brings a folded panel back for a card tapped on the tree, or a box picked in Build Tree', async () => {
+    await start('Sửa thiệp');
+    click('Thu gọn bảng');
+    fireEvent.click(tag());
+    expect(screen.getByRole('button', { name: 'Thu gọn bảng' })).toBeTruthy();
+
+    click('Trang trí cây');
+    click(/Chỉnh hộp/);
     click('Thu gọn bảng');
     click('Mở hộp quà 3');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: 'Thu gọn bảng' })).toBeTruthy();
+  });
+
+  it('takes a collaborative gift straight to Edit Cards of its copy', async () => {
+    await visit(await linkTo({ ...gift(), editMode: 'collaborative' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Lưu vào Cây của/ }));
+    click(/Thêm thiệp ở Cây của tôi/);
+    await screen.findByRole('region', { name: 'Sửa thiệp' });
   });
 });

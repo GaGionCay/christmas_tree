@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useStore } from '../store';
 import type { Category } from '../types';
 import { allTypes, typeOf } from '../lib/cardTypes';
@@ -13,6 +14,9 @@ export default function CardsOnTree({ selectedId, onSelect, onEdit, onAdd }: {
 }) {
   const { t, lang, tree, setTree, removeCard } = useStore();
   const selected = tree.cards.find((c) => c.id === selectedId);
+  const row = useRef<HTMLLIElement>(null);
+  // a card picked on the tree may be further down the list
+  useEffect(() => { row.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }, [selectedId]);
   const place = (p: { h?: number; a?: number }) =>
     setTree((x) => ({ ...x, cards: x.cards.map((c) => (c.id === selectedId ? { ...c, pos: { ...c.pos, ...p } } : c)) }));
   const reorder = (id: string, by: -1 | 1) => setTree((x) => ({ ...x, cards: moveCard(x.cards, id, by) }));
@@ -24,10 +28,10 @@ export default function CardsOnTree({ selectedId, onSelect, onEdit, onAdd }: {
           <button key={type.id} className="btn !py-1 text-xs" style={tint(type.color)} onClick={() => onAdd(type.id)}>+ {type.icon} {type.name}</button>
         ))}
       </div>
-      <p className="text-xs text-slate-400">{t('To move a card, switch the tree to Arrange: drag the card, or select it and click a new spot. The arrows change the order cards are listed in.', 'Để di chuyển thiệp, chuyển cây sang Sắp xếp: kéo thiệp, hoặc chọn rồi bấm vào chỗ mới. Mũi tên đổi thứ tự trong danh sách.')}</p>
+      <p className="text-xs text-slate-400">{t('Tap a card on the tree to select it. To move cards, switch the tree to Arrange: drag a card, or select it and click a new spot. The arrows change the order cards are listed in.', 'Chạm vào thiệp trên cây để chọn. Để di chuyển thiệp, chuyển cây sang Sắp xếp: kéo thiệp, hoặc chọn rồi bấm vào chỗ mới. Mũi tên đổi thứ tự trong danh sách.')}</p>
       <ul className="max-h-60 space-y-1 overflow-y-auto" aria-label={t('Cards on the tree', 'Thiệp trên cây')}>
         {tree.cards.map((c, i) => (
-          <li key={c.id} className={`flex items-center gap-1 rounded-lg border p-1 ${c.id === selectedId ? 'border-amber-300/70 bg-amber-300/10' : 'border-white/10'}`}>
+          <li key={c.id} ref={c.id === selectedId ? row : undefined} className={`flex items-center gap-1 rounded-lg border p-1 ${c.id === selectedId ? 'border-amber-300/70 bg-amber-300/10' : 'border-white/10'}`}>
             <button className="min-w-0 flex-1 cursor-pointer truncate px-1 text-left text-sm pointer-coarse:min-h-11" aria-pressed={c.id === selectedId} onClick={() => onSelect(c.id === selectedId ? null : c.id)}>
               {typeOf(tree, c.category, lang).icon} {c.title}{c.placeholder && <span className="ml-1 text-[10px] text-amber-300">{t('sample', 'gợi ý')}</span>}
             </button>

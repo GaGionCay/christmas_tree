@@ -1,15 +1,18 @@
-/** What a tap on a Build Tree card or gift box does: open it as a visitor would, or edit it. */
-export type BuildMode = 'open' | 'arrange';
+/** What a tap on an editing panel's tree does: act as for a visitor, or edit what was tapped. */
+export type StageMode = 'open' | 'arrange';
 
 /** Which editing gestures the tree accepts; opening, orbiting and zooming work whenever these are off. */
-export function stageRules({ view, canEdit, mode, selectedId }: { view: string; canEdit: boolean; mode: BuildMode; selectedId: string | null }) {
-  const arrange = view === 'build' && canEdit && mode === 'arrange';
+export function stageRules({ view, canEdit, mode, selectedId }: { view: string; canEdit: boolean; mode: StageMode; selectedId: string | null }) {
+  const cards = view === 'cards' && canEdit;
+  const arrange = mode === 'arrange';
   return {
-    /** Tapping a card or box picks it for editing instead of opening it. */
-    select: arrange,
+    /** Tapping a card picks it in Edit Cards instead of opening it. */
+    selectCard: cards,
+    /** Tapping a gift box picks it for editing in Build Tree instead of opening it. */
+    pickGift: view === 'build' && canEdit && arrange,
     /** A drag that starts on a card moves the card instead of orbiting. */
-    drag: arrange,
+    drag: cards && arrange,
     /** A tap on the bare tree moves the selected card there. */
-    place: arrange && selectedId !== null,
+    place: cards && arrange && selectedId !== null,
   };
 }

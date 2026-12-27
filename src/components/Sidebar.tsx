@@ -5,7 +5,7 @@ import { tint } from './ui';
 import { allTypes, typeOf } from '../lib/cardTypes';
 import CardImage from './CardImage';
 
-export type View = 'explore' | 'build' | 'gallery' | 'library';
+export type View = 'explore' | 'build' | 'cards' | 'gallery' | 'library';
 
 export interface SidebarProps {
   view: View;
@@ -25,11 +25,12 @@ export default function Sidebar(p: SidebarProps) {
   const all: [View, string, string][] = [
     ['explore', '🎄', t('Explore Tree', 'Khám phá cây')],
     ['build', '🛠️', t('Build Tree', 'Trang trí cây')],
+    ['cards', '💌', t('Edit Cards', 'Sửa thiệp')],
     ['gallery', '🎁', t('Gift Gallery', 'Kho quà tặng')],
     ['library', '📚', mine ? t('My Trees', 'Cây đã lưu') : t('Received Gifts', 'Quà đã nhận')],
   ];
   // with no tree of your own there is only the saved list, to restore a backup from
-  const nav = all.filter(([id]) => !empty && (mine ? !mineEmpty || id === 'library' : id !== 'build'));
+  const nav = all.filter(([id]) => !empty && (mine ? !mineEmpty || id === 'library' : id !== 'build' && id !== 'cards'));
   // a gift shows only what has been opened
   const known = tree.cards.filter((c) => progress.opened.includes(c.id));
   const recent = known.slice(-6).reverse();

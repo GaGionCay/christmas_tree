@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../store';
-import type { Category, Decor, Tree, TreeColors } from '../types';
+import type { Decor, Tree, TreeColors } from '../types';
 import { DECOR } from '../lib/share';
 import { applyReplacingCards, applyTemplate, newTreeFrom, type Template } from '../data/templates';
 import { FOLIAGE_PRESETS, PALETTES, foliageColor, lightColors, ornamentColors } from '../lib/colors';
@@ -9,8 +9,6 @@ import { TOPPERS } from '../lib/toppers';
 import { Choices } from './ui';
 import UnsavedDialog from './UnsavedDialog';
 import ColorControl from './ColorControl';
-import CardTypeManager from './CardTypeManager';
-import CardsOnTree from './CardsOnTree';
 import TopperIcon from './TopperIcon';
 import TemplateGallery from './TemplateGallery';
 import GiftEditor from './GiftEditor';
@@ -27,19 +25,11 @@ function Section({ title, children, open }: { title: ReactNode; children: ReactN
   );
 }
 
-export type CardsTab = 'cards' | 'types';
-
-export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, tab, onTab, selectedId, onSelect, onEdit, onAdd, onShare }: {
+export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, onShare }: {
   /** The box picked on the tree or in the panel; null until one is. */
   giftSlot: number | null;
   onGiftSlot: (slot: number) => void;
   onGiftPreview: (slot: number) => void;
-  tab: CardsTab;
-  onTab: (tab: CardsTab) => void;
-  selectedId: string | null;
-  onSelect: (id: string | null) => void;
-  onEdit: (id: string) => void;
-  onAdd: (category: Category) => void;
   onShare: () => void;
 }) {
   const { t, lang, tree, setTree, closeGifts, forgetCards, openTree, saveToLibrary, hasUnsavedChanges } = useStore();
@@ -57,12 +47,11 @@ export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, tab, o
   const [saveFailed, setSaveFailed] = useState(false);
   // a new design is a new surprise: nothing under it has been opened yet
   const applyStyle = (tpl: Template, replace: boolean) => {
-    if (replace) { onSelect(null); forgetCards(); }
+    if (replace) forgetCards();
     setTree((x) => (replace ? applyReplacingCards(x, tpl, lang) : applyTemplate(x, tpl, false, lang)));
     closeGifts();
   };
   const create = async (tpl: Template) => {
-    onSelect(null);
     setPending(null);
     if (!(await openTree(newTreeFrom(tree, tpl, lang), 'mine'))) setSaveFailed(true);
   };
@@ -87,22 +76,6 @@ export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, tab, o
   return (
     <div className="space-y-3">
       <button className="btn btn-gold w-full" onClick={onShare}>🎁 {t('Create & Share Tree', 'Tạo & chia sẻ cây')}</button>
-
-      <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
-        <div role="tablist" aria-label={t('Card management', 'Quản lý thiệp')} className="flex gap-1">
-          {([['cards', `🏷️ ${t('Cards on Tree', 'Thiệp trên cây')} (${tree.cards.length})`], ['types', `🗂️ ${t('Card Types', 'Loại thiệp')}`]] as const).map(([id, label]) => (
-            <button key={id} type="button" role="tab" id={`tab-${id}`} aria-controls="card-management" aria-selected={tab === id}
-              className={`btn min-w-0 flex-1 !px-2 text-xs ${tab === id ? 'btn-on' : ''}`} onClick={() => onTab(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <div role="tabpanel" id="card-management" aria-labelledby={`tab-${tab}`}>
-          {tab === 'cards'
-            ? <CardsOnTree selectedId={selectedId} onSelect={onSelect} onEdit={onEdit} onAdd={onAdd} />
-            : <CardTypeManager />}
-        </div>
-      </div>
 
       <Section open title={t('✨ Templates', '✨ Mẫu nhanh')}>
         <TemplateGallery onApply={applyStyle} onCreate={(tpl) => void askCreate(tpl)} />
