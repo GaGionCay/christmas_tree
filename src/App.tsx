@@ -395,7 +395,7 @@ export default function App() {
               {showEditor ? (
                 <CardEditor key={editingId ?? `new-${composing}`} category={composing ?? undefined} card={editing} onSaved={saved} onCancel={closeEditor} />
               ) : view === 'build' && canEdit ? (
-                <BuildPanel tab={cardsTab} onTab={setCardsTab} selectedId={selectedId} onSelect={setSelectedId} onEdit={setEditingId} onAdd={setComposing} onShare={() => setSharing(true)} onNewTree={() => void newTree()} />
+                <BuildPanel tab={cardsTab} onTab={setCardsTab} selectedId={selectedId} onSelect={setSelectedId} onEdit={setEditingId} onAdd={setComposing} onShare={() => setSharing(true)} />
               ) : view === 'library' ? (
                 <LibraryPanel onImport={gift ? (next) => void receive(next) : setIncoming} onOpened={() => goto('explore')} onNew={() => void newTree()} />
               ) : view === 'gallery' ? (

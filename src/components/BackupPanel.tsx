@@ -2,12 +2,13 @@ import { useRef, useState } from 'react';
 import { useStore } from '../store';
 import { BackupError, backupSize, parseBackup, type Backup, type RestoreMode } from '../lib/backup';
 import { download } from '../lib/media';
+import { seedTree } from '../data/seed';
 
 /** Accents are optional: not every keyboard can type "XÓA". */
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').trim().toUpperCase();
 
 export default function BackupPanel() {
-  const { t, lang, exportBackup, restoreBackup, resetData } = useStore();
+  const { t, lang, canEdit, mineEmpty, openTree, resetProgress, exportBackup, restoreBackup, resetData } = useStore();
   const [status, setStatus] = useState<{ error: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<Backup | null>(null);
@@ -70,6 +71,19 @@ export default function BackupPanel() {
     say(t('All trees on this device were deleted.', 'Đã xóa toàn bộ cây trên thiết bị này.'));
   }, t('Could not reset: browser storage is blocked. Nothing was changed.', 'Không đặt lại được: bộ nhớ trình duyệt bị chặn. Dữ liệu vẫn giữ nguyên.'));
 
+  const openSample = () => run(async () => {
+    cancel();
+    // the tree on screen is kept in My Trees first
+    if (!(await openTree(seedTree(lang), 'mine'))) throw new Error('not kept');
+    say(t('The sample tree is open.', 'Đã mở cây mẫu.'));
+  }, t('Could not save your current tree, so nothing was replaced.', 'Không lưu được cây hiện tại nên chưa thay thế gì cả.'));
+
+  const forgetOpened = () => {
+    if (!confirm(t('Forget which cards were opened and answered?', 'Xóa trạng thái đã mở và đã trả lời?'))) return;
+    resetProgress();
+    say(t('Cards are unopened again.', 'Các thiệp đã trở lại chưa mở.'));
+  };
+
   return (
     <div className="space-y-3">
       <p className="text-xs text-slate-400">
@@ -105,6 +119,14 @@ export default function BackupPanel() {
           )}
           <button type="button" className="btn w-full" disabled={busy} onClick={cancel}>{t('Cancel', 'Hủy')}</button>
         </div>
+      )}
+
+      {/* these act on your own tree, so not on a received one */}
+      {canEdit && !mineEmpty && (
+        <>
+          <button type="button" className="btn w-full" disabled={busy} onClick={() => void openSample()}>🎄 {t('Open the sample tree', 'Mở cây mẫu')}</button>
+          <button type="button" className="btn w-full" disabled={busy} onClick={forgetOpened}>↺ {t('Reset opened cards', 'Đặt lại trạng thái đã mở')}</button>
+        </>
       )}
 
       {resetting ? (

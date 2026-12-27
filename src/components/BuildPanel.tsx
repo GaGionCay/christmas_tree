@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { useStore } from '../store';
 import type { Category, Decor, Tree, TreeColors } from '../types';
 import { DECOR } from '../lib/share';
-import { seedTree } from '../data/seed';
 import { applyTemplate, newTreeFrom, type Template } from '../data/templates';
 import { FOLIAGE_PRESETS, PALETTES, foliageColor, lightColors, ornamentColors } from '../lib/colors';
 import { TOPPERS } from '../lib/toppers';
@@ -14,7 +13,6 @@ import CardTypeManager from './CardTypeManager';
 import CardsOnTree from './CardsOnTree';
 import TopperIcon from './TopperIcon';
 import TemplateGallery from './TemplateGallery';
-import { downloadTree } from './LibraryPanel';
 
 function Section({ title, children, open }: { title: ReactNode; children: ReactNode; open?: boolean }) {
   const [isOpen, setOpen] = useState(!!open);
@@ -28,7 +26,7 @@ function Section({ title, children, open }: { title: ReactNode; children: ReactN
 
 export type CardsTab = 'cards' | 'types';
 
-export default function BuildPanel({ tab, onTab, selectedId, onSelect, onEdit, onAdd, onShare, onNewTree }: {
+export default function BuildPanel({ tab, onTab, selectedId, onSelect, onEdit, onAdd, onShare }: {
   tab: CardsTab;
   onTab: (tab: CardsTab) => void;
   selectedId: string | null;
@@ -36,9 +34,8 @@ export default function BuildPanel({ tab, onTab, selectedId, onSelect, onEdit, o
   onEdit: (id: string) => void;
   onAdd: (category: Category) => void;
   onShare: () => void;
-  onNewTree: () => void;
 }) {
-  const { t, lang, tree, setTree, openTree, saveToLibrary, hasUnsavedChanges, resetProgress } = useStore();
+  const { t, lang, tree, setTree, openTree, saveToLibrary, hasUnsavedChanges } = useStore();
   const patch = (p: Partial<Tree>) => setTree((x) => ({ ...x, ...p }));
   const setColor = (key: keyof TreeColors) => (hex: string) => setTree((x) => ({ ...x, colors: { ...x.colors, [key]: hex } }));
   /** Picking a preset drops the hand-picked colour it would otherwise be hidden behind. */
@@ -166,14 +163,6 @@ export default function BuildPanel({ tab, onTab, selectedId, onSelect, onEdit, o
         </label>
       </Section>
 
-      <Section title={t('🧰 Backup & reset', '🧰 Sao lưu & đặt lại')}>
-        <div className="grid grid-cols-1 gap-2">
-          <button className="btn" onClick={() => downloadTree(tree)}>⬇ {t('Export JSON', 'Xuất JSON')}</button>
-          <button className="btn" onClick={onNewTree}>＋ {t('New empty tree', 'Cây trống mới')}</button>
-          <button className="btn" onClick={() => { onSelect(null); void openTree(seedTree(lang), 'mine'); }}>{t('Open the sample tree', 'Mở cây mẫu')}</button>
-          <button className="btn" onClick={() => confirm(t('Forget which cards were opened and answered?', 'Xóa trạng thái đã mở và đã trả lời?')) && resetProgress()}>↺ {t('Reset opened cards', 'Đặt lại trạng thái đã mở')}</button>
-        </div>
-      </Section>
       {/* outside the panel, whose backdrop blur would trap a fixed dialog */}
       {pending && createPortal(
         <UnsavedDialog onSave={() => void saveAndCreate(pending)} onCancel={() => setPending(null)} />,

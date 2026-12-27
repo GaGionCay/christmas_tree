@@ -987,3 +987,38 @@ describe('backup and reset in Settings', () => {
     expect(screen.getByRole('heading', { name: 'Thiệp mới' })).toBeTruthy();
   });
 });
+
+describe('Backup & Reset lives in Settings only', () => {
+  const settings = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Cài đặt' }));
+    return within(screen.getByRole('dialog', { name: 'Cài đặt' }));
+  };
+
+  it('is gone from Build Tree', async () => {
+    await visit();
+    fireEvent.click(screen.getByRole('button', { name: /Trang trí cây/ }));
+    const build = within(screen.getByRole('region', { name: 'Trang trí cây' }));
+    expect(build.queryByText(/Sao lưu|đặt lại|Xuất JSON|Cây trống mới|Mở cây mẫu/i)).toBeNull();
+  });
+
+  it('opens the sample tree, keeping the current one, and resets opened cards', async () => {
+    await treeStorage.saveDraft({ ...seedTree('vi'), id: 'own', title: 'Cây riêng' }, 'mine');
+    await visit();
+    localStorage.setItem('merryconnect.v1.progress', '{}');
+    const panel = settings();
+    fireEvent.click(panel.getByRole('button', { name: /Mở cây mẫu/ }));
+    await panel.findByText('Đã mở cây mẫu.');
+    expect((await treeStorage.list()).map((m) => m.title)).toContain('Cây riêng');
+    vi.stubGlobal('confirm', () => true);
+    fireEvent.click(panel.getByRole('button', { name: /Đặt lại trạng thái đã mở/ }));
+    expect(panel.getByText('Các thiệp đã trở lại chưa mở.')).toBeTruthy();
+  });
+
+  it('offers nothing that edits your own tree while a gift is shown', async () => {
+    await visit(await linkTo(gift()));
+    fireEvent.click(await screen.findByRole('button', { name: /^Lưu vào Cây của/ }));
+    const panel = settings();
+    expect(panel.queryByRole('button', { name: /Mở cây mẫu|trạng thái đã mở/ })).toBeNull();
+    expect(panel.getByRole('button', { name: /Xuất bản sao lưu/ })).toBeTruthy();
+  });
+});
