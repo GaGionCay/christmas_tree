@@ -139,6 +139,7 @@ function Content(props: SceneProps) {
     controls.autoRotate = autoRotate && goal === null && !view.hoverId;
     controls.update(delta);
     scenery.setDim(view.openMode ? 0.42 : 1);
+    scenery.update(time, stillMotion);
     scenery.gifts.update(time, props.openedGifts, view.openMode, stillMotion);
     lights.update(time, view.openMode ? 0.3 : 1);
     hanging.update(time, view);

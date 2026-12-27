@@ -9,7 +9,7 @@ import { foliageColor, lightColors, ornamentColors } from '../lib/colors';
 import { TOPPER_PATHS } from '../lib/toppers';
 import { typeColors } from '../lib/cardTypes';
 import { ARCHETYPES, silhouetteOf } from '../lib/archetypes';
-import { flatShapes, isPine } from '../lib/flat';
+import { flatShapes, flatTones, hasPot, isPine } from '../lib/flat';
 
 export type Angle = 'front' | 'threeQuarter' | 'hero' | 'closeup';
 export interface SnapshotOptions { angle: Angle; frame: boolean; unlocked: boolean; photos?: boolean }
@@ -112,7 +112,7 @@ export async function renderFlatSnapshot(tree: Tree, frame: boolean): Promise<Bl
   const shape = silhouetteOf(tree);
   const wide = shape === 'slim' ? 0.68 : 1;
   if (!isPine(shape)) {
-    const tone = { body: foliageColor(tree), accent: ornamentColors(tree)[0], trim: '#fff4ea', metal: '#8a6a52' };
+    const tone = flatTones(foliageColor(tree), ornamentColors(tree)[0]);
     for (const s of flatShapes(shape, px, py)) {
       ctx.fillStyle = tone[s.fill];
       ctx.fill(new Path2D(s.d));
@@ -123,8 +123,10 @@ export async function renderFlatSnapshot(tree: Tree, frame: boolean): Promise<Bl
     ctx.moveTo(px((-2 + i * 0.4) * wide), py(base)); ctx.lineTo(px((2 - i * 0.4) * wide), py(base)); ctx.lineTo(px(0), py(base + 1.7 - i * 0.1));
     ctx.fill();
   }
-  ctx.fillStyle = '#7a1f2b';
-  ctx.fillRect(px(-0.4), py(0.6), 240, 170);
+  if (hasPot(shape)) {
+    ctx.fillStyle = '#7a1f2b';
+    ctx.fillRect(px(-0.4), py(0.6), 240, 170);
+  }
   const dot = (x: number, y: number, r: number, color: string) => {
     ctx.shadowColor = ctx.fillStyle = color;
     ctx.shadowBlur = r * 2;

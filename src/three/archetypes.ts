@@ -4,13 +4,14 @@
  * inside `radiusAt` for its archetype.
  */
 import * as THREE from 'three';
-import type { Decor } from '../types';
+import type { Archetype, Decor } from '../types';
 import { BOTTOM_Y, STEPS, TOP_Y, pointOnTree, radiusAt, yAt } from '../lib/layout';
 import { ARCHETYPES, type Silhouette } from '../lib/archetypes';
 import { GIFT_SLOTS } from '../lib/gifts';
 import { createGiftSet, type GiftPaint } from './gifts';
+import { buildFestive, type Festive } from './festive';
 
-type Kind = 'mechanical_gear' | 'pastry_cake' | 'candy_spiral' | 'minimal_bonsai' | 'aurora_crystal';
+type Kind = Exclude<Archetype, 'classic_pine'>;
 type Mat = THREE.MeshStandardMaterial;
 
 export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[], decor: Decor[], tone: string | undefined, rand: () => number, paint: GiftPaint = []) {
@@ -41,6 +42,8 @@ export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[]
   const ground = (color: string, p: THREE.MeshStandardMaterialParameters = {}) =>
     add(new THREE.CylinderGeometry(2.25, 2.4, 0.1, 48), mat(color, { roughness: 0.95, ...p }), 0, -0.05);
   const boxes = createGiftSet();
+  /** Moving parts, such as falling snow. */
+  const moving: ((time: number) => void)[] = [];
   const wrapOf = (i: number) => paint[i]?.color ?? accent(i);
   const ribbon = (i: number, fallback: Mat) => (paint[i]?.ribbon ? mat(paint[i]!.ribbon!, { roughness: 0.45 }) : fallback);
   /** The part of a gift that lifts when it is opened; its meshes are placed relative to `y`. */
@@ -51,13 +54,14 @@ export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[]
     parent.add(lid);
     return lid;
   };
-  const gifts = (make: (size: number, i: number) => THREE.Object3D) => {
+  const gifts = (make: (size: number, i: number) => THREE.Object3D, place?: (i: number) => [number, number]) => {
     if (!decor.includes('gifts')) return;
     for (let i = 0; i < GIFT_SLOTS; i++) {
       const a = -1.15 + i * 0.47 + (i > 2 ? 0.2 : -0.2);
       const size = 0.24 + rand() * 0.14;
       const item = make(size, i);
-      item.position.set(Math.sin(a) * 1.9, 0, Math.cos(a) * 1.9);
+      const [x, z] = place?.(i) ?? [Math.sin(a) * 1.9, Math.cos(a) * 1.9];
+      item.position.set(x, 0, z);
       boxes.add(i, item, size);
     }
   };
@@ -310,7 +314,7 @@ export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[]
       stone.rotation.y = i;
       return stone;
     });
-  } else {
+  } else if (kind === 'aurora_crystal') {
     // translucent, lit from within
     const crystal = (color: THREE.ColorRepresentation) => mat(color, {
       roughness: 0.08, metalness: 0.25, flatShading: true, transparent: true, opacity: 0.82, emissive: color, emissiveIntensity: 0.38,
@@ -364,12 +368,17 @@ export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[]
       g.rotation.y = i;
       return g;
     });
+  } else {
+    buildFestive(kind satisfies Festive, { group, mat, add, flat, body: tone, accent, decor, rand, ground, moving, gifts, wrapOf, ribbon, lidOf });
   }
 
   return {
     group,
     gifts: boxes,
     foliage: group as THREE.Object3D,
+    update(time: number, still: boolean) {
+      if (!still) for (const move of moving) move(time);
+    },
     setDim(k: number) {
       for (const d of lit) {
         d.m.color.copy(d.color).multiplyScalar(k);

@@ -3,7 +3,7 @@ import { BOTTOM_Y, TOP_Y, pointOnTree, radiusAt, yAt } from '../lib/layout';
 import { foliageColor, lightColors, ornamentColors } from '../lib/colors';
 import { TOPPER_PATHS } from '../lib/toppers';
 import { silhouetteOf } from '../lib/archetypes';
-import { flatShapes, isPine } from '../lib/flat';
+import { flatShapes, flatTones, hasPot, isPine } from '../lib/flat';
 
 /** Small flat drawing of a tree's look, for template and library cards. */
 export default function TreePreview({ archetype, style, palette, lights, colors: custom, topper = 'star', className }: Pick<Tree, 'style' | 'palette' | 'lights' | 'colors'> & { archetype?: Tree['archetype']; topper?: Tree['topper']; className?: string }) {
@@ -18,9 +18,9 @@ export default function TreePreview({ archetype, style, palette, lights, colors:
   return (
     <svg viewBox="0 0 100 112" className={className} aria-hidden>
       <rect width="100" height="112" rx="10" fill="#101d33" />
-      <rect x="42" y={py(BOTTOM_Y)} width="16" height="11" rx="2" fill="#7a1f2b" />
+      {hasPot(shape) && <rect x="42" y={py(BOTTOM_Y)} width="16" height="11" rx="2" fill="#7a1f2b" />}
       {!isPine(shape)
-        ? flatShapes(shape, px, py).map((s, i) => <path key={i} d={s.d} fill={{ body: foliageColor(look), accent: colors[0], trim: '#fff4ea', metal: '#8a6a52' }[s.fill]} />)
+        ? flatShapes(shape, px, py).map((s, i) => <path key={i} d={s.d} fill={flatTones(foliageColor(look), colors[0])[s.fill]} />)
         : shape === 'wood'
         ? Array.from({ length: 9 }, (_, i) => (
             <line key={i} x1={px(-radiusAt(shape, i / 9))} x2={px(radiusAt(shape, i / 9))} y1={py(yAt(i / 9))} y2={py(yAt(i / 9))} stroke={foliageColor(look)} strokeWidth="2.4" strokeLinecap="round" />

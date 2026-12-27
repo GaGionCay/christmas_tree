@@ -5,7 +5,7 @@ import { foliageColor, lightColors, ornamentColors } from '../lib/colors';
 import { typeOf } from '../lib/cardTypes';
 import { TOPPERS } from '../lib/toppers';
 import { silhouetteOf } from '../lib/archetypes';
-import { flatShapes, isPine } from '../lib/flat';
+import { flatShapes, flatTones, hasPot, isPine } from '../lib/flat';
 import { GIFT_SLOTS, giftAt } from '../lib/gifts';
 import TopperIcon from './TopperIcon';
 import { useStore } from '../store';
@@ -29,9 +29,9 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
             <polygon key={i} fill={fill} opacity={view.openMode ? 0.4 : 0.92}
               points={`${px((-2 + i * 0.4) * wide)},${py(0.6 + i)} ${px((2 - i * 0.4) * wide)},${py(0.6 + i)} ${px(0)},${py(2.3 + i * 0.9)}`} />
           )) : flatShapes(shape, px, py).map((s, i) => (
-            <path key={i} d={s.d} opacity={view.openMode ? 0.4 : 0.95} fill={{ body: fill, accent: balls[0], trim: '#fff4ea', metal: '#8a6a52' }[s.fill]} />
+            <path key={i} d={s.d} opacity={view.openMode ? 0.4 : 0.95} fill={flatTones(fill, balls[0])[s.fill]} />
           ))}
-          <rect x={px(-0.4)} y={py(0.6)} width="80" height="60" rx="8" fill="#7a1f2b" />
+          {hasPot(shape) && <rect x={px(-0.4)} y={py(0.6)} width="80" height="60" rx="8" fill="#7a1f2b" />}
           {tree.decor.includes('baubles') && Array.from({ length: 22 }, (_, i) => {
             const [x, y, z] = pointOnTree(shape, { h: 0.04 + (i / 22) * 0.82, a: i * 2.39996 + 1 }, -0.1);
             return z > -0.2 && <circle key={`b${i}`} cx={px(x)} cy={py(y)} r="9" fill={balls[i % balls.length]} />;

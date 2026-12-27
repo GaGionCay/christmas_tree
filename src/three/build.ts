@@ -249,6 +249,8 @@ export function buildScenery(style: Silhouette, colors: string[], decor: Decor[]
     group,
     gifts,
     foliage,
+    /** Nothing on a pine moves. */
+    update(_time: number, _still: boolean) {},
     setDim(k: number) {
       for (const d of dimmable) d.m.color.copy(d.base).multiplyScalar(k);
       for (const b of balls) { b.emissiveIntensity = 0.12 * k; b.color.set(colors[balls.indexOf(b)]).multiplyScalar(k); }
@@ -263,7 +265,10 @@ export function buildLights(style: Silhouette, colors: string[]) {
   const cols = colors.map((c) => new THREE.Color(c));
   for (let i = 0; i < count; i++) {
     const h = (i / count) * 0.94;
-    dummy.position.set(...pointOnTree(style, { h, a: h * Math.PI * 2 * 6.5 }, 0.05));
+    // on the globe the lights ring the wooden base, and the snowman's stop below the face
+    const at = style === 'snow_globe' ? { h: 0.01 + (i % 2) * 0.13, a: (i / count) * Math.PI * 2 }
+      : { h: style === 'snowman' ? h * 0.66 : h, a: h * Math.PI * 2 * 6.5 };
+    dummy.position.set(...pointOnTree(style, at, style === 'snow_globe' ? -0.08 : 0.05));
     dummy.position.y -= 0.04 + Math.sin(i * 1.3) * 0.03;
     dummy.updateMatrix();
     inst.setMatrixAt(i, dummy.matrix);

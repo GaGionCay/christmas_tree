@@ -9,8 +9,10 @@ import { loadTemplates } from '../services/templateService';
 import { buildScenery, buildTopper, dispose } from '../three/build';
 import { ARCHETYPES, ARCHETYPE_IDS, matchArchetype, resolveArchetype, silhouetteOf } from './archetypes';
 import { flatShapes, isPine } from './flat';
+import { giftAt } from './gifts';
+import type { TreePos } from '../types';
 import { sanitizeGeneratedTemplate, toTemplate } from './generatedTemplate';
-import { freeSpot, hullRadius, radiusAt } from './layout';
+import { freeSpot, hidesFeature, hullRadius, pointOnTree, radiusAt } from './layout';
 import { decodeTree, encodeTree, sanitizeTree } from './share';
 import { TOPPER_PATHS, TOPPERS } from './toppers';
 
@@ -33,9 +35,27 @@ describe('keyword to archetype', () => {
     ['một chậu bonsai', 'minimal_bonsai'],
     ['cực quang trên tuyết', 'aurora_crystal'],
     ['a cake for my robot', 'pastry_cake'],
+    ['người tuyết dễ thương', 'snowman'],
+    ['A happy snowman', 'snowman'],
+    ['3 cục tuyết chồng lên nhau', 'snowman'],
+    ['nguoi tuyet', 'snowman'],
+    ['quả cầu tuyết', 'snow_globe'],
+    ['một cầu tuyết nhỏ', 'snow_globe'],
+    ['a snow globe for mum', 'snow_globe'],
+    ['nhà bánh gừng', 'gingerbread_house'],
+    ['gingerbread', 'gingerbread_house'],
+    ['ngôi nhà của tụi mình', 'gingerbread_house'],
+    ['hoa anh đào', 'sakura_lantern'],
+    ['sakura', 'sakura_lantern'],
+    ['đèn lồng Hội An', 'sakura_lantern'],
+    ['paper lanterns', 'sakura_lantern'],
+    ['tháp quà', 'gift_tower'],
+    ['chồng hộp quà nhiều màu', 'gift_tower'],
+    ['a gift tower', 'gift_tower'],
+    ['a minimalist snowman', 'snowman'],
   ])('%s → %s', (prompt, expected) => expect(matchArchetype(prompt)).toBe(expected));
 
-  it.each(['một đêm ở Đà Lạt', 'có khi mình đi biển', 'pancake breakfast', 'gearbox', 'chúc may mắn', ''])(
+  it.each(['một đêm ở Đà Lạt', 'có khi mình đi biển', 'pancake breakfast', 'gearbox', 'chúc may mắn', 'tuyết rơi', 'tặng chồng hộp quà', 'hộp quà dưới cây', ''])(
     'finds nothing in “%s”', (prompt) => expect(matchArchetype(prompt)).toBeNull());
 
   it('keeps a specific answer from the model and fills in for an unknown or generic one', () => {
@@ -44,6 +64,16 @@ describe('keyword to archetype', () => {
     expect(resolveArchetype(undefined, 'snow')).toBe('classic_pine');
     for (const pine of ['cây thông phong cách Liên Minh', 'cay thong mua dong', 'a Hextech pine']) expect(resolveArchetype('mechanical_gear', pine)).toBe('classic_pine');
     expect(resolveArchetype('mechanical_gear', 'cây thông máy móc')).toBe('mechanical_gear');
+  });
+
+  it.each([
+    ['cây thông với kiểu người tuyết', 'snowman'],
+    ['cây thông kiểu nhà bánh gừng', 'gingerbread_house'],
+    ['cay thong kieu qua cau tuyet', 'snow_globe'],
+    ['a pine style sakura tree', 'sakura_lantern'],
+    ['cây thông dạng tháp quà', 'gift_tower'],
+  ])('puts the shape “%s” asks for ahead of the pine and of the model', (prompt, expected) => {
+    for (const model of ['classic_pine', 'aurora_crystal', undefined]) expect(resolveArchetype(model, prompt)).toBe(expected);
   });
 });
 
@@ -76,6 +106,66 @@ describe('generated template', () => {
     localStorage.setItem('merryconnect.v1.templates', JSON.stringify([{ id: 'ai-1', name: 'Robot cake', silhouette: 'slim' }]));
     expect(loadTemplates().map((t) => [t.archetype, t.silhouette])).toEqual([['classic_pine', 'slim']]);
     localStorage.clear();
+  });
+});
+
+describe.each([
+  ['snowman', 'cây thông với kiểu người tuyết'],
+  ['snow_globe', 'quả cầu tuyết'],
+  ['gingerbread_house', 'kiểu nhà bánh gừng'],
+  ['sakura_lantern', 'cây hoa anh đào'],
+  ['gift_tower', 'tháp quà'],
+] as const)('AI template for a %s', (id, prompt) => {
+  const answer = {
+    name: 'T', archetype: id, foliageColor: '#ffffff',
+    customCardTypes: [{ id: 'a', label: 'Lời hứa', emoji: '🤝', color: '#123456' }],
+    cards: [{ typeId: 'a', title: 'Một' }, { typeId: 'wish', title: 'Hai' }],
+    giftBoxes: [{ surpriseType: 'heart', label: 'Ôm' }, { surpriseType: 'star' }],
+  };
+
+  it('passes server validation', async () => {
+    const fetcher = vi.fn(async () => Response.json({ choices: [{ message: { content: JSON.stringify(answer) } }] }));
+    const res = await handleGenerate(new Request('http://x/api', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, lang: 'vi' }),
+    }), { OPENROUTER_API_KEY: 'k' }, fetcher as unknown as typeof fetch);
+    const out = await res.json();
+    expect([out.archetype, out.foliageColor, out.cards.length, out.giftBoxes.length]).toEqual([id, '#ffffff', 2, 2]);
+    expect(sanitizeGeneratedTemplate(out, 'vi', prompt).archetype).toBe(id);
+    // and the keywords alone are enough
+    expect(sanitizeGeneratedTemplate({}, 'vi', prompt).archetype).toBe(id);
+  });
+
+  it('applies its cards and gift boxes once, and survives a share link', async () => {
+    const tpl = toTemplate(sanitizeGeneratedTemplate(answer, 'vi', prompt), 'x');
+    const tree = applyTemplate(emptyTree('vi'), tpl, false, 'vi');
+    expect([tree.archetype, tree.cards.length, tree.cardTypes.length]).toEqual([id, 2, 1]);
+    expect(tree.decor).toContain('gifts');
+    expect(giftAt(tree, 0)).toMatchObject({ surprise: 'heart', label: 'Ôm' });
+    expect(tree.cards.filter((c) => hidesFeature(id, c.pos))).toEqual([]);
+    const again = applyTemplate(tree, tpl, false, 'vi');
+    expect([again.cards, again.cardTypes, again.gifts]).toEqual([tree.cards, tree.cardTypes, tree.gifts]);
+    expect((await decodeTree((await encodeTree(tree)).data)).archetype).toBe(id);
+  });
+
+  it('keeps hanging cards clear of its body', () => {
+    const scenery = buildScenery(id, ['#ff0000', '#00ff00'], []);
+    scenery.group.updateMatrixWorld(true);
+    const body: THREE.Object3D[] = [];
+    scenery.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) body.push(o); });
+    const ray = new THREE.Raycaster();
+    const buried: TreePos[] = [];
+    for (let h = 0.02; h <= 0.86; h += 0.06) {
+      for (let a = -3; a <= 3; a += 0.25) {
+        const [x, y, z] = pointOnTree(id, { h, a }, 0.2);
+        // looking in from outside: nothing may stand between there and the card
+        const out = new THREE.Vector3(x, 0, z).normalize();
+        ray.set(out.clone().multiplyScalar(5).setY(y), out.negate());
+        const hit = ray.intersectObjects(body, false)[0];
+        if (hit && hit.distance < 5 - Math.hypot(x, z) - 0.02) buried.push({ h: +h.toFixed(2), a: +a.toFixed(2) });
+      }
+    }
+    expect(buried).toEqual([]);
+    dispose(scenery.group);
   });
 });
 
