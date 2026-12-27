@@ -28,7 +28,7 @@ The app has two spaces, switched with the tabs at the top. The sidebar keeps a s
 | Explore Tree | Drag to rotate, scroll or pinch to zoom, hover for a preview, click a tag to open it. |
 | Open Cards | Dims the tree and shows progress. Unopened cards glow and pulse, opened ones are dimmed but can be read again. Tap a card to open it, `Esc` leaves. |
 | New Tree | My Tree only, at the top of the sidebar: starts a blank tree with the same names and card types. With unsaved changes you can save it to My Trees first, create without saving, or cancel. |
-| Build Tree | Cards first; then templates, names, look and finale message in expandable sections. Drag cards on the tree to move them. |
+| Build Tree | Cards first; then templates, names, look and finale message in expandable sections. The tree stays live beside it: *Open* mode (default) opens cards and gift boxes, *Arrange* mode selects and drags them. The panel folds down to its title bar. |
 | Gift Gallery | In My Tree: all cards, filterable by card type or unopened. In the Received Tree tab: only the cards already opened, with an *Opened X / Y* counter. |
 | My Trees / Received Gifts | The saved list of the current tab: open, export, delete (and copy, in My Tree); paste a link or import a JSON file. |
 | Settings → Backup & Reset | Export everything (saved trees, unsaved drafts, opened cards and replies, photos) as one JSON file; restore it by adding to or replacing what is here; or delete all trees on this device after typing a confirmation word. On My Tree it also opens the sample tree and resets opened cards. |
@@ -42,7 +42,7 @@ The app has two spaces, switched with the tabs at the top. The sidebar keeps a s
 
 **Tree kinds:** classic pine (with its five silhouettes), gear machine, tiered cake, candy swirl, minimal bonsai and aurora crystal, each with its own body, materials and ornaments. Change it in *Build Tree → Lights & decorations*. AI generation picks one from your description; if the model answers with none, an unknown one or plain pine, words such as *cơ khí*, *robot*, *bánh kem* or *cake* decide. Trees saved earlier stay classic pines.
 
-**Gift boxes:** with the *Presents* decoration on (*Build Tree → Gift box surprises* switches it on), each of the six boxes under the tree opens with a heart, star, snowflake or fireworks burst. There you can also pick a box's surprise, add a badge or voucher and a note, and preview it. In Build Tree, tapping a box picks it for editing. Opened boxes are remembered per tree and tab, and do not count towards the finale.
+**Gift boxes:** with the *Presents* decoration on (*Build Tree → Gift box surprises* switches it on), each of the six boxes under the tree opens with a heart, star, snowflake or fireworks burst. There you can also pick a box's surprise, add a badge or voucher and a note, and preview it. In Build Tree, tapping a box opens it; in *Arrange* mode it picks the box for editing. Opened boxes are remembered per tree and tab, and do not count towards the finale.
 
 **Card types:** memories, wishes and invites are built in. Add your own (name, icon, colour) in *Build Tree → Card Types* or from the card form. They belong to the tree, so they travel in links and JSON. Deleting a type that is in use asks where to move its cards. Single cards (memory, wish, invite or your own type, with optional photo) are added, edited, reordered and placed in *Build Tree → Cards on Tree*. Voucher cards from older versions are turned into wishes when loaded.
 

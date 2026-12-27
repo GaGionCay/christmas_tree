@@ -24,7 +24,7 @@ export default function CardsOnTree({ selectedId, onSelect, onEdit, onAdd }: {
           <button key={type.id} className="btn !py-1 text-xs" style={tint(type.color)} onClick={() => onAdd(type.id)}>+ {type.icon} {type.name}</button>
         ))}
       </div>
-      <p className="text-xs text-slate-400">{t('Drag a card on the tree to move it, or select it and click a new spot. The arrows change the order cards are listed in.', 'Kéo thiệp trên cây để di chuyển, hoặc chọn rồi bấm vào chỗ mới. Mũi tên đổi thứ tự trong danh sách.')}</p>
+      <p className="text-xs text-slate-400">{t('To move a card, switch the tree to Arrange: drag the card, or select it and click a new spot. The arrows change the order cards are listed in.', 'Để di chuyển thiệp, chuyển cây sang Sắp xếp: kéo thiệp, hoặc chọn rồi bấm vào chỗ mới. Mũi tên đổi thứ tự trong danh sách.')}</p>
       <ul className="max-h-60 space-y-1 overflow-y-auto" aria-label={t('Cards on the tree', 'Thiệp trên cây')}>
         {tree.cards.map((c, i) => (
           <li key={c.id} className={`flex items-center gap-1 rounded-lg border p-1 ${c.id === selectedId ? 'border-amber-300/70 bg-amber-300/10' : 'border-white/10'}`}>

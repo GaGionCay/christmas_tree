@@ -1136,7 +1136,8 @@ describe('gift boxes under the tree', () => {
     fireEvent.click(screen.getByRole('button', { name: /Trang trí cây/ }));
     fireEvent.click(screen.getByText('🎁 Bất ngờ trong hộp quà'));
     fireEvent.click(screen.getByRole('button', { name: /Đặt hộp quà dưới cây/ }));
-    open(2); // on the tree: picks that box for editing
+    fireEvent.click(screen.getByRole('button', { name: /Sắp xếp/ }));
+    open(2); // on the tree, in Arrange mode: picks that box for editing
     expect(screen.queryByRole('dialog')).toBeNull();
     const choices = screen.getByRole('group', { name: 'Bất ngờ bên trong' }); // the decorations have a ❄️ too
     fireEvent.click(within(choices).getByRole('button', { name: /Bông tuyết/ }));
@@ -1147,5 +1148,89 @@ describe('gift boxes under the tree', () => {
     await save();
     expect((await treeStorage.loadDraft('mine'))!.tree.gifts).toEqual([{ slot: 1, surprise: 'snowflake', label: 'Một cái ôm' }]);
     expect(progress()).toEqual({});
+  });
+});
+
+describe('the tree stays interactive during Build Tree', () => {
+  const click = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
+  const escape = () => fireEvent.keyDown(window, { key: 'Escape' });
+  const panel = () => screen.getByRole('region', { name: 'Trang trí cây' });
+  const card = seedTree('vi').cards[0];
+  /** The card's tag on the tree, not its row in the panel. */
+  const tag = () => screen.getByRole('button', { name: card.title });
+  const build = async () => {
+    await treeStorage.saveDraft({ ...seedTree('vi'), decor: ['gifts'] }, 'mine');
+    await visit();
+    click(/Trang trí cây/);
+  };
+
+  it('opens cards and gift boxes from the tree with the panel still open, and Escape returns to it', async () => {
+    await build();
+    expect(screen.getByRole('button', { name: /Mở xem/ }).getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(tag());
+    expect(screen.getByRole('dialog', { name: card.title })).toBeTruthy();
+    escape();
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    click('Mở hộp quà 2');
+    expect(screen.getByRole('dialog', { name: 'Hộp quà 2' })).toBeTruthy();
+    escape();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Hộp quà 2, đã mở' })).toBeTruthy();
+    expect(panel()).toBeTruthy();
+  });
+
+  it('selects instead of opening in Arrange mode, which picking a card in the list also turns on', async () => {
+    await build();
+    const row = () => within(within(panel()).getByRole('list', { name: 'Thiệp trên cây' })).getByText(card.title, { exact: false, selector: 'button' });
+    click(/Sắp xếp/);
+    fireEvent.click(tag());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(row().getAttribute('aria-pressed')).toBe('true');
+
+    click(/Mở xem/);
+    fireEvent.click(tag());
+    expect(screen.getByRole('dialog', { name: card.title })).toBeTruthy();
+    escape();
+
+    fireEvent.click(row()); // deselect: not a wish to edit
+    expect(screen.getByRole('button', { name: /Mở xem/ }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(row());
+    expect(screen.getByRole('button', { name: /Sắp xếp/ }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('typing and sliding in the panel opens nothing', async () => {
+    await build();
+    fireEvent.change(screen.getByLabelText('Tên cây'), { target: { value: 'Cây mới' } });
+    click(/Sắp xếp/);
+    fireEvent.click(tag());
+    const slider = screen.getByLabelText('Độ cao');
+    fireEvent.pointerDown(slider);
+    fireEvent.change(slider, { target: { value: '0.5' } });
+    fireEvent.pointerUp(slider);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('folds the panel away without losing a half-written card, while the tree stays usable', async () => {
+    await build();
+    click('+ 💌 Lời chúc');
+    fireEvent.change(screen.getByLabelText(/Tiêu đề/), { target: { value: 'Đang viết dở' } });
+    click('Thu gọn bảng');
+    expect(screen.queryByRole('textbox', { name: /Tiêu đề/ })).toBeNull();
+    fireEvent.click(tag());
+    expect(screen.getByRole('dialog', { name: card.title })).toBeTruthy();
+    escape();
+    click('Mở rộng bảng');
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: /Tiêu đề/ }).value).toBe('Đang viết dở');
+  });
+
+  it('brings a folded panel back for a box picked in Arrange mode', async () => {
+    await build();
+    click(/Sắp xếp/);
+    click('Thu gọn bảng');
+    click('Mở hộp quà 3');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Thu gọn bảng' })).toBeTruthy();
   });
 });

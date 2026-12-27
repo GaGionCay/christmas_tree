@@ -31,6 +31,7 @@ import Finale from './components/Finale';
 import RenderDialog from './components/RenderDialog';
 import { Modal } from './components/ui';
 import UnsavedDialog from './components/UnsavedDialog';
+import { stageRules, type BuildMode } from './lib/interaction';
 
 export default function App() {
   const { t, lang, tree, role, canEdit, partner, progress, setTree, openTree, switchTab, saveToLibrary, hasUnsavedChanges, deleteTree, storageError, mineEmpty } = useStore();
@@ -50,6 +51,9 @@ export default function App() {
   // kept here so it survives the card editor taking over the panel
   const [cardsTab, setCardsTab] = useState<CardsTab>('cards');
   const [drawer, setDrawer] = useState(false);
+  const [buildMode, setBuildMode] = useState<BuildMode>('open');
+  // Build Tree folded down to its title bar, to give the tree the whole screen
+  const [collapsed, setCollapsed] = useState(false);
   const [autoRotate, setAutoRotate] = useState(false);
   const [command, setCommand] = useState<CameraCommand | null>(null);
   // 'summary' is the finale shown again after re-reading a card from it: no second celebration
@@ -94,6 +98,8 @@ export default function App() {
     setEditingId(null);
     setComposing(null);
     setAskNew(false);
+    setBuildMode('open');
+    setCollapsed(false);
     backToFinale.current = false;
     setOpenMode(openOnArrival.current);
     openOnArrival.current = false;
@@ -181,6 +187,9 @@ export default function App() {
     setGiftSlot(null);
     setEditingId(null);
     setSelectedId(null);
+    setFocusId(null);
+    setBuildMode('open');
+    setCollapsed(false);
     setView(v);
     if (v !== 'explore') setOpenMode(false);
   };
@@ -198,13 +207,22 @@ export default function App() {
     return () => window.removeEventListener('keydown', key);
   });
 
+  const rules = stageRules({ view, canEdit, mode: buildMode, selectedId });
   const onCard = (id: string) => {
-    if (view === 'build' && canEdit) { setSelectedId(id); setCardsTab('cards'); }
+    if (rules.select) { setSelectedId(id); setCardsTab('cards'); }
     else openCard(id);
   };
   const onGift = (slot: number) => {
-    if (view === 'build' && canEdit) { closeEditor(); setGiftSlot(slot); }
+    // the box's editor is in the panel, so bring the panel back
+    if (rules.select) { closeEditor(); setGiftSlot(slot); setCollapsed(false); }
     else { setDrawer(false); setReveal({ slot }); }
+  };
+  const placeCard = (id: string, pos: Tree['cards'][number]['pos']) =>
+    setTree((x) => ({ ...x, cards: x.cards.map((c) => (c.id === id ? { ...c, pos } : c)) }));
+  /** Picking a card in the panel's list is a wish to edit it, so the tree starts taking edits. */
+  const selectFromPanel = (id: string | null) => {
+    setSelectedId(id);
+    if (id) setBuildMode('arrange');
   };
   const onTopper = () => {
     if (unlocked) setFinale('celebrate');
@@ -297,6 +315,8 @@ export default function App() {
   const showEditor = canEdit && view === 'build' && (!!editing || composing !== null);
   const closeEditor = () => { setEditingId(null); setComposing(null); };
   const wide = view === 'gallery' || view === 'library';
+  const building = view === 'build';
+  const folded = building && collapsed;
   const saved = (id: string) => { closeEditor(); setSelectedId(id); };
   const zoom = (type: CameraCommand['type']) => setCommand((c) => ({ type, n: (c?.n ?? 0) + 1 }));
 
@@ -319,13 +339,23 @@ export default function App() {
         <div role="tabpanel" className="relative min-h-0 flex-1 overflow-hidden">
         {empty ? <PartnerEmpty onImport={(next) => void receive(next)} /> : fresh ? <MyTreeEmpty onNew={() => void newTree()} onTemplates={() => setBrowsing(true)} /> : (
         <>
-        {/* side panels shrink the stage so the tree stays visible while editing */}
-        <div className={`absolute inset-0 ${view === 'build' ? 'max-sm:bottom-[62%] sm:right-[372px]' : ''}`}>
+        {/* side panels shrink the stage so the tree and its gift boxes stay visible and tappable while editing */}
+        <div className={`absolute inset-0 ${!building ? '' : folded ? 'max-sm:bottom-16 max-sm:top-14' : 'max-sm:bottom-1/2 max-sm:top-14 sm:right-[372px]'}`}>
         <Stage tree={stageTree} locked={!unlocked} autoRotate={autoRotate} command={command}
-          view={{ opened: new Set(progress.opened), openMode, focusId: view === 'build' ? selectedId : focusId, hoverId: null }}
-          onDrag={view === 'build' && canEdit ? (id, pos) => { setSelectedId(id); setCardsTab('cards'); setTree((x) => ({ ...x, cards: x.cards.map((c) => (c.id === id ? { ...c, pos } : c)) })); } : undefined}
+          view={{ opened: new Set(progress.opened), openMode, focusId: building ? focusId ?? selectedId : focusId, hoverId: null }}
+          onDrag={rules.drag ? (id, pos) => { setSelectedId(id); setCardsTab('cards'); placeCard(id, pos); } : undefined}
           onCard={onCard} onTopper={onTopper} onGift={onGift}
-          onSurface={view === 'build' && canEdit && selectedId ? (pos) => setTree((x) => ({ ...x, cards: x.cards.map((c) => (c.id === selectedId ? { ...c, pos } : c)) })) : undefined} />
+          onSurface={rules.place ? (pos) => placeCard(selectedId!, pos) : undefined} />
+        {building && canEdit && (
+          <div role="group" aria-label={t('Tapping the tree', 'Khi chạm vào cây')} className="glass absolute left-2 top-1 z-10 flex gap-1 rounded-2xl p-1 sm:top-[4.5rem] short:top-14">
+            {([['open', `👆 ${t('Open', 'Mở xem')}`], ['arrange', `✋ ${t('Arrange', 'Sắp xếp')}`]] as const).map(([id, label]) => (
+              <button key={id} type="button" className={`btn !px-2 !py-1 text-xs ${buildMode === id ? 'btn-on' : ''}`} aria-pressed={buildMode === id}
+                onClick={() => { setBuildMode(id); setFocusId(null); }}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         </div>
         <Snow />
 
@@ -400,16 +430,23 @@ export default function App() {
 
         {view !== 'explore' && (
           <section aria-label={panelTitle[view]}
-            className={`glass pop absolute z-10 flex flex-col rounded-3xl short:!bottom-2 short:!top-2 short:!bg-slate-900/95 max-sm:inset-x-2 max-sm:bottom-2 max-sm:top-[38%] sm:bottom-20 sm:right-3 sm:top-16 ${wide ? 'sm:w-[min(640px,calc(100%-1.5rem))]' : 'sm:w-[360px]'}`}>
-            <header className="flex items-center justify-between border-b border-white/10 px-4 py-3 short:py-1">
-              <h2 className="font-serif text-lg font-semibold">{showEditor ? (editing ? t('Edit card', 'Sửa thiệp') : t('New card', 'Thiệp mới')) : panelTitle[view]}</h2>
+            className={`glass pop absolute z-10 flex flex-col rounded-3xl short:!bg-slate-900/95 max-sm:inset-x-2 max-sm:bottom-2 sm:right-3 sm:top-16 ${folded ? '' : `short:!bottom-2 short:!top-2 sm:bottom-20 ${building ? 'max-sm:top-1/2' : 'max-sm:top-[38%]'} ${wide ? 'sm:w-[min(640px,calc(100%-1.5rem))]' : 'sm:w-[360px]'}`}`}>
+            <header className={`flex items-center justify-between gap-2 px-4 py-3 short:py-1 ${folded ? '' : 'border-b border-white/10'}`}>
+              <h2 className="min-w-0 flex-1 truncate font-serif text-lg font-semibold">{showEditor ? (editing ? t('Edit card', 'Sửa thiệp') : t('New card', 'Thiệp mới')) : panelTitle[view]}</h2>
+              {building && (
+                <button className="btn h-8 w-8 !p-0" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed} aria-controls="side-panel-body"
+                  aria-label={collapsed ? t('Expand panel', 'Mở rộng bảng') : t('Collapse panel', 'Thu gọn bảng')}>
+                  <span aria-hidden>{collapsed ? '▴' : '▾'}</span>
+                </button>
+              )}
               <button className="btn h-8 w-8 !p-0" onClick={() => goto('explore')} aria-label={t('Close panel', 'Đóng bảng')}>✕</button>
             </header>
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+            {/* only hidden when folded, so a half-written card survives */}
+            <div id="side-panel-body" hidden={folded} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
               {showEditor ? (
                 <CardEditor key={editingId ?? `new-${composing}`} category={composing ?? undefined} card={editing} onSaved={saved} onCancel={closeEditor} />
               ) : view === 'build' && canEdit ? (
-                <BuildPanel giftSlot={giftSlot} onGiftSlot={setGiftSlot} onGiftPreview={(slot) => setReveal({ slot, preview: true })} tab={cardsTab} onTab={setCardsTab} selectedId={selectedId} onSelect={setSelectedId} onEdit={setEditingId} onAdd={setComposing} onShare={() => setSharing(true)} />
+                <BuildPanel giftSlot={giftSlot} onGiftSlot={setGiftSlot} onGiftPreview={(slot) => setReveal({ slot, preview: true })} tab={cardsTab} onTab={setCardsTab} selectedId={selectedId} onSelect={selectFromPanel} onEdit={setEditingId} onAdd={setComposing} onShare={() => setSharing(true)} />
               ) : view === 'library' ? (
                 <LibraryPanel onImport={gift ? (next) => void receive(next) : setIncoming} onOpened={() => goto('explore')} onNew={() => void newTree()} />
               ) : view === 'gallery' ? (
