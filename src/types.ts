@@ -57,6 +57,9 @@ export interface GiftBox {
   /** A short badge or voucher, e.g. “Free hug”. */
   label?: string;
   note?: string;
+  /** "#rrggbb" for the wrapping and the ribbon; without them the box takes the tree's colours. */
+  color?: string;
+  ribbon?: string;
 }
 
 export interface Tree {

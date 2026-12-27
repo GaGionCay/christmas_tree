@@ -8,12 +8,12 @@ import type { Decor } from '../types';
 import { BOTTOM_Y, STEPS, TOP_Y, pointOnTree, radiusAt, yAt } from '../lib/layout';
 import { ARCHETYPES, type Silhouette } from '../lib/archetypes';
 import { GIFT_SLOTS } from '../lib/gifts';
-import { createGiftSet } from './gifts';
+import { createGiftSet, type GiftPaint } from './gifts';
 
 type Kind = 'mechanical_gear' | 'pastry_cake' | 'candy_spiral' | 'minimal_bonsai' | 'aurora_crystal';
 type Mat = THREE.MeshStandardMaterial;
 
-export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[], decor: Decor[], tone: string | undefined, rand: () => number) {
+export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[], decor: Decor[], tone: string | undefined, rand: () => number, paint: GiftPaint = []) {
   const group = new THREE.Group();
   const lit: { m: Mat; color: THREE.Color; emissive: number }[] = [];
   const mat = (color: THREE.ColorRepresentation, p: THREE.MeshStandardMaterialParameters = {}) => {
@@ -41,6 +41,8 @@ export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[]
   const ground = (color: string, p: THREE.MeshStandardMaterialParameters = {}) =>
     add(new THREE.CylinderGeometry(2.25, 2.4, 0.1, 48), mat(color, { roughness: 0.95, ...p }), 0, -0.05);
   const boxes = createGiftSet();
+  const wrapOf = (i: number) => paint[i]?.color ?? accent(i);
+  const ribbon = (i: number, fallback: Mat) => (paint[i]?.ribbon ? mat(paint[i]!.ribbon!, { roughness: 0.45 }) : fallback);
   /** The part of a gift that lifts when it is opened; its meshes are placed relative to `y`. */
   const lidOf = (parent: THREE.Object3D, y: number) => {
     const lid = new THREE.Group();
@@ -123,10 +125,11 @@ export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[]
     }
     gifts((size, i) => {
       const crate = new THREE.Group();
-      add(new THREE.BoxGeometry(size, size, size), mat(accent(i), { metalness: 0.65, roughness: 0.45 }), 0, size / 2, 0, crate);
-      add(new THREE.BoxGeometry(size * 1.06, size * 0.1, size * 1.06), iron, 0, size * 0.18, 0, crate);
+      const trim = ribbon(i, iron);
+      add(new THREE.BoxGeometry(size, size, size), mat(wrapOf(i), { metalness: 0.65, roughness: 0.45 }), 0, size / 2, 0, crate);
+      add(new THREE.BoxGeometry(size * 1.06, size * 0.1, size * 1.06), trim, 0, size * 0.18, 0, crate);
       const lid = lidOf(crate, size);
-      add(new THREE.BoxGeometry(size * 1.08, size * 0.12, size * 1.08), iron, 0, 0.02 * size, 0, lid);
+      add(new THREE.BoxGeometry(size * 1.08, size * 0.12, size * 1.08), trim, 0, 0.02 * size, 0, lid);
       crate.rotation.y = i;
       return crate;
     });
@@ -193,11 +196,11 @@ export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[]
     }
     gifts((size, i) => {
       const cupcake = new THREE.Group();
-      add(new THREE.CylinderGeometry(size * 0.52, size * 0.38, size * 0.6, 14), mat(accent(i), { roughness: 0.7 }), 0, size * 0.3, 0, cupcake);
+      add(new THREE.CylinderGeometry(size * 0.52, size * 0.38, size * 0.6, 14), mat(wrapOf(i), { roughness: 0.7 }), 0, size * 0.3, 0, cupcake);
       const lid = lidOf(cupcake, size * 0.6);
       add(new THREE.SphereGeometry(size * 0.55, 16, 10), cream, 0, size * 0.02, 0, lid).scale.y = 0.6;
       add(new THREE.ConeGeometry(size * 0.32, size * 0.45, 12), cream, 0, size * 0.35, 0, lid);
-      add(new THREE.SphereGeometry(size * 0.14, 10, 8), jam, 0, size * 0.6, 0, lid);
+      add(new THREE.SphereGeometry(size * 0.14, 10, 8), ribbon(i, jam), 0, size * 0.6, 0, lid);
       return cupcake;
     });
   } else if (kind === 'candy_spiral') {
@@ -246,10 +249,11 @@ export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[]
     }
     gifts((size, i) => {
       const sweet = new THREE.Group();
-      const wrap = mat(accent(i), sugar);
+      const wrap = mat(wrapOf(i), sugar);
+      const ends = ribbon(i, wrap);
       const lid = lidOf(sweet, size * 0.42);
       add(new THREE.SphereGeometry(size * 0.42, 18, 12), wrap, 0, 0, 0, lid);
-      for (const s of [-1, 1]) add(new THREE.ConeGeometry(size * 0.28, size * 0.4, 10), wrap, s * size * 0.55, 0, 0, lid).rotation.z = s * (Math.PI / 2);
+      for (const s of [-1, 1]) add(new THREE.ConeGeometry(size * 0.28, size * 0.4, 10), ends, s * size * 0.55, 0, 0, lid).rotation.z = s * (Math.PI / 2);
       sweet.rotation.y = i;
       return sweet;
     });
@@ -299,10 +303,10 @@ export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[]
     }
     gifts((size, i) => {
       const stone = new THREE.Group();
-      add(new THREE.BoxGeometry(size, size * 0.6, size), mat(accent(i), { roughness: 0.9 }), 0, size * 0.3, 0, stone);
-      add(new THREE.BoxGeometry(size * 1.02, size * 0.62, size * 0.1), mat('#f4efe2', { roughness: 0.9 }), 0, size * 0.3, 0, stone);
+      add(new THREE.BoxGeometry(size, size * 0.6, size), mat(wrapOf(i), { roughness: 0.9 }), 0, size * 0.3, 0, stone);
+      add(new THREE.BoxGeometry(size * 1.02, size * 0.62, size * 0.1), ribbon(i, mat('#f4efe2', { roughness: 0.9 })), 0, size * 0.3, 0, stone);
       const lid = lidOf(stone, size * 0.6);
-      add(new THREE.BoxGeometry(size * 1.08, size * 0.14, size * 1.08), mat(accent(i), { roughness: 0.9 }), 0, size * 0.07, 0, lid);
+      add(new THREE.BoxGeometry(size * 1.08, size * 0.14, size * 1.08), mat(wrapOf(i), { roughness: 0.9 }), 0, size * 0.07, 0, lid);
       stone.rotation.y = i;
       return stone;
     });
@@ -353,7 +357,10 @@ export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[]
     }
     gifts((size, i) => {
       const g = new THREE.Group();
-      add(new THREE.OctahedronGeometry(size * 0.6), crystal(accent(i)), 0, 0, 0, lidOf(g, size * 0.6));
+      const lid = lidOf(g, size * 0.6);
+      add(new THREE.OctahedronGeometry(size * 0.6), crystal(wrapOf(i)), 0, 0, 0, lid);
+      // a crystal has no ribbon unless one was asked for
+      if (paint[i]?.ribbon) flat(add(new THREE.TorusGeometry(size * 0.45, size * 0.06, 8, 24), crystal(paint[i]!.ribbon!), 0, 0, 0, lid));
       g.rotation.y = i;
       return g;
     });

@@ -31,7 +31,7 @@ export default function GiftReveal({ slot, preview, onClose }: { slot: number; p
   return (
     <Modal label={t(`Gift box ${slot + 1}`, `Hộp quà ${slot + 1}`)} onClose={onClose}>
       <div className="space-y-3 text-center" data-surprise={box.surprise}>
-        <div aria-hidden className={`reveal reveal-${box.surprise}`} style={{ '--wrap': s.color } as CSSProperties}>
+        <div aria-hidden className={`reveal reveal-${box.surprise}`} style={{ '--wrap': box.color ?? s.color, '--tie': box.ribbon } as CSSProperties}>
           <span className="reveal-glow" />
           <span className="reveal-body" />
           <span className="reveal-lid" />

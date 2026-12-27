@@ -56,6 +56,8 @@ Delete a tree from its saved list, or a gift with 🗑 on the Received Tree tab.
 
 Ask for concrete things (card types, characters, senders, a number of cards, e.g. *“3 loại thiệp tới từ 3 vị tướng ngẫu nhiên”*) and the template also carries its own card types (up to 8) and written cards (up to 20). Applying it keeps the cards you have, registers the types and hangs the new cards; applying it again adds nothing twice. It also titles the tree, unless you already named it. The limits of 20 card types and 60 cards per tree still hold.
 
+Ask for gift boxes under the tree (e.g. *“hộp quà mở ra trái tim”*) and the template also carries up to 6 of them, each with a surprise (heart, star, snowflake or fireworks) and optionally a badge, note and colours. If the model leaves them out, the surprise words in the prompt are used. Applying it puts them in boxes you have not customised; a matching box already there counts, so applying again adds nothing.
+
 This is the only part that needs a server: `api/generate-template.ts`, a Vercel Function. The keys stay there.
 
 | variable | meaning |

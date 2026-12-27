@@ -32,6 +32,8 @@ const visit = async (hash = '') => {
   history.replaceState(null, '', `/${hash}`);
   render(<StoreProvider><App /></StoreProvider>);
   await screen.findAllByRole('tab');
+  // the tabs can show before the startup effects have run; a click or media event before that is lost
+  await act(async () => {});
 };
 const workspaceTabs = () => within(screen.getByRole('tablist', { name: 'Không gian' }));
 const selectedTab = () => workspaceTabs().getByRole('tab', { selected: true }).textContent;
@@ -487,6 +489,22 @@ describe('template actions', () => {
     const tree = await mine();
     expect(tree.cardTypes.map((x) => x.name)).toEqual(['Yasuo', 'Lux']);
     expect(tree.cards.slice(-2).map((c) => c.category)).toEqual(tree.cardTypes.map((x) => x.id));
+  });
+
+  it('previews generated gift boxes, then puts them under the tree', async () => {
+    const reply = { name: 'Tim', provider: 'gemini', giftBoxes: [{ surpriseType: 'heart', label: 'Một cái ôm' }] };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(reply))));
+    await visit();
+    click(/Trang trí cây/);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tạo mẫu bằng AI' }), { target: { value: 'hộp quà trái tim' } });
+    click('✨ Tạo mẫu');
+    const preview = within(await screen.findByRole('region', { name: 'Mẫu vừa tạo' }));
+    expect(within(preview.getByRole('list', { name: 'Hộp quà' })).getByRole('listitem').textContent).toBe('❤️ Trái tim · Một cái ôm');
+    fireEvent.click(preview.getByRole('button', { name: /Áp dụng lên cây hiện tại/ }));
+    await saveDraft();
+    const tree = await mine();
+    expect(tree.decor).toContain('gifts');
+    expect(tree.gifts).toEqual([{ slot: 0, surprise: 'heart', label: 'Một cái ôm' }]);
   });
 
   it('explains missing API keys', async () => {

@@ -62,7 +62,12 @@ function giftsOf(v: unknown): GiftBox[] | undefined {
     const slot = g.slot as number;
     if (!Number.isInteger(slot) || slot < 0 || slot >= GIFT_SLOTS) continue;
     const surprise = oneOf(g.surprise, SURPRISE_IDS, giftAt({}, slot).surprise);
-    tree = setGift(tree, { slot, surprise, label: str(g.label, MAX_GIFT_LABEL) || undefined, note: str(g.note, MAX_GIFT_NOTE) || undefined });
+    const paint = (c: unknown) => (isHex(c) ? c.toLowerCase() : undefined);
+    const color = paint(g.color), ribbon = paint(g.ribbon);
+    tree = setGift(tree, {
+      slot, surprise, label: str(g.label, MAX_GIFT_LABEL) || undefined, note: str(g.note, MAX_GIFT_NOTE) || undefined,
+      ...(color && { color }), ...(ribbon && { ribbon }),
+    });
   }
   return tree.gifts;
 }

@@ -4,6 +4,8 @@ import { TEMPLATES, applyTemplate, newTreeFrom, emptyTree } from '../data/templa
 import { sanitizeGeneratedTemplate, toTemplate } from './generatedTemplate';
 import { sanitizeTree } from './share';
 import { TOPPERS } from './toppers';
+import { giftAt, setGift } from './gifts';
+import type { Tree } from '../types';
 import { TOPPER_IDS } from './generatedTemplate';
 
 describe('generated template schema', () => {
@@ -194,5 +196,85 @@ describe('themed card types and cards', () => {
     };
     const out = applyTemplate(full, template(), false, 'vi');
     expect([out.cardTypes.length, out.cards.length, out.cards.at(-1)!.category]).toEqual([20, 60, 'wish']);
+  });
+});
+
+describe('gift boxes from a prompt', () => {
+  const prompt = 'ở dưới cây thông sẽ có hộp quà và khi mở ra sẽ có hình trái tim pop up';
+  const gen = (input: unknown, text = prompt) => sanitizeGeneratedTemplate(input, 'vi', text);
+
+  it('bounds the boxes and drops unsafe values', () => {
+    const out = gen({
+      giftBoxes: [
+        null, { surpriseType: 'HEART', label: `Ôm\u0000 ${'x'.repeat(60)}`, note: 'n'.repeat(900), boxColor: '#AABBCC', ribbonColor: 'red', script: 'x' },
+        ...Array.from({ length: 10 }, () => ({ surpriseType: 'star' })),
+      ],
+    }, '');
+    expect(out.giftBoxes).toHaveLength(6);
+    expect(Object.keys(out.giftBoxes![0]).sort()).toEqual(['boxColor', 'label', 'note', 'surpriseType']);
+    expect(out.giftBoxes![0]).toMatchObject({ surpriseType: 'heart', boxColor: '#aabbcc' });
+    expect([out.giftBoxes![0].label!.length, out.giftBoxes![0].note!.length]).toEqual([30, 200]);
+    expect(out.giftBoxes![0].label).not.toContain('\u0000');
+    expect(gen(out)).toEqual(out);
+  });
+
+  it.each([
+    [prompt, ['heart']],
+    ['hộp quà mở ra trái tym', ['heart']],
+    ['gift boxes under the tree with a star and snowflakes inside', ['star', 'snowflake']],
+    ['cây thông có ngôi sao trên đỉnh, đèn lấp lánh, hộp quà khi mở ra có pháo hoa', ['sparkle']],
+    ['a star topper, pop-up hearts', ['heart']],
+    ['a snowy night with hearts', undefined],
+    ['hộp quà dưới cây', undefined],
+  ])('falls back to the words of “%s”', (text, kinds) => {
+    expect(gen({}, text).giftBoxes?.map((b) => b.surpriseType)).toEqual(kinds);
+  });
+
+  it('repairs an unknown surprise from the prompt, keeping the rest of the box', () => {
+    expect(gen({ giftBoxes: [{ surpriseType: 'bomb', label: 'Ôm' }] }).giftBoxes).toEqual([{ surpriseType: 'heart', label: 'Ôm' }]);
+    expect(gen({ giftBoxes: [{ surpriseType: 'bomb' }] }, 'một cái cây')).not.toHaveProperty('giftBoxes');
+  });
+
+  it('reaches the reply of the endpoint when the model leaves the boxes out', async () => {
+    const res = await handleGenerate(new Request('http://x/api', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: 'hộp quà trái tym', lang: 'vi' }),
+    }), { AI_TEMPLATE_MOCK: '1' });
+    expect((await res.json()).giftBoxes).toEqual([{ surpriseType: 'heart' }]);
+  });
+
+  const reply = {
+    cards: [{ typeId: 'wish', title: 'Chúc' }],
+    giftBoxes: [{ surpriseType: 'heart', label: 'Ôm', boxColor: '#e5395a', ribbonColor: '#ffffff' }, { surpriseType: 'heart' }, { surpriseType: 'heart' }, { surpriseType: 'heart' }],
+  };
+  const tpl = () => toTemplate(gen(reply), 'x');
+  const mine = () => setGift({ ...newTreeFrom(emptyTree('vi'), TEMPLATES[0], 'vi'), decor: ['baubles'] }, { slot: 0, surprise: 'star', note: 'Của mình' });
+  const kinds = (t: Tree) => Array.from({ length: 6 }, (_, i) => giftAt(t, i));
+
+  it('attaches cards and boxes once, keeping the user’s own box', () => {
+    const before = mine();
+    const tree = applyTemplate(before, tpl(), false, 'vi');
+    expect(tree.cards).toHaveLength(before.cards.length + 1);
+    expect(tree.decor).toEqual(['baubles', 'gifts']);
+    expect(giftAt(tree, 0)).toEqual(before.gifts![0]);
+    expect(kinds(tree).filter((b) => b.surprise === 'heart')).toHaveLength(4);
+    expect(kinds(tree).filter((b) => b.label === 'Ôm')).toMatchObject([{ color: '#e5395a', ribbon: '#ffffff' }]);
+    const again = applyTemplate(tree, tpl(), false, 'vi');
+    expect([again.cards, again.gifts]).toEqual([tree.cards, tree.gifts]);
+    expect(sanitizeTree(JSON.parse(JSON.stringify(tree))).gifts).toEqual(tree.gifts);
+  });
+
+  it('puts them under a new tree, and leaves a full set of custom boxes alone', () => {
+    expect(newTreeFrom(emptyTree('vi'), tpl(), 'vi').gifts?.some((b) => b.label === 'Ôm')).toBe(true);
+    const full = [0, 1, 2, 3, 4, 5].reduce((t, slot) => setGift(t, { slot, surprise: 'star', note: `${slot}` }), mine());
+    expect(applyTemplate(full, tpl(), false, 'vi').gifts).toEqual(full.gifts);
+  });
+
+  it('leaves boxes alone for a template without them', () => {
+    const out = gen({ name: 'Cũ' }, 'tuyết');
+    expect(out).not.toHaveProperty('giftBoxes');
+    const before = mine();
+    const tree = applyTemplate(before, toTemplate(out, 'x'), false, 'vi');
+    expect([tree.gifts, tree.decor]).toEqual([before.gifts, before.decor]);
+    expect(newTreeFrom(emptyTree('vi'), toTemplate(out, 'x'), 'vi')).not.toHaveProperty('gifts');
   });
 });

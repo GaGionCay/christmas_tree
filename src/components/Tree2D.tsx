@@ -6,7 +6,7 @@ import { typeOf } from '../lib/cardTypes';
 import { TOPPERS } from '../lib/toppers';
 import { silhouetteOf } from '../lib/archetypes';
 import { flatShapes, isPine } from '../lib/flat';
-import { GIFT_SLOTS } from '../lib/gifts';
+import { GIFT_SLOTS, giftAt } from '../lib/gifts';
 import TopperIcon from './TopperIcon';
 import { useStore } from '../store';
 
@@ -51,10 +51,11 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
           const open = openedGifts.includes(slot);
           const label = open ? t(`Gift box ${slot + 1}, opened`, `Hộp quà ${slot + 1}, đã mở`) : t(`Open gift box ${slot + 1}`, `Mở hộp quà ${slot + 1}`);
           const x = (slot < 3 ? -2.15 + slot * 0.62 : 0.91 + (slot - 3) * 0.62);
+          const box = giftAt(tree, slot);
           return (
             <button key={`gift-${slot}`} onClick={() => onGift(slot)} title={label} aria-label={label} data-state={open ? 'opened' : 'unopened'}
               className="gift-box absolute h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-pointer pointer-coarse:h-11 pointer-coarse:w-11"
-              style={{ left: `${(px(x) / W) * 100}%`, top: `${(py(0.28) / H) * 100}%`, '--wrap': balls[slot % balls.length] } as CSSProperties}>
+              style={{ left: `${(px(x) / W) * 100}%`, top: `${(py(0.28) / H) * 100}%`, '--wrap': box.color ?? balls[slot % balls.length], '--tie': box.ribbon } as CSSProperties}>
               <span aria-hidden className="gift-lid" />
               <span aria-hidden className="gift-body" />
             </button>

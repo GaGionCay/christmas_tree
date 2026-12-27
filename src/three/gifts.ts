@@ -1,6 +1,9 @@
 /** The openable boxes under the 3D tree. Each archetype shapes its own; a child named `lid` is what lifts. */
 import * as THREE from 'three';
 
+/** Colours chosen for the box in a slot. */
+export type GiftPaint = ({ color?: string; ribbon?: string } | undefined)[];
+
 type Lit = THREE.Material & { color: THREE.Color; emissiveIntensity?: number };
 
 export function createGiftSet() {

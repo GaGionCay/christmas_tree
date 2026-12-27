@@ -8,7 +8,7 @@ import { isPine } from '../lib/flat';
 import { GIFT_SLOTS } from '../lib/gifts';
 import type { Silhouette } from '../lib/archetypes';
 import { buildArchetype } from './archetypes';
-import { createGiftSet } from './gifts';
+import { createGiftSet, type GiftPaint } from './gifts';
 
 export function rng(seed: number) {
   return () => {
@@ -90,8 +90,8 @@ export function addEnvironment(scene: THREE.Scene) {
 }
 
 /** Trunk, foliage (or wooden slats), pot, snow ground and palette ornaments; other archetypes have their own. */
-export function buildScenery(style: Silhouette, colors: string[], decor: Decor[], foliageTone?: string) {
-  if (!isPine(style)) return buildArchetype(style, colors, decor, foliageTone, rng(42));
+export function buildScenery(style: Silhouette, colors: string[], decor: Decor[], foliageTone?: string, paint: GiftPaint = []) {
+  if (!isPine(style)) return buildArchetype(style, colors, decor, foliageTone, rng(42), paint);
   const group = new THREE.Group();
   const r = rng(42);
   const dimmable: { m: THREE.MeshStandardMaterial; base: THREE.Color }[] = [];
@@ -209,8 +209,9 @@ export function buildScenery(style: Silhouette, colors: string[], decor: Decor[]
       const lid = new THREE.Group();
       lid.name = 'lid';
       lid.position.y = size * 0.62;
-      const wrap = std(colors[i % colors.length], { roughness: 0.4, metalness: 0.2 });
-      const tie = std('#fff4d6', { emissive: '#ffdf9a', emissiveIntensity: 0.25 });
+      const wrap = std(paint[i]?.color ?? colors[i % colors.length], { roughness: 0.4, metalness: 0.2 });
+      const ribbon = paint[i]?.ribbon;
+      const tie = std(ribbon ?? '#fff4d6', { emissive: ribbon ?? '#ffdf9a', emissiveIntensity: 0.25 });
       const part = (parent: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material, y: number) => {
         const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
         mesh.position.y = y;

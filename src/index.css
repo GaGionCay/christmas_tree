@@ -69,7 +69,7 @@ body {
   .hue::-moz-range-thumb { width: 1.6rem; height: 1.6rem; }
 }
 /* gift boxes on the flat tree */
-.gift-box .gift-body, .gift-box .gift-lid { position: absolute; left: 12%; right: 12%; background: linear-gradient(90deg, var(--wrap) 42%, #fff4d6 42% 58%, var(--wrap) 58%); border-radius: 3px; }
+.gift-box .gift-body, .gift-box .gift-lid { position: absolute; left: 12%; right: 12%; background: linear-gradient(90deg, var(--wrap) 42%, var(--tie, #fff4d6) 42% 58%, var(--wrap) 58%); border-radius: 3px; }
 .gift-box .gift-body { top: 46%; bottom: 8%; }
 .gift-box .gift-lid { top: 30%; height: 17%; left: 6%; right: 6%; transition: transform .35s ease-out; }
 .gift-box[data-state="unopened"] .gift-lid { animation: hop 2.4s ease-in-out infinite; }
@@ -79,7 +79,7 @@ body {
 /* the unboxing: the box shakes, the lid flies off, the surprise bursts out */
 .reveal { position: relative; height: 13rem; }
 .reveal > span { position: absolute; left: 50%; }
-.reveal-body, .reveal-lid { background: linear-gradient(90deg, var(--wrap) 43%, #fff4d6 43% 57%, var(--wrap) 57%); border-radius: 6px; box-shadow: 0 8px 20px rgb(0 0 0 / .35); }
+.reveal-body, .reveal-lid { background: linear-gradient(90deg, var(--wrap) 43%, var(--tie, #fff4d6) 43% 57%, var(--wrap) 57%); border-radius: 6px; box-shadow: 0 8px 20px rgb(0 0 0 / .35); }
 .reveal-body { bottom: 0; width: 6rem; height: 4rem; margin-left: -3rem; animation: shake .45s ease-in-out; }
 .reveal-lid { bottom: 4rem; width: 6.8rem; height: 1.3rem; margin-left: -3.4rem; transform: translate(4.5rem, -2.5rem) rotate(28deg); animation: lid .9s cubic-bezier(.3, .7, .3, 1) backwards; }
 .reveal-glow { bottom: 1rem; width: 14rem; height: 10rem; margin-left: -7rem; background: radial-gradient(closest-side, color-mix(in srgb, var(--wrap) 55%, transparent), transparent); animation: fade-in .6s .35s ease-out backwards; }

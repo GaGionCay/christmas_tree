@@ -34,7 +34,38 @@ export const giftAt = (tree: Pick<Tree, 'gifts'>, slot: number): GiftBox =>
 /** A box back at its defaults is not stored, so an untouched tree stays the same as before. */
 export function setGift(tree: Tree, box: GiftBox): Tree {
   const rest = (tree.gifts ?? []).filter((g) => g.slot !== box.slot);
-  const custom = box.surprise !== defaultSurprise(box.slot) || !!box.label || !!box.note;
+  const custom = box.surprise !== defaultSurprise(box.slot) || !!box.label || !!box.note || !!box.color || !!box.ribbon;
   const gifts = (custom ? [...rest, box] : rest).sort((a, b) => a.slot - b.slot);
   return { ...tree, gifts: gifts.length ? gifts : undefined };
+}
+
+export type NewGift = Omit<GiftBox, 'slot'>;
+const DETAILS = ['label', 'note', 'color', 'ribbon'] as const;
+
+/**
+ * Puts a template's boxes under the tree. A box already there with the wanted surprise and details counts,
+ * so applying twice adds nothing. The rest go into boxes nobody has customised; when none is left, they are dropped.
+ */
+export function placeGifts(tree: Tree, wanted: NewGift[]): Tree {
+  const slots = Array.from({ length: GIFT_SLOTS }, (_, i) => i);
+  const claimed = new Set<number>();
+  const found = new Set<NewGift>();
+  const detail = (g: NewGift) => DETAILS.filter((k) => g[k]).length;
+  // the most detailed first, so a plain box does not take the match of a detailed one
+  for (const want of [...wanted].sort((a, b) => detail(b) - detail(a))) {
+    const slot = slots.find((i) => {
+      const box = giftAt(tree, i);
+      return !claimed.has(i) && box.surprise === want.surprise && DETAILS.every((k) => !want[k] || box[k] === want[k]);
+    });
+    if (slot === undefined) continue;
+    claimed.add(slot);
+    found.add(want);
+  }
+  return wanted.filter((g) => !found.has(g)).reduce((x, want) => {
+    const free = slots.filter((i) => !claimed.has(i) && !x.gifts?.some((g) => g.slot === i));
+    const slot = free.find((i) => defaultSurprise(i) === want.surprise) ?? free[0];
+    if (slot === undefined) return x;
+    claimed.add(slot);
+    return setGift(x, { ...want, slot });
+  }, tree);
 }

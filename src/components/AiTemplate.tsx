@@ -8,6 +8,7 @@ import { generateTemplate, type GenerateError } from '../services/templateServic
 import TreePreview from './TreePreview';
 import TemplateActions from './TemplateActions';
 import { ARCHETYPES } from '../lib/archetypes';
+import { SURPRISES } from '../lib/gifts';
 
 const ERRORS: Record<GenerateError, [en: string, vi: string]> = {
   no_keys: ['AI is not set up: add OPENROUTER_API_KEY or GEMINI_API_KEY on the server (see README).', 'Chưa cấu hình AI: hãy thêm OPENROUTER_API_KEY hoặc GEMINI_API_KEY ở máy chủ (xem README).'],
@@ -85,7 +86,19 @@ export default function AiTemplate({ onApply, onCreate, onSave }: {
               ))}
             </ul>
           </div>
-          <TemplateActions adds={tpl.addsCards ? tpl.starters.length : 0} onApply={() => onApply(tpl)} onCreate={() => onCreate(tpl)} />
+          {tpl.giftBoxes && (
+            <div className="text-xs">
+              <p className="label">{t('Gift boxes', 'Hộp quà')} ({tpl.giftBoxes.length})</p>
+              <ul aria-label={t('Gift boxes', 'Hộp quà')} className="flex flex-wrap gap-1">
+                {tpl.giftBoxes.map((b, i) => (
+                  <li key={i} className="rounded-full border px-2 py-0.5" style={tint(b.color ?? SURPRISES[b.surprise].color)}>
+                    {SURPRISES[b.surprise].icon} {t(...SURPRISES[b.surprise].name)}{b.label && ` · ${b.label}`}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <TemplateActions gifts={tpl.giftBoxes?.length} adds={tpl.addsCards ? tpl.starters.length : 0} onApply={() => onApply(tpl)} onCreate={() => onCreate(tpl)} />
           <button type="button" className="btn w-full" disabled={saved === true} onClick={() => setSaved(onSave(result.template))}>
             {saved ? t('✓ Saved to my templates', '✓ Đã lưu vào mẫu của tôi') : t('💾 Save to my templates', '💾 Lưu vào mẫu của tôi')}
           </button>

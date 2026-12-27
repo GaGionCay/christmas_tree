@@ -1,9 +1,10 @@
 /**
  * Schema guard for AI-generated tree templates, shared by the serverless function and the UI.
- * Its only runtime import is the equally plain archetype list: the function runs both in Node.
+ * Its only runtime imports are the equally plain archetype and gift lists: the function runs all of them in Node.
  */
-import type { Archetype, CardType, LightColor, Shape, Topper, TreeStyle } from '../types.js';
+import type { Archetype, CardType, LightColor, Shape, Surprise, Topper, TreeStyle } from '../types.js';
 import { ARCHETYPES, resolveArchetype } from './archetypes.js';
+import { GIFT_SLOTS, MAX_GIFT_LABEL, MAX_GIFT_NOTE, SURPRISE_IDS } from './gifts.js';
 import type { Template } from '../data/templates.js';
 
 export type Provider = 'openrouter' | 'gemini' | 'mock';
@@ -28,6 +29,15 @@ export interface ThemedCard {
   slots?: string[];
 }
 
+/** A gift box the prompt asked for under the tree. */
+export interface GeneratedGift {
+  surpriseType: Surprise;
+  label?: string;
+  note?: string;
+  boxColor?: string;
+  ribbonColor?: string;
+}
+
 export interface GeneratedTemplate {
   name: string;
   /** Title for the tree itself. */
@@ -45,6 +55,7 @@ export interface GeneratedTemplate {
   starterCards: StarterCard[];
   customCardTypes?: CardType[];
   cards?: ThemedCard[];
+  giftBoxes?: GeneratedGift[];
 }
 
 export const MAX_PROMPT = 300;
@@ -149,6 +160,43 @@ function themedCards(list: unknown, types: CardType[], refs: Map<string, string>
   return cards;
 }
 
+const GIFT_MENTION = /hộp quà|hop qua|quà dưới|gift[\s-]?box|surprise box|\b(present|gift)s? (under|beneath|below)\b|\bpop(s|ping)?[\s-]?up/;
+const OPENING = /mở|bật|bên trong|\bopen|\bpop|\binside/;
+const TOPPER_PHRASE = /(ngôi sao|bông tuyết|trái tim|trái tym) (trên |ở )?đỉnh|\b(star|heart|snowflake)( topper| on( the)? top)/g;
+const SURPRISE_WORDS: Record<Surprise, RegExp> = {
+  heart: /trái tim|trái tym|\bhearts?\b/,
+  star: /ngôi sao|\bstars?\b/,
+  snowflake: /bông tuyết|\bsnowflakes?\b/,
+  sparkle: /pháo hoa|lấp lánh|\bsparkles?\b|\bfireworks?\b/,
+};
+
+/** The surprises a prompt asks its gift boxes for, in the order it names them. */
+function surprisesIn(prompt: string): Surprise[] {
+  const lower = prompt.normalize('NFC').toLowerCase();
+  if (!GIFT_MENTION.test(lower)) return [];
+  // only the clauses about the boxes: a star on top or twinkling lights are not surprises
+  const about = lower.split(/[.!?;,\n]+/).filter((c) => GIFT_MENTION.test(c) || OPENING.test(c)).join(' | ').replace(TOPPER_PHRASE, ' ');
+  return SURPRISE_IDS.map((id) => ({ id, at: about.search(SURPRISE_WORDS[id]) }))
+    .filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map((x) => x.id);
+}
+
+/** Valid boxes only. A surprise the prompt names fills in for a missing or unknown one. */
+function giftBoxesOf(v: unknown, prompt: string): GeneratedGift[] {
+  const drafts = (Array.isArray(v) ? v : []).filter((g) => g && typeof g === 'object').map(obj);
+  const given = drafts.map((g) => SURPRISE_IDS.find((id) => id === key(g.surpriseType ?? g.surprise)));
+  const asked = surprisesIn(prompt);
+  const spare = asked.filter((id) => !given.includes(id));
+  const boxes: GeneratedGift[] = [];
+  drafts.forEach((g, i) => {
+    const surpriseType = given[i] ?? spare.shift();
+    if (!surpriseType) return;
+    const label = text(g.label, MAX_GIFT_LABEL), note = text(g.note, MAX_GIFT_NOTE);
+    const boxColor = hex(g.boxColor, ''), ribbonColor = hex(g.ribbonColor, '');
+    boxes.push({ surpriseType, ...(label && { label }), ...(note && { note }), ...(boxColor && { boxColor }), ...(ribbonColor && { ribbonColor }) });
+  });
+  return (boxes.length ? boxes : asked.map((surpriseType) => ({ surpriseType }))).slice(0, GIFT_SLOTS);
+}
+
 const fallbackStarters = (archetype: Archetype, lang: 'en' | 'vi'): StarterCard[] =>
   ARCHETYPES[archetype].starters[lang].map((title) => ({
     category: 'wish',
@@ -159,7 +207,7 @@ const fallbackStarters = (archetype: Archetype, lang: 'en' | 'vi'): StarterCard[
 
 /**
  * Turns anything into a usable template: unknown fields are dropped, bad values get safe defaults.
- * With the `prompt`, a theme the model missed still picks its archetype.
+ * With the `prompt`, a theme or gift box surprise the model missed is still picked up.
  */
 export function sanitizeGeneratedTemplate(input: unknown, lang: 'en' | 'vi' = 'vi', prompt = ''): GeneratedTemplate {
   const t = obj(input);
@@ -185,6 +233,7 @@ export function sanitizeGeneratedTemplate(input: unknown, lang: 'en' | 'vi' = 'v
   const topper = oneOf(t.topper, TOPPER_IDS, look.topper);
   const lighting = oneOf(t.lighting, LIGHTING, look.lighting);
   const treeTitle = text(t.treeTitle, 60);
+  const giftBoxes = giftBoxesOf(t.giftBoxes ?? t.gifts, prompt);
   return {
     ...(treeTitle && { treeTitle }),
     name: text(t.name, 40, lang === 'vi' ? 'Mẫu mới' : 'New template'),
@@ -199,6 +248,7 @@ export function sanitizeGeneratedTemplate(input: unknown, lang: 'en' | 'vi' = 'v
     starterCards: cards.length || starterCards.length ? starterCards : fallbackStarters(archetype, lang),
     ...(types.length && { customCardTypes: types }),
     ...(cards.length && { cards }),
+    ...(giftBoxes.length && { giftBoxes }),
   };
 }
 
@@ -215,6 +265,9 @@ export function toTemplate(g: GeneratedTemplate, id: string): Template {
     title: g.treeTitle,
     cardTypes: g.customCardTypes,
     addsCards: !!g.cards,
+    giftBoxes: g.giftBoxes?.map((b) => ({
+      surprise: b.surpriseType, label: b.label, note: b.note, color: b.boxColor, ribbon: b.ribbonColor,
+    })),
     starters: (g.cards?.map((c) => ({ ...c, category: c.typeId })) ?? g.starterCards.map((c) => ({ ...c, from: '' }))).map((c) => ({
       category: c.category, shape: c.shape, from: c.from, title: pair(c.title), message: pair(c.message), slots: c.slots?.map(pair),
     })),

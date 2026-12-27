@@ -28,6 +28,9 @@ export default function GiftEditor({ slot, onSlot, onPreview }: { slot: number; 
       <label className="block"><span className="label">{t('Note inside (optional)', 'Lời nhắn trong hộp (không bắt buộc)')}</span>
         <textarea className="input min-h-20" maxLength={MAX_GIFT_NOTE} value={box.note ?? ''} onChange={(e) => patch({ note: e.target.value || undefined })} />
       </label>
+      {(box.color || box.ribbon) && (
+        <button type="button" className="btn w-full" onClick={() => patch({ color: undefined, ribbon: undefined })}>🎨 {t('Use the tree’s box colours', 'Dùng màu hộp theo cây')}</button>
+      )}
       <button type="button" className="btn w-full" onClick={() => onPreview(slot)}>▶ {t('Preview the surprise', 'Xem thử bất ngờ')}</button>
     </>
   );

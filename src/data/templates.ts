@@ -3,6 +3,7 @@ import { freeSpot } from '../lib/layout.js';
 import { silhouetteOf } from '../lib/archetypes.js';
 import { uid } from '../lib/id.js';
 import { saveType } from '../lib/cardTypes.js';
+import { placeGifts, type NewGift } from '../lib/gifts.js';
 
 type Pair = [en: string, vi: string];
 /** Without `from`, a starter card is signed by the tree's builder. */
@@ -25,6 +26,8 @@ export interface Template {
   cardTypes?: CardType[];
   /** The starters were asked for by name, so applying the style hangs them too. */
   addsCards?: boolean;
+  /** Gift boxes to put under the tree. */
+  giftBoxes?: NewGift[];
 }
 
 /** A tree takes 60 cards: a link or file keeps no more. */
@@ -225,8 +228,16 @@ function hang(tree: Tree, tpl: Template, cards: Card[]): Tree {
  * Without `replaceCards`, only silhouette, colours, lights, topper and a default title change: cards and
  * decorations stay, and a template with cards of its own (`addsCards`) hangs the ones not there yet.
  * With it, the tree takes the whole look and the theme's starter cards.
+ * Either way, a template's gift boxes join the ones already under the tree.
  */
 export function applyTemplate(tree: Tree, tpl: Template, replaceCards: boolean, lang: Lang): Tree {
+  const out = restyle(tree, tpl, replaceCards, lang);
+  if (!tpl.giftBoxes?.length) return out;
+  const decor: Tree['decor'] = out.decor.includes('gifts') ? out.decor : [...out.decor, 'gifts'];
+  return placeGifts({ ...out, decor }, tpl.giftBoxes);
+}
+
+function restyle(tree: Tree, tpl: Template, replaceCards: boolean, lang: Lang): Tree {
   const { archetype = 'classic_pine', style, palette, lights, topper, decor } = tpl.look;
   // without colours of its own, a template's presets must not stay hidden behind hand-picked ones
   const styled: Tree = { ...tree, archetype, style, palette, lights, topper, colors: tpl.colors && { ...tpl.colors } };
