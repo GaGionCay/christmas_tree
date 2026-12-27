@@ -47,6 +47,18 @@ export interface Card {
   alt?: Record<Lang, { title: string; message: string }>;
 }
 
+/** What bursts out of a gift box under the tree. */
+export type Surprise = 'heart' | 'star' | 'snowflake' | 'sparkle';
+/** A box the builder has customised; boxes without one keep the default surprise of their place. */
+export interface GiftBox {
+  /** Place under the tree, 0 (left) to 5 (right). */
+  slot: number;
+  surprise: Surprise;
+  /** A short badge or voucher, e.g. “Free hug”. */
+  label?: string;
+  note?: string;
+}
+
 export interface Tree {
   version: 2;
   id: string;
@@ -65,6 +77,8 @@ export interface Tree {
   finaleMessage: string;
   /** A short greeting from the sender, shown when their link is opened. */
   note?: string;
+  /** Absent in trees made before gift boxes could be opened. */
+  gifts?: GiftBox[];
   cards: Card[];
 }
 
@@ -72,5 +86,7 @@ export interface Rsvp { status: 'accepted' | 'declined'; slot?: string; at: stri
 
 export interface Progress {
   opened: string[];
+  /** Slots of the gift boxes opened under this tree. */
+  gifts?: number[];
   rsvp: Record<string, Rsvp>;
 }

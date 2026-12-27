@@ -1,4 +1,5 @@
-import type { Card, CardType, Decor, Tree, TreeColors } from '../types';
+import type { Card, CardType, Decor, GiftBox, Tree, TreeColors } from '../types';
+import { GIFT_SLOTS, MAX_GIFT_LABEL, MAX_GIFT_NOTE, SURPRISE_IDS, giftAt, setGift } from './gifts';
 import { BUILTIN_TYPES, MAX_CARD_TYPES, isBuiltin } from './cardTypes';
 import { isHex } from './colors';
 import { TOPPERS } from './toppers';
@@ -52,6 +53,18 @@ function colorsOf(v: unknown): TreeColors | undefined {
     if (isHex(value)) out[k] = value.toLowerCase();
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+function giftsOf(v: unknown): GiftBox[] | undefined {
+  let tree = {} as Tree;
+  for (const raw of Array.isArray(v) ? v.slice(0, 60) : []) {
+    const g = obj(raw);
+    const slot = g.slot as number;
+    if (!Number.isInteger(slot) || slot < 0 || slot >= GIFT_SLOTS) continue;
+    const surprise = oneOf(g.surprise, SURPRISE_IDS, giftAt({}, slot).surprise);
+    tree = setGift(tree, { slot, surprise, label: str(g.label, MAX_GIFT_LABEL) || undefined, note: str(g.note, MAX_GIFT_NOTE) || undefined });
+  }
+  return tree.gifts;
 }
 
 /** Validates untrusted JSON (imported file, shared link, old localStorage) into a Tree. */
@@ -110,6 +123,7 @@ export function sanitizeTree(input: unknown): Tree {
       alt,
     });
   }
+  const gifts = giftsOf(t.gifts);
   return {
     version: 2,
     id: str(t.id, 40) || uid(),
@@ -128,6 +142,7 @@ export function sanitizeTree(input: unknown): Tree {
     editMode: oneOf(t.editMode, ['view', 'collaborative'] as const, 'collaborative'),
     finaleMessage: str(t.finaleMessage, 2000),
     note: str(t.note, 200) || undefined,
+    ...(gifts && { gifts }),
     cards,
   };
 }
@@ -231,5 +246,6 @@ export function mergeTrees(mine: Tree, incoming: Tree): Tree {
     else map.set(c.id, { ...c, pos: freeSpot(silhouetteOf(mine), [...map.values()].map((x) => x.pos)) });
   }
   const types = new Map([...mine.cardTypes, ...incoming.cardTypes].map((x) => [x.id, x]));
-  return { ...mine, cardTypes: [...types.values()].slice(0, MAX_CARD_TYPES), cards: [...map.values()].slice(0, 60) };
+  const merged = (incoming.gifts ?? []).reduce(setGift, mine);
+  return { ...merged, cardTypes: [...types.values()].slice(0, MAX_CARD_TYPES), cards: [...map.values()].slice(0, 60) };
 }

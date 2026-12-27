@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../store';
 import type { Category, Decor, Tree, TreeColors } from '../types';
@@ -13,10 +13,12 @@ import CardTypeManager from './CardTypeManager';
 import CardsOnTree from './CardsOnTree';
 import TopperIcon from './TopperIcon';
 import TemplateGallery from './TemplateGallery';
+import GiftEditor from './GiftEditor';
 import { ARCHETYPES, ARCHETYPE_IDS } from '../lib/archetypes';
 
 function Section({ title, children, open }: { title: ReactNode; children: ReactNode; open?: boolean }) {
   const [isOpen, setOpen] = useState(!!open);
+  useEffect(() => { if (open) setOpen(true); }, [open]);
   return (
     <details open={isOpen} onToggle={(e) => setOpen(e.currentTarget.open)} className="rounded-2xl border border-white/10 bg-white/[0.03] p-3">
       <summary className="cursor-pointer text-sm font-semibold">{title}</summary>
@@ -27,7 +29,11 @@ function Section({ title, children, open }: { title: ReactNode; children: ReactN
 
 export type CardsTab = 'cards' | 'types';
 
-export default function BuildPanel({ tab, onTab, selectedId, onSelect, onEdit, onAdd, onShare }: {
+export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, tab, onTab, selectedId, onSelect, onEdit, onAdd, onShare }: {
+  /** The box picked on the tree or in the panel; null until one is. */
+  giftSlot: number | null;
+  onGiftSlot: (slot: number) => void;
+  onGiftPreview: (slot: number) => void;
   tab: CardsTab;
   onTab: (tab: CardsTab) => void;
   selectedId: string | null;
@@ -160,6 +166,10 @@ export default function BuildPanel({ tab, onTab, selectedId, onSelect, onEdit, o
             })}
           </div>
         </fieldset>
+      </Section>
+
+      <Section open={giftSlot !== null} title={t('🎁 Gift box surprises', '🎁 Bất ngờ trong hộp quà')}>
+        <GiftEditor slot={giftSlot ?? 0} onSlot={onGiftSlot} onPreview={onGiftPreview} />
       </Section>
 
       <Section title={t('⭐ Finale', '⭐ Lời kết')}>

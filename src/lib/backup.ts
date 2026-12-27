@@ -52,7 +52,8 @@ function recordOf(v: unknown, forced?: Role): TreeRecord {
 function progressOf(v: unknown): AllProgress {
   if (!isObj(v)) return {};
   return Object.fromEntries(Object.entries(v).filter(([, p]) => isObj(p)).map(([key, p]) => {
-    const { opened, rsvp } = p as Record<string, unknown>;
+    const { opened, rsvp, gifts } = p as Record<string, unknown>;
+    const boxes = Array.isArray(gifts) ? gifts.filter((x): x is number => Number.isInteger(x)) : [];
     const replies = Object.entries(isObj(rsvp) ? rsvp : {}).flatMap(([card, r]): [string, Rsvp][] => {
       if (!isObj(r) || (r.status !== 'accepted' && r.status !== 'declined')) return [];
       return [[card, { status: r.status, at: String(r.at ?? ''), ...(typeof r.slot === 'string' && { slot: r.slot }) }]];
@@ -60,6 +61,7 @@ function progressOf(v: unknown): AllProgress {
     return [key, {
       opened: Array.isArray(opened) ? opened.filter((x): x is string => typeof x === 'string') : [],
       rsvp: Object.fromEntries(replies),
+      ...(boxes.length && { gifts: boxes }),
     }];
   }));
 }
@@ -119,10 +121,14 @@ function planReplace(backup: Backup, lang: Lang): RestorePlan {
   };
 }
 
-const joinProgress = (mine: Progress | undefined, theirs: Progress): Progress => ({
-  opened: [...new Set([...(mine?.opened ?? []), ...theirs.opened])],
-  rsvp: { ...theirs.rsvp, ...mine?.rsvp },
-});
+function joinProgress(mine: Progress | undefined, theirs: Progress): Progress {
+  const gifts = [...new Set([...(mine?.gifts ?? []), ...(theirs.gifts ?? [])])];
+  return {
+    opened: [...new Set([...(mine?.opened ?? []), ...theirs.opened])],
+    rsvp: { ...theirs.rsvp, ...mine?.rsvp },
+    ...(gifts.length && { gifts }),
+  };
+}
 
 /**
  * Adds the backup to what is here. Nothing that exists is changed: a tree that differs from the one with

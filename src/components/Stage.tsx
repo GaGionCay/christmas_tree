@@ -17,18 +17,23 @@ export const webglAvailable = (() => {
   try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
 })();
 
-export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost'>) {
+export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts'>) {
   const { t, role, progress } = useStore();
   const [hover, setHover] = useState<Hover | null>(null);
   const [lost, setLost] = useState(false);
   const { tree, view } = props;
-  const full: SceneProps = { ...props, view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };
+  const full: SceneProps = { ...props, openedGifts: progress.gifts ?? [], view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };
   const flat = <TreeFlat {...full} />;
 
   const card = hover && tree.cards.find((c) => c.id === hover.id);
   const remaining = tree.cards.filter((c) => !progress.opened.includes(c.id)).length;
   let tip = '';
-  if (card && role === 'received' && !progress.opened.includes(card.id)) {
+  if (hover?.id.startsWith('gift:')) {
+    const slot = Number(hover.id.slice(5));
+    tip = full.openedGifts.includes(slot)
+      ? t(`Gift box ${slot + 1} · opened, tap to see it again`, `Hộp quà ${slot + 1} · đã mở, chạm để xem lại`)
+      : t(`Gift box ${slot + 1} · tap for a surprise 🎁`, `Hộp quà ${slot + 1} · chạm để mở bất ngờ 🎁`);
+  } else if (card && role === 'received' && !progress.opened.includes(card.id)) {
     tip = `${t('From', 'Từ')} ${card.from || '♥'} · ${t('tap to open 🎁', 'chạm để mở 🎁')}`;
   } else if (card) {
     const msg = card.message.length > 60 ? `${card.message.slice(0, 60)}…` : card.message || card.title;

@@ -6,11 +6,12 @@ import { typeOf } from '../lib/cardTypes';
 import { TOPPERS } from '../lib/toppers';
 import { silhouetteOf } from '../lib/archetypes';
 import { flatShapes, isPine } from '../lib/flat';
+import { GIFT_SLOTS } from '../lib/gifts';
 import TopperIcon from './TopperIcon';
 import { useStore } from '../store';
 
 /** Fallback for browsers without WebGL: same card positions, projected flat. */
-export default function Tree2D({ tree, view, locked, onCard, onTopper }: SceneProps) {
+export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopper, onGift }: SceneProps) {
   const { t, lang, role, progress } = useStore();
   const W = 500, H = 620;
   const px = (x: number) => W / 2 + x * 100;
@@ -46,6 +47,19 @@ export default function Tree2D({ tree, view, locked, onCard, onTopper }: ScenePr
           style={{ left: '50%', top: `${(py(TOP_Y + 0.25) / H) * 100}%`, color: locked ? '#6b7488' : '#ffd479', filter: locked ? 'none' : 'drop-shadow(0 0 10px #ffb52e)' }}>
           <TopperIcon kind={tree.topper} className="h-14 w-14" />
         </button>
+        {tree.decor.includes('gifts') && Array.from({ length: GIFT_SLOTS }, (_, slot) => {
+          const open = openedGifts.includes(slot);
+          const label = open ? t(`Gift box ${slot + 1}, opened`, `Hộp quà ${slot + 1}, đã mở`) : t(`Open gift box ${slot + 1}`, `Mở hộp quà ${slot + 1}`);
+          const x = (slot < 3 ? -2.15 + slot * 0.62 : 0.91 + (slot - 3) * 0.62);
+          return (
+            <button key={`gift-${slot}`} onClick={() => onGift(slot)} title={label} aria-label={label} data-state={open ? 'opened' : 'unopened'}
+              className="gift-box absolute h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-pointer pointer-coarse:h-11 pointer-coarse:w-11"
+              style={{ left: `${(px(x) / W) * 100}%`, top: `${(py(0.28) / H) * 100}%`, '--wrap': balls[slot % balls.length] } as CSSProperties}>
+              <span aria-hidden className="gift-lid" />
+              <span aria-hidden className="gift-body" />
+            </button>
+          );
+        })}
         {tree.cards.map((c) => {
           const [x, y] = pointOnTree(shape, c.pos);
           const type = typeOf(tree, c.category, lang);

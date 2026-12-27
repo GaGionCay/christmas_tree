@@ -68,3 +68,31 @@ body {
   .hue::-webkit-slider-thumb { width: 1.75rem; height: 1.75rem; }
   .hue::-moz-range-thumb { width: 1.6rem; height: 1.6rem; }
 }
+/* gift boxes on the flat tree */
+.gift-box .gift-body, .gift-box .gift-lid { position: absolute; left: 12%; right: 12%; background: linear-gradient(90deg, var(--wrap) 42%, #fff4d6 42% 58%, var(--wrap) 58%); border-radius: 3px; }
+.gift-box .gift-body { top: 46%; bottom: 8%; }
+.gift-box .gift-lid { top: 30%; height: 17%; left: 6%; right: 6%; transition: transform .35s ease-out; }
+.gift-box[data-state="unopened"] .gift-lid { animation: hop 2.4s ease-in-out infinite; }
+.gift-box[data-state="opened"] .gift-lid { transform: translateY(-75%) rotate(-18deg); }
+.gift-box:hover, .gift-box:focus-visible { filter: brightness(1.25); }
+@keyframes hop { 0%, 70%, 100% { transform: none; } 80% { transform: translateY(-45%) rotate(7deg); } 90% { transform: translateY(0) rotate(-4deg); } }
+/* the unboxing: the box shakes, the lid flies off, the surprise bursts out */
+.reveal { position: relative; height: 13rem; }
+.reveal > span { position: absolute; left: 50%; }
+.reveal-body, .reveal-lid { background: linear-gradient(90deg, var(--wrap) 43%, #fff4d6 43% 57%, var(--wrap) 57%); border-radius: 6px; box-shadow: 0 8px 20px rgb(0 0 0 / .35); }
+.reveal-body { bottom: 0; width: 6rem; height: 4rem; margin-left: -3rem; animation: shake .45s ease-in-out; }
+.reveal-lid { bottom: 4rem; width: 6.8rem; height: 1.3rem; margin-left: -3.4rem; transform: translate(4.5rem, -2.5rem) rotate(28deg); animation: lid .9s cubic-bezier(.3, .7, .3, 1) backwards; }
+.reveal-glow { bottom: 1rem; width: 14rem; height: 10rem; margin-left: -7rem; background: radial-gradient(closest-side, color-mix(in srgb, var(--wrap) 55%, transparent), transparent); animation: fade-in .6s .35s ease-out backwards; }
+.reveal-icon { bottom: 5.2rem; margin-left: -2.25rem; width: 4.5rem; font-size: 4rem; line-height: 1; animation: rise .7s .35s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+.reveal-bit { bottom: 4rem; margin-left: -.5rem; font-size: 1rem; opacity: 0; pointer-events: none; animation: burst 1.6s ease-out forwards; }
+.reveal-snowflake .reveal-bit { bottom: 10rem; animation-duration: 2.4s; }
+.reveal-text { animation: pop .35s .6s ease-out both; }
+@keyframes shake { 25% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } 75% { transform: rotate(-4deg); } }
+@keyframes lid { 0%, 45% { transform: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(3.5rem) scale(.2); } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes burst { 0% { opacity: 0; transform: translate(0, 0) scale(.3); } 15% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(1.1) rotate(40deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .gift-box .gift-lid, .reveal-body, .reveal-lid, .reveal-glow, .reveal-icon, .reveal-text { animation: none !important; transition: none; }
+  .reveal-bit { display: none; }
+}

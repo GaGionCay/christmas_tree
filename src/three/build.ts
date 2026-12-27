@@ -5,8 +5,10 @@ import { BOTTOM_Y, TIERS, TOP_Y, pointOnTree, radiusAt, yAt } from '../lib/layou
 import { photoSrc } from '../lib/photos';
 import { foliageShades } from '../lib/colors';
 import { isPine } from '../lib/flat';
+import { GIFT_SLOTS } from '../lib/gifts';
 import type { Silhouette } from '../lib/archetypes';
 import { buildArchetype } from './archetypes';
+import { createGiftSet } from './gifts';
 
 export function rng(seed: number) {
   return () => {
@@ -198,20 +200,32 @@ export function buildScenery(style: Silhouette, colors: string[], decor: Decor[]
     }
   }
 
+  const gifts = createGiftSet();
   if (decor.includes('gifts')) {
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < GIFT_SLOTS; i++) {
       const a = -1.15 + i * 0.47 + (i > 2 ? 0.2 : -0.2);
       const size = 0.24 + r() * 0.16;
       const box = new THREE.Group();
+      const lid = new THREE.Group();
+      lid.name = 'lid';
+      lid.position.y = size * 0.62;
       const wrap = std(colors[i % colors.length], { roughness: 0.4, metalness: 0.2 });
       const tie = std('#fff4d6', { emissive: '#ffdf9a', emissiveIntensity: 0.25 });
-      dimmable.push({ m: wrap, base: wrap.color.clone() });
-      box.add(new THREE.Mesh(new THREE.BoxGeometry(size, size * 0.8, size), wrap));
-      box.add(new THREE.Mesh(new THREE.BoxGeometry(size * 0.16, size * 0.82, size * 1.02), tie));
-      box.add(new THREE.Mesh(new THREE.BoxGeometry(size * 1.02, size * 0.82, size * 0.16), tie));
-      box.position.set(Math.sin(a) * 1.35, size * 0.4, Math.cos(a) * 1.35);
+      const part = (parent: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material, y: number) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+        mesh.position.y = y;
+        parent.add(mesh);
+      };
+      part(box, size, size * 0.62, size, wrap, size * 0.31);
+      part(box, size * 0.16, size * 0.62, size * 1.02, tie, size * 0.31);
+      part(box, size * 1.02, size * 0.62, size * 0.16, tie, size * 0.31);
+      part(lid, size * 1.1, size * 0.18, size * 1.1, wrap, size * 0.09);
+      part(lid, size * 0.16, size * 0.2, size * 1.12, tie, size * 0.09);
+      part(lid, size * 1.12, size * 0.2, size * 0.16, tie, size * 0.09);
+      box.add(lid);
+      box.position.set(Math.sin(a) * 1.35, 0, Math.cos(a) * 1.35);
       box.rotation.y = r() * 1.5;
-      group.add(box);
+      gifts.add(i, box, size);
     }
   }
 
@@ -230,6 +244,7 @@ export function buildScenery(style: Silhouette, colors: string[], decor: Decor[]
 
   return {
     group,
+    gifts,
     foliage,
     setDim(k: number) {
       for (const d of dimmable) d.m.color.copy(d.base).multiplyScalar(k);

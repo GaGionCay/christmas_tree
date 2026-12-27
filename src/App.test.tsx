@@ -1070,3 +1070,64 @@ describe('tree kinds', () => {
     expect(screen.getByRole('button', { name: 'Phủ tuyết' })).toBeTruthy();
   });
 });
+
+describe('gift boxes under the tree', () => {
+  const save = () => new Promise((r) => setTimeout(r, 350));
+  const boxed = (tree: Tree): Tree => ({ ...tree, decor: ['baubles', 'gifts'] });
+  const reveal = () => screen.getByRole('dialog', { name: /^Hộp quà \d$/ });
+  const open = (n: number) => fireEvent.click(screen.getByRole('button', { name: `Mở hộp quà ${n}` }));
+  const close = () => fireEvent.keyDown(window, { key: 'Escape' });
+  const progress = () => JSON.parse(localStorage.getItem('merryconnect.v1.progress')!);
+
+  it('opens a box with its surprise, remembers it apart from the cards, and apart from My Tree', async () => {
+    await treeStorage.saveDraft(boxed({ ...seedTree('vi'), id: 'gift' }), 'mine');
+    await visit(await linkTo(boxed({ ...gift(), gifts: [{ slot: 0, surprise: 'sparkle', label: 'Phiếu trà sữa', note: 'Tối thứ bảy nha' }] })));
+    fireEvent.click(await screen.findByRole('button', { name: /Mở cây/ }));
+
+    open(1);
+    expect(reveal().querySelector('[data-surprise]')!.getAttribute('data-surprise')).toBe('sparkle');
+    expect(within(reveal()).getByText('Pháo hoa lấp lánh!')).toBeTruthy();
+    expect(within(reveal()).getByText(/Phiếu trà sữa/)).toBeTruthy();
+    expect(within(reveal()).getByText('Tối thứ bảy nha')).toBeTruthy();
+    close();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText(/Đã mở 1 \/ 6 hộp quà/)).toBeTruthy(); // Escape closed the box, not Open Cards
+    expect(screen.getByText('Đã mở 0 / 9 thiệp')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Hộp quà 1, đã mở' })).toBeTruthy();
+    expect(progress()['in:gift']).toMatchObject({ opened: [], gifts: [0] });
+
+    fireEvent.click(screen.getByRole('tab', { name: /Cây của tôi/ }));
+    expect(screen.getByRole('button', { name: 'Mở hộp quà 1' })).toBeTruthy();
+
+    await save();
+    cleanup();
+    await visit();
+    fireEvent.click(screen.getByRole('tab', { name: /Cây của Anh/ }));
+    expect(screen.getByRole('button', { name: 'Hộp quà 1, đã mở' })).toBeTruthy();
+  });
+
+  it.each([[1, 'heart'], [2, 'star'], [3, 'snowflake'], [4, 'sparkle']])('opens box %i of an older tree with the default %s surprise', async (n, kind) => {
+    await treeStorage.saveDraft(boxed(seedTree('vi')), 'mine');
+    await visit();
+    open(n);
+    expect(reveal().querySelector('[data-surprise]')!.getAttribute('data-surprise')).toBe(kind);
+  });
+
+  it('is customised in Build Tree, where previewing does not open it', async () => {
+    await visit();
+    fireEvent.click(screen.getByRole('button', { name: /Trang trí cây/ }));
+    fireEvent.click(screen.getByText('🎁 Bất ngờ trong hộp quà'));
+    fireEvent.click(screen.getByRole('button', { name: /Đặt hộp quà dưới cây/ }));
+    open(2); // on the tree: picks that box for editing
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const choices = screen.getByRole('group', { name: 'Bất ngờ bên trong' }); // the decorations have a ❄️ too
+    fireEvent.click(within(choices).getByRole('button', { name: /Bông tuyết/ }));
+    fireEvent.change(screen.getByLabelText(/Phiếu quà/), { target: { value: 'Một cái ôm' } });
+    fireEvent.click(screen.getByRole('button', { name: /Xem thử bất ngờ/ }));
+    expect(within(reveal()).getByText('Bông tuyết đầu mùa')).toBeTruthy();
+    close();
+    await save();
+    expect((await treeStorage.loadDraft('mine'))!.tree.gifts).toEqual([{ slot: 1, surprise: 'snowflake', label: 'Một cái ôm' }]);
+    expect(progress()).toEqual({});
+  });
+});

@@ -22,6 +22,8 @@ import Snow from './components/Snow';
 import BuildPanel, { type CardsTab } from './components/BuildPanel';
 import CardEditor from './components/CardEditor';
 import CardModal from './components/CardModal';
+import GiftReveal from './components/GiftReveal';
+import { GIFT_SLOTS } from './lib/gifts';
 import Gallery from './components/Gallery';
 import SettingsModal from './components/SettingsModal';
 import Backdrop from './components/Backdrop';
@@ -42,6 +44,9 @@ export default function App() {
   const [focusId, setFocusId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  // the box being unwrapped, and the one picked for editing in Build Tree
+  const [reveal, setReveal] = useState<{ slot: number; preview?: boolean } | null>(null);
+  const [giftSlot, setGiftSlot] = useState<number | null>(null);
   // kept here so it survives the card editor taking over the panel
   const [cardsTab, setCardsTab] = useState<CardsTab>('cards');
   const [drawer, setDrawer] = useState(false);
@@ -82,6 +87,8 @@ export default function App() {
   const openOnArrival = useRef(false);
   useEffect(() => {
     setActiveId(null);
+    setReveal(null);
+    setGiftSlot(null);
     setFocusId(null);
     setSelectedId(null);
     setEditingId(null);
@@ -115,6 +122,7 @@ export default function App() {
   const receive = async (next: Tree, announce = false) => {
     setIncoming(null);
     setSharing(false);
+    setReveal(null);
     setGiftBack(false);
     setSettings(false);
     setFinale(false);
@@ -170,6 +178,7 @@ export default function App() {
   const goto = (v: View) => {
     setComposing(null);
     setDrawer(false);
+    setGiftSlot(null);
     setEditingId(null);
     setSelectedId(null);
     setView(v);
@@ -183,7 +192,7 @@ export default function App() {
 
   // Escape leaves Open Cards mode.
   useEffect(() => {
-    if (!openMode || activeId || finale || rendering || incoming || welcome || sharing || giftBack || settings) return;
+    if (!openMode || activeId || reveal || finale || rendering || incoming || welcome || sharing || giftBack || settings) return;
     const key = (e: KeyboardEvent) => e.key === 'Escape' && toggleOpenMode(false);
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -192,6 +201,10 @@ export default function App() {
   const onCard = (id: string) => {
     if (view === 'build' && canEdit) { setSelectedId(id); setCardsTab('cards'); }
     else openCard(id);
+  };
+  const onGift = (slot: number) => {
+    if (view === 'build' && canEdit) { closeEditor(); setGiftSlot(slot); }
+    else { setDrawer(false); setReveal({ slot }); }
   };
   const onTopper = () => {
     if (unlocked) setFinale('celebrate');
@@ -311,7 +324,7 @@ export default function App() {
         <Stage tree={stageTree} locked={!unlocked} autoRotate={autoRotate} command={command}
           view={{ opened: new Set(progress.opened), openMode, focusId: view === 'build' ? selectedId : focusId, hoverId: null }}
           onDrag={view === 'build' && canEdit ? (id, pos) => { setSelectedId(id); setCardsTab('cards'); setTree((x) => ({ ...x, cards: x.cards.map((c) => (c.id === id ? { ...c, pos } : c)) })); } : undefined}
-          onCard={onCard} onTopper={onTopper}
+          onCard={onCard} onTopper={onTopper} onGift={onGift}
           onSurface={view === 'build' && canEdit && selectedId ? (pos) => setTree((x) => ({ ...x, cards: x.cards.map((c) => (c.id === selectedId ? { ...c, pos } : c)) })) : undefined} />
         </div>
         <Snow />
@@ -352,6 +365,7 @@ export default function App() {
             {unlocked
               ? <button className="btn btn-gold w-full !py-1" onClick={() => setFinale('celebrate')}>🎉 {t('Finale summary', 'Tổng kết')}</button>
               : <p className="text-xs text-slate-300">{t('Tap a glowing card to open it.', 'Chạm vào thiệp đang sáng để mở.')}</p>}
+            {tree.decor.includes('gifts') && <p className="mt-1 text-xs text-amber-200">🎁 {t(`${progress.gifts?.length ?? 0} / ${GIFT_SLOTS} gift boxes opened`, `Đã mở ${progress.gifts?.length ?? 0} / ${GIFT_SLOTS} hộp quà`)}</p>}
           </div>
         )}
 
@@ -395,7 +409,7 @@ export default function App() {
               {showEditor ? (
                 <CardEditor key={editingId ?? `new-${composing}`} category={composing ?? undefined} card={editing} onSaved={saved} onCancel={closeEditor} />
               ) : view === 'build' && canEdit ? (
-                <BuildPanel tab={cardsTab} onTab={setCardsTab} selectedId={selectedId} onSelect={setSelectedId} onEdit={setEditingId} onAdd={setComposing} onShare={() => setSharing(true)} />
+                <BuildPanel giftSlot={giftSlot} onGiftSlot={setGiftSlot} onGiftPreview={(slot) => setReveal({ slot, preview: true })} tab={cardsTab} onTab={setCardsTab} selectedId={selectedId} onSelect={setSelectedId} onEdit={setEditingId} onAdd={setComposing} onShare={() => setSharing(true)} />
               ) : view === 'library' ? (
                 <LibraryPanel onImport={gift ? (next) => void receive(next) : setIncoming} onOpened={() => goto('explore')} onNew={() => void newTree()} />
               ) : view === 'gallery' ? (
@@ -410,6 +424,7 @@ export default function App() {
       {activeId && tree.cards.some((c) => c.id === activeId) && (
         <CardModal id={activeId} onClose={closeCard} />
       )}
+      {reveal && <GiftReveal key={reveal.slot} slot={reveal.slot} preview={reveal.preview} onClose={() => setReveal(null)} />}
       {askNew && !gift && <UnsavedDialog onSave={() => void saveAndCreateTree()} onDiscard={() => void createTree(true)} onCancel={() => setAskNew(false)} />}
       {settings && <SettingsModal onClose={() => setSettings(false)} />}
       {sharing && <ShareModal onClose={() => setSharing(false)} />}

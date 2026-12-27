@@ -57,6 +57,7 @@ interface Store {
   saveCard: (c: Card) => void;
   removeCard: (id: string) => void;
   markOpened: (id: string) => void;
+  openGift: (slot: number) => void;
   answer: (id: string, rsvp: Rsvp) => void;
   resetProgress: () => void;
   /** Everything this browser holds about trees, including edits not saved yet. */
@@ -72,7 +73,7 @@ const Ctx = createContext<Store | null>(null);
 export const useStore = () => useContext(Ctx)!;
 
 const EMPTY: Progress = { opened: [], rsvp: {} };
-const fill = (p?: Partial<Progress>): Progress => ({ opened: p?.opened ?? [], rsvp: p?.rsvp ?? {} });
+const fill = (p?: Partial<Progress>): Progress => ({ opened: p?.opened ?? [], rsvp: p?.rsvp ?? {}, gifts: p?.gifts ?? [] });
 
 /** Someone who received a gift gets no sample in My Tree, only an empty state until they make a tree. */
 async function loadInitial(lang: Lang): Promise<Workspace> {
@@ -326,6 +327,7 @@ function Loaded({ initial, children }: { initial: Workspace; children: ReactNode
       })),
     removeCard: (id) => setTree((x) => ({ ...x, cards: x.cards.filter((c) => c.id !== id) })),
     markOpened: (id) => patchProgress((p) => (p.opened.includes(id) ? p : { ...p, opened: [...p.opened, id] })),
+    openGift: (slot) => patchProgress((p) => (p.gifts?.includes(slot) ? p : { ...p, gifts: [...(p.gifts ?? []), slot] })),
     answer: (id, rsvp) => patchProgress((p) => ({ ...p, rsvp: { ...p.rsvp, [id]: rsvp } })),
     resetProgress: () => patchProgress(() => EMPTY),
     revision,

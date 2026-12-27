@@ -23,6 +23,8 @@ export interface SceneProps {
   onHover: (h: Hover | null) => void;
   onCard: (id: string) => void;
   onTopper: () => void;
+  openedGifts: readonly number[];
+  onGift: (slot: number) => void;
   onSurface?: (pos: TreePos) => void;
   /** Present in Build mode: cards can be dragged across the tree. */
   onDrag?: (id: string, pos: TreePos) => void;
@@ -36,6 +38,10 @@ function cardIdOf(o: THREE.Object3D | null): string | undefined {
   for (; o; o = o.parent) if (o.userData.cardId) return o.userData.cardId as string;
 }
 
+function giftSlotOf(o: THREE.Object3D | null): number | undefined {
+  for (; o; o = o.parent) if (typeof o.userData.giftSlot === 'number') return o.userData.giftSlot;
+}
+
 function Content(props: SceneProps) {
   const { tree, view, locked, autoRotate, command } = props;
   const { gl, scene, camera, size } = useThree();
@@ -47,7 +53,7 @@ function Content(props: SceneProps) {
   const lights = useMemo(() => buildLights(shape, bulbs), [shape, bulbs.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const hanging = useMemo(() => buildHanging(shape, tree.cards, typeColors(tree)), [shape, tree.cards, tree.cardTypes]); // eslint-disable-line react-hooks/exhaustive-deps
   const topper = useMemo(() => buildTopper(tree.topper, locked), [tree.topper, locked]);
-  useEffect(() => () => dispose(scenery.group), [scenery]);
+  useEffect(() => () => { dispose(scenery.group); dispose(scenery.gifts.group); }, [scenery]);
   useEffect(() => () => dispose(lights.object), [lights]);
   useEffect(() => () => dispose(hanging.group), [hanging]);
   useEffect(() => () => dispose(topper), [topper]);
@@ -111,6 +117,8 @@ function Content(props: SceneProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.focusId]);
 
+  const stillMotion = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+
   const composer = useMemo(() => createComposer(gl, scene, camera, size.width, size.height), [gl, scene, camera]);
   useEffect(() => { composer.setPixelRatio(gl.getPixelRatio()); composer.setSize(size.width, size.height); }, [composer, gl, size]);
   useEffect(() => () => { composer.passes.forEach((p) => p.dispose()); composer.dispose(); }, [composer]);
@@ -129,6 +137,7 @@ function Content(props: SceneProps) {
     controls.autoRotate = autoRotate && goal === null && !view.hoverId;
     controls.update(delta);
     scenery.setDim(view.openMode ? 0.42 : 1);
+    scenery.gifts.update(time, props.openedGifts, view.openMode, stillMotion);
     lights.update(time, view.openMode ? 0.3 : 1);
     hanging.update(time, view);
     if (!locked) {
@@ -190,6 +199,12 @@ function Content(props: SceneProps) {
     <>
       <primitive object={scenery.group} />
       <primitive object={lights.object} />
+      <primitive
+        object={scenery.gifts.group}
+        onClick={(e: ThreeEvent<MouseEvent>) => { const slot = giftSlotOf(e.object); if (isClick(e) && slot !== undefined) props.onGift(slot); }}
+        onPointerMove={(e: ThreeEvent<PointerEvent>) => { const slot = giftSlotOf(e.object); hover(e, slot === undefined ? undefined : `gift:${slot}`); }}
+        onPointerOut={leave}
+      />
       <primitive
         object={hanging.group}
         onClick={(e: ThreeEvent<MouseEvent>) => { const id = cardIdOf(e.object); if (isClick(e) && id) props.onCard(id); }}
