@@ -32,16 +32,18 @@ export function createGiftSet() {
     boxes.push({ slot, item, lid, lidY: lid.position.y, size, lift: -1, mats: [...own.values()].map((m) => ({ m, color: m.color.clone(), emissive: m.emissiveIntensity })) });
   };
 
-  /** Closed boxes wobble their lids; opened ones stay ajar. `still` is for reduced motion. */
-  const update = (time: number, opened: readonly number[], dim: boolean, still: boolean) => {
+  /**
+   * A box that has not been opened stays shut, with its lid at rest; only an opened one lifts its lid, and
+   * stays ajar. `still` is for reduced motion.
+   */
+  const update = (opened: readonly number[], dim: boolean, still: boolean) => {
     for (const b of boxes) {
       const open = opened.includes(b.slot);
       const goal = open ? 1 : 0;
       // the first frame shows the saved state, without replaying the opening
       b.lift = still || b.lift < 0 ? goal : b.lift + (goal - b.lift) * 0.08;
-      const hop = open || still ? 0 : Math.max(0, Math.sin(time * 2.4 + b.slot * 1.7)) ** 6;
-      b.lid.position.y = b.lidY + b.size * (b.lift * 0.45 + hop * 0.14);
-      b.lid.rotation.z = b.lift * 0.45 + hop * Math.sin(time * 18) * 0.08;
+      b.lid.position.y = b.lidY + b.size * b.lift * 0.45;
+      b.lid.rotation.z = b.lift * 0.45;
       const k = dim && open ? 0.42 : 1;
       for (const { m, color, emissive } of b.mats) {
         m.color.copy(color).multiplyScalar(k);

@@ -24,6 +24,8 @@ export interface SceneProps {
   onCard: (id: string) => void;
   onTopper: () => void;
   openedGifts: readonly number[];
+  /** Which tree of which tab is shown: another one gets boxes of its own, never a lid caught mid-swing. */
+  scope: string;
   onGift: (slot: number) => void;
   onSurface?: (pos: TreePos) => void;
   /** Present in Build mode: cards can be dragged across the tree. */
@@ -51,7 +53,7 @@ function Content(props: SceneProps) {
   // keyed by value, so dragging a colour slider rebuilds only the part it changes
   const paint: { color?: string; ribbon?: string }[] = [];
   for (const g of tree.gifts ?? []) paint[g.slot] = { color: g.color, ribbon: g.ribbon };
-  const scenery = useMemo(() => buildScenery(shape, balls, tree.decor, foliage, paint), [shape, balls.join(), tree.decor, foliage, JSON.stringify(paint)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const scenery = useMemo(() => buildScenery(shape, balls, tree.decor, foliage, paint), [props.scope, shape, balls.join(), tree.decor, foliage, JSON.stringify(paint)]); // eslint-disable-line react-hooks/exhaustive-deps
   const lights = useMemo(() => buildLights(shape, bulbs), [shape, bulbs.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const hanging = useMemo(() => buildHanging(shape, tree.cards, typeColors(tree)), [shape, tree.cards, tree.cardTypes]); // eslint-disable-line react-hooks/exhaustive-deps
   const topper = useMemo(() => buildTopper(tree.topper, locked), [tree.topper, locked]);
@@ -140,7 +142,7 @@ function Content(props: SceneProps) {
     controls.update(delta);
     scenery.setDim(view.openMode ? 0.42 : 1);
     scenery.update(time, stillMotion);
-    scenery.gifts.update(time, props.openedGifts, view.openMode, stillMotion);
+    scenery.gifts.update(props.openedGifts, view.openMode, stillMotion);
     lights.update(time, view.openMode ? 0.3 : 1);
     hanging.update(time, view);
     if (!locked) {

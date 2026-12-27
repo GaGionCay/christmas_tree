@@ -17,12 +17,12 @@ export const webglAvailable = (() => {
   try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
 })();
 
-export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts'>) {
+export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope'>) {
   const { t, role, progress } = useStore();
   const [hover, setHover] = useState<Hover | null>(null);
   const [lost, setLost] = useState(false);
   const { tree, view } = props;
-  const full: SceneProps = { ...props, openedGifts: progress.gifts ?? [], view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };
+  const full: SceneProps = { ...props, openedGifts: progress.gifts ?? [], scope: `${role}:${props.tree.id}`, view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };
   const flat = <TreeFlat {...full} />;
 
   const card = hover && tree.cards.find((c) => c.id === hover.id);

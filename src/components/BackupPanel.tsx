@@ -79,9 +79,9 @@ export default function BackupPanel() {
   }, t('Could not save your current tree, so nothing was replaced.', 'Không lưu được cây hiện tại nên chưa thay thế gì cả.'));
 
   const forgetOpened = () => {
-    if (!confirm(t('Forget which cards were opened and answered?', 'Xóa trạng thái đã mở và đã trả lời?'))) return;
+    if (!confirm(t('Forget which cards and gift boxes were opened, and the replies?', 'Xóa trạng thái đã mở của thiệp và hộp quà, cùng các câu trả lời?'))) return;
     resetProgress();
-    say(t('Cards are unopened again.', 'Các thiệp đã trở lại chưa mở.'));
+    say(t('Cards and gift boxes are unopened again.', 'Thiệp và hộp quà đã trở lại chưa mở.'));
   };
 
   return (

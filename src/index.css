@@ -73,10 +73,8 @@ body {
 .gift-box .gift-body, .gift-box .gift-lid { position: absolute; left: 12%; right: 12%; background: linear-gradient(90deg, var(--wrap) 42%, var(--tie, #fff4d6) 42% 58%, var(--wrap) 58%); border-radius: 3px; }
 .gift-box .gift-body { top: 46%; bottom: 8%; }
 .gift-box .gift-lid { top: 30%; height: 17%; left: 6%; right: 6%; transition: transform .35s ease-out; }
-.gift-box[data-state="unopened"] .gift-lid { animation: hop 2.4s ease-in-out infinite; }
 .gift-box[data-state="opened"] .gift-lid { transform: translateY(-75%) rotate(-18deg); }
 .gift-box:hover, .gift-box:focus-visible { filter: brightness(1.25); }
-@keyframes hop { 0%, 70%, 100% { transform: none; } 80% { transform: translateY(-45%) rotate(7deg); } 90% { transform: translateY(0) rotate(-4deg); } }
 /* the unboxing: the box shakes, the lid flies off, the surprise bursts out */
 .reveal { position: relative; height: 13rem; }
 .reveal > span { position: absolute; left: 50%; }

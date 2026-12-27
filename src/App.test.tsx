@@ -1082,7 +1082,7 @@ describe('Backup & Reset lives in Settings only', () => {
     expect((await treeStorage.list()).map((m) => m.title)).toContain('Cây riêng');
     vi.stubGlobal('confirm', () => true);
     fireEvent.click(panel.getByRole('button', { name: /Đặt lại trạng thái đã mở/ }));
-    expect(panel.getByText('Các thiệp đã trở lại chưa mở.')).toBeTruthy();
+    expect(panel.getByText('Thiệp và hộp quà đã trở lại chưa mở.')).toBeTruthy();
   });
 
   it('offers nothing that edits your own tree while a gift is shown', async () => {
@@ -1152,6 +1152,29 @@ describe('gift boxes under the tree', () => {
     await visit();
     fireEvent.click(screen.getByRole('tab', { name: /Cây của Anh/ }));
     expect(screen.getByRole('button', { name: 'Hộp quà 1, đã mở' })).toBeTruthy();
+  });
+
+  it('starts every box of an older tree closed, and closes them again after a reset', async () => {
+    await treeStorage.saveDraft(boxed(seedTree('vi')), 'mine');
+    // progress saved before boxes could be opened
+    localStorage.setItem('merryconnect.v1.progress', JSON.stringify({ [seedTree('vi').id]: { opened: [], rsvp: {} } }));
+    await visit();
+    const states = () => screen.getAllByRole('button', { name: /hộp quà \d|^Hộp quà \d/i }).map((b) => b.getAttribute('data-state'));
+    expect(states()).toEqual(Array(6).fill('unopened'));
+    open(2);
+    close();
+    expect(states()).toEqual(['unopened', 'opened', 'unopened', 'unopened', 'unopened', 'unopened']);
+
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Cài đặt' }));
+    fireEvent.click(screen.getByRole('button', { name: /Đặt lại trạng thái đã mở/ }));
+    close();
+    expect(states()).toEqual(Array(6).fill('unopened'));
+    await save();
+    cleanup();
+    await visit();
+    expect(states()).toEqual(Array(6).fill('unopened'));
+    vi.restoreAllMocks();
   });
 
   it.each([[1, 'heart'], [2, 'star'], [3, 'snowflake'], [4, 'sparkle']])('opens box %i of an older tree with the default %s surprise', async (n, kind) => {

@@ -69,9 +69,41 @@ describe('gift boxes in 3D', () => {
     expect(gifts.group.children.map((c) => c.userData.giftSlot)).toEqual([0, 1, 2, 3, 4, 5]);
     const lid = (slot: number) => gifts.group.children[slot].getObjectByName('lid') as THREE.Object3D;
     const closed = [lid(0).position.y, lid(1).position.y];
-    gifts.update(0, [1], false, true);
+    gifts.update([1], false, true);
     expect(lid(0).position.y).toBeCloseTo(closed[0]);
     expect(lid(1).position.y).toBeGreaterThan(closed[1]);
+  });
+
+  const kinds = ['pine', ...ARCHETYPE_IDS.filter((id) => id !== 'classic_pine')] as const;
+  const poses = (gifts: ReturnType<typeof buildScenery>['gifts']) => gifts.group.children.map((box) => {
+    const lid = box.getObjectByName('lid')!;
+    return [lid.position.x, lid.position.y, lid.position.z, lid.rotation.x, lid.rotation.y, lid.rotation.z];
+  });
+
+  it.each(kinds)('keeps every unopened %s box shut, frame after frame', (kind) => {
+    const { gifts } = buildScenery(kind as never, ['#ff0000', '#00ff00', '#0000ff'], ['gifts']);
+    const built = poses(gifts);
+    for (let frame = 0; frame < 200; frame++) {
+      gifts.update([], frame % 2 === 0, false);
+      expect(poses(gifts)).toEqual(built);
+    }
+  });
+
+  it('lifts a lid once its box is opened, keeps it there, and seats it again after a reset', () => {
+    const { gifts } = buildScenery('snowman', ['#ff0000', '#00ff00'], ['gifts']);
+    const built = poses(gifts);
+    const run = (opened: number[]) => { for (let i = 0; i < 200; i++) gifts.update(opened, false, false); return poses(gifts); };
+    run([]);
+    gifts.update([3], false, false);
+    const starting = poses(gifts)[3][1];
+    const open = run([3]);
+    // it rises over several frames rather than jumping
+    expect(starting).toBeGreaterThan(built[3][1]);
+    expect(open[3][1]).toBeGreaterThan(starting);
+    expect(open[3][5]).toBeCloseTo(0.45);
+    expect(open.filter((_, slot) => slot !== 3)).toEqual(built.filter((_, slot) => slot !== 3));
+    expect(run([3])[3][1]).toBeCloseTo(open[3][1]);
+    run([]).forEach((pose, slot) => pose.forEach((v, i) => expect(v).toBeCloseTo(built[slot][i])));
   });
 
   it('has no boxes without the decoration', () => {

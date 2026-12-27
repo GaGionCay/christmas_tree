@@ -71,7 +71,7 @@ export async function renderLocalSnapshot(tree: Tree, opts: SnapshotOptions): Pr
   await hanging.ready;
   // every card lit: in a picture to keep, a fully opened tree must not come out dimmed
   hanging.update(0.4, { opened: new Set(), openMode: false, focusId: null, hoverId: null });
-  scenery.gifts.update(0, [], false, true);
+  scenery.gifts.update([], false, true);
   scene.add(scenery.group, scenery.gifts.group, lights.object, hanging.group, buildTopper(tree.topper, !opts.unlocked));
   const a = ANGLES[opts.angle];
   const camera = new THREE.PerspectiveCamera(36, W / H, 0.1, 100);
