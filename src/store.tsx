@@ -5,6 +5,7 @@ import { sanitizeTree } from './lib/share';
 import { sameTree, treeStorage } from './services/treeStorageService';
 import { emptyTree } from './data/templates';
 import { isShareHash } from './lib/link';
+import { createBackup, planRestore, type AllProgress, type Backup, type RestoreMode } from './lib/backup';
 import { blankSlot, keepInLibrary, place, progressKey, unopenedCount, type Slot, type Workspace } from './lib/workspace';
 
 const KEY = { legacyTree: 'merryconnect.v1.tree', progress: 'merryconnect.v1.progress', lang: 'merryconnect.v2.lang', tab: 'merryconnect.v3.tab', repaired: 'merryconnect.v4.repaired' };
@@ -58,12 +59,18 @@ interface Store {
   markOpened: (id: string) => void;
   answer: (id: string, rsvp: Rsvp) => void;
   resetProgress: () => void;
+  /** Everything this browser holds about trees, including edits not saved yet. */
+  exportBackup: () => Promise<{ backup: Backup; unreadable: number }>;
+  restoreBackup: (backup: Backup, mode: RestoreMode) => Promise<{ added: number; copied: number }>;
+  /** Deletes every tree and all opened-card state on this device. Preferences stay. */
+  resetData: () => Promise<void>;
+  /** Counts restores and resets, so that lists of saved trees can reload. */
+  revision: number;
 }
 
 const Ctx = createContext<Store | null>(null);
 export const useStore = () => useContext(Ctx)!;
 
-type AllProgress = Record<string, Progress>;
 const EMPTY: Progress = { opened: [], rsvp: {} };
 const fill = (p?: Partial<Progress>): Progress => ({ opened: p?.opened ?? [], rsvp: p?.rsvp ?? {} });
 
@@ -146,19 +153,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 }
 
 /** Debounced save of one space: a tree with photos is large, and sliders change it many times a second. */
-function useAutosave(slot: Slot | null, role: Role, onResult: (failed: boolean) => void) {
+function useAutosave(slot: Slot | null, role: Role, onResult: (failed: boolean) => void, frozen: { readonly current: boolean }) {
   const latest = useRef(slot);
   latest.current = slot;
   const dirty = useRef(false);
   const flush = useCallback(() => {
     const s = latest.current;
-    if (!dirty.current || !s) return;
+    if (frozen.current || !dirty.current || !s) return;
     dirty.current = false;
     treeStorage.saveDraft(s.tree, role, s.pristine, s.auto).then(
       () => onResult(false),
       () => { dirty.current = true; onResult(true); },
     );
-  }, [role, onResult]);
+  }, [role, onResult, frozen]);
   useEffect(() => {
     dirty.current = true;
     const timer = setTimeout(flush, 250);
@@ -182,8 +189,14 @@ function Loaded({ initial, children }: { initial: Workspace; children: ReactNode
 
   const latest = useRef(ws);
   latest.current = ws;
-  useAutosave(ws.mine, 'mine', setStorageError);
-  useAutosave(ws.partner, 'received', setStorageError);
+  // set while a restore or reset rewrites storage, so that no autosave puts the old trees back
+  const frozen = useRef(false);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => { frozen.current = false; }, [revision]);
+  useAutosave(ws.mine, 'mine', setStorageError, frozen);
+  useAutosave(ws.partner, 'received', setStorageError, frozen);
+  const latestProgress = useRef(all);
+  latestProgress.current = all;
   useEffect(() => {
     void treeStorage.nearlyFull().then((full) => full && setStorageError(true));
   }, [tree.cards.length]);
@@ -264,6 +277,22 @@ function Loaded({ initial, children }: { initial: Workspace; children: ReactNode
     return next?.tree ?? null;
   };
 
+  const rewrite = async (trees: Parameters<typeof treeStorage.writeAll>[0], next: Workspace, progress: AllProgress, replace: boolean) => {
+    await treeStorage.writeAll(trees, next, replace);
+    // otherwise a tree from version 1 would come back on a later visit
+    if (replace) localStorage.removeItem(KEY.legacyTree);
+    latest.current = next;
+    setWs(next);
+    setAll(progress);
+    setStorageError(false);
+    setRevision((n) => n + 1);
+  };
+  const frozenWhile = async <T,>(fn: () => Promise<T>) => {
+    frozen.current = true;
+    try { return await fn(); }
+    catch (e) { frozen.current = false; throw e; }
+  };
+
   const value: Store = {
     tree: localized,
     role,
@@ -299,6 +328,18 @@ function Loaded({ initial, children }: { initial: Workspace; children: ReactNode
     markOpened: (id) => patchProgress((p) => (p.opened.includes(id) ? p : { ...p, opened: [...p.opened, id] })),
     answer: (id, rsvp) => patchProgress((p) => ({ ...p, rsvp: { ...p.rsvp, [id]: rsvp } })),
     resetProgress: () => patchProgress(() => EMPTY),
+    revision,
+    exportBackup: async () => {
+      const { records, unreadable } = await treeStorage.readAll();
+      return { backup: createBackup(records, latest.current, latestProgress.current), unreadable };
+    },
+    restoreBackup: (backup, mode) => frozenWhile(async () => {
+      const library = mode === 'merge' ? (await treeStorage.readAll()).records : [];
+      const plan = planRestore(backup, mode, { library, workspace: latest.current, progress: latestProgress.current }, lang);
+      await rewrite(plan.trees, plan.workspace, plan.progress, mode === 'replace');
+      return { added: plan.added, copied: plan.copied };
+    }),
+    resetData: () => frozenWhile(() => rewrite([], { tab: 'mine', mine: blankSlot(lang), partner: null }, {}, true)),
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

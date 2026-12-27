@@ -783,7 +783,8 @@ describe('built-in music only', () => {
     await visit();
     fireEvent.click(screen.getByRole('button', { name: 'Cài đặt' }));
     const panel = within(screen.getByRole('dialog', { name: 'Cài đặt' }));
-    expect(document.querySelector('input[type=file], input[type=url]')).toBeNull();
+    // the only file picker here is the JSON backup one
+    expect(document.querySelector('input[type=url], input[type=file]:not([accept*="json"])')).toBeNull();
     expect(panel.queryByRole('textbox')).toBeNull();
     expect(panel.getByRole('button', { name: /Jazz Giáng sinh/ })).toBeTruthy();
     fireEvent.click(panel.getByRole('button', { name: /Nhạc tổng hợp/ }));
@@ -893,5 +894,96 @@ describe('unified card form', () => {
     addCard();
     click('Hủy');
     expect(screen.getByRole('list', { name: 'Thiệp trên cây' }).querySelectorAll('li')).toHaveLength(9);
+  });
+});
+
+describe('backup and reset in Settings', () => {
+  const settings = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Cài đặt' }));
+    return within(screen.getByRole('dialog', { name: 'Cài đặt' }));
+  };
+  const upload = (text: string) => {
+    const file = new File([text], 'backup.json', { type: 'application/json' });
+    Object.defineProperty(file, 'text', { value: async () => text });
+    fireEvent.change(screen.getByTestId('backup-file'), { target: { files: [file] } });
+  };
+  const titles = async () => (await treeStorage.list()).map((m) => m.title);
+  const saveNamed = async (id: string, title: string) => treeStorage.save({ ...seedTree('vi'), id, title }, 'mine');
+  const settle = () => new Promise((r) => setTimeout(r, 400));
+
+  it('exports a file that can be imported again', async () => {
+    let blob: Blob | undefined;
+    let name = '';
+    URL.createObjectURL = (b) => { blob = b as Blob; return 'blob:x'; };
+    URL.revokeObjectURL = () => {};
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { name = this.download; });
+    await saveNamed('a', 'Cây A');
+    await visit();
+    const panel = settings();
+    fireEvent.click(panel.getByRole('button', { name: /Xuất bản sao lưu/ }));
+    await panel.findByText(/Đã tạo bản sao lưu gồm 1 cây/);
+    expect(name).toMatch(/^merryconnect-backup-\d{4}-\d{2}-\d{2}\.json$/);
+    const text = await blob!.text();
+    upload(text);
+    fireEvent.click(await panel.findByRole('button', { name: 'Thêm vào cây hiện có' }));
+    await panel.findByText('Mọi cây trong bản sao lưu đã có sẵn.');
+    expect(await titles()).toEqual(['Cây A']);
+    click.mockRestore();
+  });
+
+  it('refuses a corrupt file and leaves the trees alone', async () => {
+    await saveNamed('a', 'Cây A');
+    await visit();
+    const panel = settings();
+    upload('{"app":"merryconnect", "trees": [');
+    expect((await panel.findByRole('alert')).textContent).toContain('file không phải JSON hợp lệ');
+    expect(panel.queryByRole('button', { name: 'Thêm vào cây hiện có' })).toBeNull();
+    expect(await titles()).toEqual(['Cây A']);
+  });
+
+  it('replaces only after a second confirmation, and the old tree does not come back', async () => {
+    await saveNamed('a', 'Cây cũ');
+    await visit();
+    const panel = settings();
+    upload(JSON.stringify({ ...seedTree('vi'), id: 'b', title: 'Cây mới' }));
+    fireEvent.click(await panel.findByRole('button', { name: 'Thay thế cây hiện có…' }));
+    expect(await titles()).toEqual(['Cây cũ']);
+    fireEvent.click(panel.getByRole('button', { name: 'Đồng ý, thay thế toàn bộ' }));
+    await panel.findByText(/Đã khôi phục 1 cây/);
+    await settle();
+    expect(await titles()).toEqual(['Cây mới']);
+    expect((await treeStorage.loadDraft('mine'))?.tree.id).toBe('b');
+    expect(screen.getByRole('heading', { level: 2, name: 'Cây mới' })).toBeTruthy();
+  });
+
+  it('resets after typing the word, keeps preferences, and the app still works', async () => {
+    localStorage.setItem('merryconnect.v1.tree', JSON.stringify(seedTree('vi')));
+    localStorage.setItem('merryconnect.v1.audio', '{"volume":0.2}');
+    await saveNamed('a', 'Cây A');
+    await visit(await linkTo(gift()));
+    fireEvent.click(await screen.findByRole('button', { name: /^Lưu vào Cây của/ }));
+    const panel = settings();
+    fireEvent.click(panel.getByRole('button', { name: /Đặt lại dữ liệu/ }));
+    const confirm = panel.getByRole('button', { name: 'Xóa toàn bộ' }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(panel.getByLabelText('Gõ XÓA để xác nhận'), { target: { value: 'xoa' } });
+    fireEvent.click(confirm);
+    await panel.findByText('Đã xóa toàn bộ cây trên thiết bị này.');
+    await settle();
+    expect(await titles()).toEqual([]);
+    expect(await treeStorage.loadDraft('received')).toBeNull();
+    expect((await treeStorage.loadDraft('mine'))?.auto).toBe('blank');
+    expect(localStorage.getItem('merryconnect.v1.tree')).toBeNull();
+    expect(localStorage.getItem('merryconnect.v1.progress')).toBe('{}');
+    expect(localStorage.getItem('merryconnect.v1.audio')).toBe('{"volume":0.2}');
+    expect(selectedTab()).toContain('Cây của tôi');
+
+    // a reload stays empty, and a new tree can be made
+    cleanup();
+    await visit();
+    expect(await titles()).toEqual([]);
+    fireEvent.click(screen.getAllByRole('button', { name: /Tạo cây mới/ })[0]);
+    fireEvent.click(await screen.findByRole('button', { name: '+ 💌 Lời chúc' }));
+    expect(screen.getByRole('heading', { name: 'Thiệp mới' })).toBeTruthy();
   });
 });

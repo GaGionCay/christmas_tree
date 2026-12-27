@@ -6,7 +6,7 @@
 import type { Role, Tree } from '../types';
 import { sanitizeTree } from '../lib/share';
 import { secretId, uid } from '../lib/id';
-import type { Auto } from '../lib/workspace';
+import type { Auto, Workspace } from '../lib/workspace';
 
 export interface TreeMeta {
   id: string;
@@ -185,6 +185,46 @@ export const treeStorage = {
     }
     writeIndex(readIndex().filter((m) => !isEntry(m, id, role)));
     if (role === 'mine') await remote?.remove(id).catch(() => {});
+  },
+
+  /** Every saved tree with its photos, for a backup. `unreadable` counts records that cannot be exported. */
+  async readAll(): Promise<{ records: TreeRecord[]; unreadable: number }> {
+    if (!hasIdb()) return { records: [], unreadable: 0 };
+    const all = await run<unknown[]>('trees', 'readonly', (s) => s.getAll());
+    const records = all.map(parseRecord).filter((r): r is TreeRecord => !!r);
+    return { records, unreadable: all.length - records.length };
+  },
+
+  /**
+   * Writes a restore or reset in one transaction: a failure (such as a full disk) changes nothing.
+   * With `replace`, every tree not listed is deleted. The remote backend is never touched.
+   */
+  async writeAll(trees: TreeRecord[], ws: Workspace, replace: boolean) {
+    const db = await open();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(['trees', 'draft'], 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onerror = tx.onabort = () => reject(tx.error);
+      try {
+        const library = tx.objectStore('trees');
+        if (replace) library.clear();
+        for (const r of trees) library.put(r, libraryKey(r.tree.id, r.role));
+        const drafts = tx.objectStore('draft');
+        for (const [role, slot] of [['mine', ws.mine], ['received', ws.partner]] as const) {
+          if (!slot) drafts.delete(draftSlot(role).key);
+          else drafts.put({ tree: slot.tree, role, pristine: slot.pristine, auto: slot.auto, savedAt: new Date().toISOString() }, draftSlot(role).key);
+        }
+      } catch (e) {
+        tx.abort();
+        reject(e);
+      }
+    });
+    for (const role of ['mine', 'received'] as const) localStorage.removeItem(draftSlot(role).fallback);
+    const added = trees.map(metaOf);
+    const kept = replace ? [] : readIndex().filter((m) => !added.some((a) => isEntry(m, a.id, a.role)));
+    try { writeIndex([...added, ...kept]); }
+    catch { localStorage.removeItem(INDEX_KEY); } // rebuilt from the trees on the next listing
+    void navigator.storage?.persist?.();
   },
 
   /** The tree on screen in one space. Falls back to localStorage where IndexedDB is unavailable. */

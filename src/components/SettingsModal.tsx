@@ -1,5 +1,6 @@
 import { useStore } from '../store';
 import AudioPanel from './AudioPanel';
+import BackupPanel from './BackupPanel';
 import { Modal } from './ui';
 
 export default function SettingsModal({ onClose }: { onClose: () => void }) {
@@ -11,6 +12,10 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
         <section aria-labelledby="settings-audio" className="space-y-3">
           <h3 id="settings-audio" className="label">{t('Music & Ambiance', 'Âm nhạc & Không gian')}</h3>
           <AudioPanel />
+        </section>
+        <section aria-labelledby="settings-backup" className="space-y-3 border-t border-white/10 pt-4">
+          <h3 id="settings-backup" className="label">{t('Backup & Reset', 'Sao lưu & Đặt lại')}</h3>
+          <BackupPanel />
         </section>
       </div>
     </Modal>

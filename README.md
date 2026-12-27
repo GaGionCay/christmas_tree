@@ -31,6 +31,7 @@ The app has two spaces, switched with the tabs at the top. The sidebar keeps a s
 | Build Tree | Cards first; then templates, names, look, finale message and backup in expandable sections. Drag cards on the tree to move them. |
 | Gift Gallery | In My Tree: all cards, filterable by card type or unopened. In the Received Tree tab: only the cards already opened, with an *Opened X / Y* counter. |
 | My Trees / Received Gifts | The saved list of the current tab: open, export, delete (and copy, in My Tree); paste a link or import a JSON file. |
+| Settings → Backup & Reset | Export everything (saved trees, unsaved drafts, opened cards and replies, photos) as one JSON file; restore it by adding to or replacing what is here; or delete all trees on this device after typing a confirmation word. |
 | Settings → Music & Ambiance | ⚙️ in the top bar, on both tabs. Holiday jazz (with a video backdrop if a video is configured), synthesised music, chimes, fireplace, snow wind. Only these built-in sounds can be played. Press Play first: browsers block autoplay. |
 
 **Templates:** Classic Warm, Frosted Minimalist, Trip Memories (polaroids), Weekend Date Night (tiered, with an invite and love notes), Rose Romance, First Christmas Together, Winter Cabin & Cocoa, Long-Distance Love Letters, Midnight Starlight, Cozy Dalat Getaway, Beach Getaway, Year-End Gratitude. Pick one, then choose *Apply style to current tree* (silhouette, colours, lights and topper change; cards and decorations stay) or *Create new tree from template* (a fresh tree with sample cards; if the current one has unsaved changes you are asked first, and it is kept in My Trees). Edit them in `src/data/templates.ts`, or make new ones with [AI](#ai-template-generator).
@@ -82,7 +83,8 @@ The optional REST adapter below covers the first one.
 
 - The tree on screen and your saved trees are in **IndexedDB**, so photos keep their quality. A small listing index, opened/RSVP state and the language are in `localStorage`.
 - Uploads: up to 25 MB per file. Photos keep the original file unless it is over 8 MB, over 3000 px, or not JPG/PNG/WebP/GIF.
-- Everything stays in that one browser. Clearing site data deletes it, so keep JSON backups.
+- Everything stays in that one browser. Clearing site data deletes it, and Safari can clear sites that have not been visited for a while, so keep JSON backups (*Settings → Backup & Reset*).
+- A backup holds trees and opened-card state, not settings or keys. Adding one never changes an existing tree: a different version arrives as a copy marked *(backup)*. A single-tree JSON file can be restored the same way. A damaged file is rejected as a whole. Restore and reset do not touch the cloud backend.
 - A tree from the previous version of the app is migrated automatically; the old copy is left in place.
 
 ### Optional cloud backend

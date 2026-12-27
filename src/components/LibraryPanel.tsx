@@ -15,14 +15,14 @@ export default function LibraryPanel({ onImport, onOpened, onNew }: {
   onOpened: () => void;
   onNew: () => void;
 }) {
-  const { t, lang, tree, role, openTree, saveToLibrary, deleteTree } = useStore();
+  const { t, lang, tree, role, openTree, saveToLibrary, deleteTree, revision } = useStore();
   const mine = role === 'mine';
   const [list, setList] = useState<TreeMeta[]>([]);
   const [status, setStatus] = useState('');
   const failed = () => setStatus(t('Browser storage failed (full, or blocked in private mode).', 'Lỗi bộ nhớ trình duyệt (đầy, hoặc bị chặn ở chế độ ẩn danh).'));
 
   const refresh = useCallback(() => treeStorage.list().then(setList, failed), []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => void refresh(), [refresh, tree.id, role]);
+  useEffect(() => void refresh(), [refresh, tree.id, role, revision]);
   const shown = list.filter((m) => m.role === role);
 
   const guard = (fn: () => Promise<void>) => async () => { try { await fn(); await refresh(); } catch { failed(); } };
