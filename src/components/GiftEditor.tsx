@@ -5,7 +5,7 @@ import { Choices } from './ui';
 
 /** Build Tree: what is inside each box under the tree. */
 export default function GiftEditor({ slot, onSlot, onPreview }: { slot: number; onSlot: (slot: number) => void; onPreview: (slot: number) => void }) {
-  const { t, tree, setTree } = useStore();
+  const { t, tree, setTree, progress, closeGifts } = useStore();
   if (!tree.decor.includes('gifts')) {
     return (
       <div className="space-y-2">
@@ -15,7 +15,11 @@ export default function GiftEditor({ slot, onSlot, onPreview }: { slot: number; 
     );
   }
   const box = giftAt(tree, slot);
-  const patch = (p: Partial<GiftBox>) => setTree((x) => setGift(x, { ...giftAt(x, slot), ...p }));
+  const opened = progress.gifts ?? [];
+  const patch = (p: Partial<GiftBox>) => {
+    setTree((x) => setGift(x, { ...giftAt(x, slot), ...p }));
+    if (opened.includes(slot)) closeGifts([slot]);
+  };
   return (
     <>
       <Choices label={t('Gift box', 'Hộp quà')} value={String(slot)} onChange={(v) => onSlot(Number(v))}
@@ -32,6 +36,9 @@ export default function GiftEditor({ slot, onSlot, onPreview }: { slot: number; 
         <button type="button" className="btn w-full" onClick={() => patch({ color: undefined, ribbon: undefined })}>🎨 {t('Use the tree’s box colours', 'Dùng màu hộp theo cây')}</button>
       )}
       <button type="button" className="btn w-full" onClick={() => onPreview(slot)}>▶ {t('Preview the surprise', 'Xem thử bất ngờ')}</button>
+      {opened.length > 0 && (
+        <button type="button" className="btn w-full" onClick={() => closeGifts()}>↺ {t(`Close all gift boxes (${opened.length} opened)`, `Đóng lại tất cả hộp quà (${opened.length} đã mở)`)}</button>
+      )}
     </>
   );
 }

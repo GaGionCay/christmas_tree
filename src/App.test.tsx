@@ -1177,6 +1177,34 @@ describe('gift boxes under the tree', () => {
     vi.restoreAllMocks();
   });
 
+  it('shuts the boxes again when what is under the tree is new', async () => {
+    await treeStorage.saveDraft(boxed(seedTree('vi')), 'mine');
+    await visit();
+    const opened = () => screen.queryAllByRole('button', { name: /^Hộp quà \d, đã mở$/ }).length;
+    const openTwo = () => { for (const n of [1, 2]) { open(n); close(); } };
+    const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+
+    openTwo();
+    click(/Trang trí cây/);
+    fireEvent.click(screen.getByText('🎨 Cây đèn & trang trí'));
+    click('🎄 Thông cổ điển'); // the kind it already is
+    expect(opened()).toBe(2);
+    click('⛄ Người tuyết');
+    expect(opened()).toBe(0);
+
+    openTwo();
+    fireEvent.click(screen.getByText('🎁 Bất ngờ trong hộp quà'));
+    click('⭐ Ngôi sao'); // a new surprise in the first box only
+    expect(opened()).toBe(1);
+    click(/Đóng lại tất cả hộp quà/);
+    expect(opened()).toBe(0);
+
+    openTwo();
+    click(/Cổ điển ấm áp/);
+    click(/Áp dụng lên cây hiện tại/);
+    expect(opened()).toBe(0);
+  });
+
   it.each([[1, 'heart'], [2, 'star'], [3, 'snowflake'], [4, 'sparkle']])('opens box %i of an older tree with the default %s surprise', async (n, kind) => {
     await treeStorage.saveDraft(boxed(seedTree('vi')), 'mine');
     await visit();

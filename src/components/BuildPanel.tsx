@@ -42,7 +42,7 @@ export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, tab, o
   onAdd: (category: Category) => void;
   onShare: () => void;
 }) {
-  const { t, lang, tree, setTree, openTree, saveToLibrary, hasUnsavedChanges } = useStore();
+  const { t, lang, tree, setTree, closeGifts, openTree, saveToLibrary, hasUnsavedChanges } = useStore();
   const patch = (p: Partial<Tree>) => setTree((x) => ({ ...x, ...p }));
   const setColor = (key: keyof TreeColors) => (hex: string) => setTree((x) => ({ ...x, colors: { ...x.colors, [key]: hex } }));
   /** Picking a preset drops the hand-picked colour it would otherwise be hidden behind. */
@@ -55,7 +55,8 @@ export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, tab, o
   /** The template waiting for the unsaved-changes question. */
   const [pending, setPending] = useState<Template | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
-  const applyStyle = (tpl: Template) => setTree((x) => applyTemplate(x, tpl, false, lang));
+  // a new design is a new surprise: nothing under it has been opened yet
+  const applyStyle = (tpl: Template) => { setTree((x) => applyTemplate(x, tpl, false, lang)); closeGifts(); };
   const create = async (tpl: Template) => {
     onSelect(null);
     setPending(null);
@@ -117,7 +118,7 @@ export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, tab, o
       </Section>
 
       <Section title={t('🎨 Lights & decorations', '🎨 Cây đèn & trang trí')}>
-        <Choices label={t('Tree kind', 'Kiểu cây')} value={tree.archetype} onChange={(archetype) => patch({ archetype })}
+        <Choices label={t('Tree kind', 'Kiểu cây')} value={tree.archetype} onChange={(archetype) => { if (archetype === tree.archetype) return; patch({ archetype }); closeGifts(); }}
           options={ARCHETYPE_IDS.map((id) => ({ value: id, label: `${ARCHETYPES[id].icon} ${t(ARCHETYPES[id].en, ARCHETYPES[id].vi)}` }))} />
         {tree.archetype === 'classic_pine' && (
           <Choices label={t('Silhouette', 'Dáng cây')} value={tree.style} onChange={(style) => patch({ style })}
