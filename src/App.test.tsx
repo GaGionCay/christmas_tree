@@ -438,8 +438,8 @@ describe('template actions', () => {
     await saveDraft();
     const old = await mine();
     click(/Tạo cây mới từ mẫu này/);
-    await screen.findByRole('dialog', { name: 'Cây có thay đổi chưa lưu' });
-    click('Hủy');
+    const ask = await screen.findByRole('dialog', { name: 'Cây có thay đổi chưa lưu' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Hủy' }));
     expect(dialog()).toBeNull();
     await saveDraft();
     expect((await mine()).id).toBe(old.id);
@@ -728,7 +728,7 @@ describe('card management sub-tabs', () => {
     expect(sub(/Loại thiệp/).getAttribute('aria-selected')).toBe('true');
     expect(within(typeList()!).getByText('6 thiệp')).toBeTruthy(); // the sample's wishes
     fireEvent.click(sub(/Thiệp trên cây/));
-    fireEvent.click(within(cardList()!).getAllByRole('button', { name: /^Sửa / })[0]);
+    fireEvent.click(within(cardList()!).getAllByRole('button', { expanded: false })[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
     expect(!!cardList()).toBe(true);
   });
@@ -985,8 +985,8 @@ describe('New Tree button', () => {
   it('can be cancelled, leaving the tree as it was', async () => {
     const old = await edited();
     newTree();
-    await screen.findByRole('dialog', { name: 'Cây có thay đổi chưa lưu' });
-    click('Hủy');
+    const ask = await screen.findByRole('dialog', { name: 'Cây có thay đổi chưa lưu' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Hủy' }));
     expect(dialog()).toBeNull();
     await saveDraft();
     expect(await mine()).toEqual(old);
@@ -1036,7 +1036,7 @@ describe('unified card form', () => {
     fireEvent.change(screen.getByLabelText('Tiêu đề'), { target: { value: 'Đi chơi' } });
     fireEvent.change(screen.getByLabelText('Lời nhắn'), { target: { value: 'Tối nay nha' } });
     click('Treo lên cây');
-    expect(within(screen.getByRole('list', { name: 'Thiệp trên cây' })).getByRole('button', { name: /Đi chơi/, pressed: true })).toBeTruthy();
+    expect(within(screen.getByRole('list', { name: 'Thiệp trên cây' })).getByRole('button', { name: /Đi chơi/, expanded: true })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 350));
     expect((await treeStorage.loadDraft('mine'))!.tree.cards.at(-1)).toMatchObject({ category: 'invite', title: 'Đi chơi', message: 'Tối nay nha' });
   });
@@ -1323,6 +1323,7 @@ describe('the tree stays interactive beside Build Tree and Edit Cards', () => {
   /** The card's tag on the tree, not its row in the panel. */
   const tag = (c = card) => screen.getByRole('button', { name: c.title });
   const row = (c = card) => within(within(panel()).getByRole('list', { name: 'Thiệp trên cây' })).getByText(c.title, { exact: false, selector: 'button' });
+  const expanded = (c = card) => row(c).getAttribute('aria-expanded');
   const pressed = (name: RegExp | string) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
   const title = () => screen.getByRole<HTMLInputElement>('textbox', { name: /Tiêu đề/ });
   const save = () => new Promise((r) => setTimeout(r, 350));
@@ -1377,7 +1378,8 @@ describe('the tree stays interactive beside Build Tree and Edit Cards', () => {
     expect(pressed(/Chọn/)).toBe('true');
     fireEvent.click(tag());
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(row().getAttribute('aria-pressed')).toBe('true');
+    expect(expanded()).toBe('true');
+    expect(title().value).toBe(card.title);
     expect(pressed(/Chọn/)).toBe('true'); // a tap alone never lets the next one move the card
     openBoxAndReturn();
     click(/Sắp xếp/);
@@ -1389,12 +1391,45 @@ describe('the tree stays interactive beside Build Tree and Edit Cards', () => {
     fireEvent.click(row());
     expect(pressed(/Sắp xếp/)).toBe('true');
     fireEvent.click(row()); // deselect
-    expect(row().getAttribute('aria-pressed')).toBe('false');
+    expect(expanded()).toBe('false');
+  });
+
+  it('has no reorder or edit buttons on the card rows', async () => {
+    await start('Sửa thiệp');
+    const list = within(panel()).getByRole('list', { name: 'Thiệp trên cây' });
+    expect(within(list).queryByRole('button', { name: /Đưa (lên|xuống)|^Sửa |↑|↓|✎/ })).toBeNull();
+    expect(within(list).getAllByRole('button')).toHaveLength(2 * seedTree('vi').cards.length);
+  });
+
+  it('opens the form under a clicked row, one card at a time, and closes it on a second click', async () => {
+    await start('Sửa thiệp');
+    expect(screen.queryByRole('textbox', { name: /Tiêu đề/ })).toBeNull();
+    fireEvent.click(row());
+    expect(within(row().closest('li')!).getByRole<HTMLInputElement>('textbox', { name: /Tiêu đề/ }).value).toBe(card.title);
+    fireEvent.click(row(other));
+    expect([expanded(), expanded(other), title().value]).toEqual(['false', 'true', other.title]);
+    fireEvent.click(row(other));
+    expect(screen.queryByRole('textbox', { name: /Tiêu đề/ })).toBeNull();
+  });
+
+  it('keeps what was typed when another row, a new card or the types tab is picked', async () => {
+    await start('Sửa thiệp');
+    fireEvent.click(row());
+    fireEvent.change(title(), { target: { value: 'Đang viết dở' } });
+    fireEvent.click(row(other));
+    fireEvent.click(row());
+    click('+ 💌 Lời chúc');
+    fireEvent.click(screen.getByRole('tab', { name: /Loại thiệp/ }));
+    expect([expanded(), title().value]).toEqual(['true', 'Đang viết dở']);
+    expect(screen.getByText('Hãy lưu hoặc hủy thiệp đang viết trước đã.')).toBeTruthy();
+    click('Hủy');
+    fireEvent.click(row(other));
+    expect(title().value).toBe(other.title);
   });
 
   it('moves an untouched editor to the tapped card, but never drops what was typed', async () => {
     await start('Sửa thiệp');
-    click(`Sửa ${card.title}`);
+    fireEvent.click(row());
     fireEvent.click(tag(other));
     expect(title().value).toBe(other.title);
     fireEvent.change(title(), { target: { value: 'Đang viết dở' } });
@@ -1407,7 +1442,7 @@ describe('the tree stays interactive beside Build Tree and Edit Cards', () => {
   it('edits the title, message and sender of a card, then deletes it', async () => {
     vi.stubGlobal('confirm', () => true);
     await start('Sửa thiệp');
-    click(`Sửa ${card.title}`);
+    fireEvent.click(row());
     fireEvent.change(title(), { target: { value: 'Tên mới' } });
     fireEvent.change(screen.getByLabelText(/Câu chuyện|Lời nhắn|Điều muốn nói/), { target: { value: 'Nội dung mới' } });
     fireEvent.change(screen.getByLabelText('Người gửi'), { target: { value: 'Em' } });

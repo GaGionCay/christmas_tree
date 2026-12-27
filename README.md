@@ -45,7 +45,7 @@ The app has two spaces, switched with the tabs at the top. The sidebar keeps a s
 
 **Gift boxes:** with the *Presents* decoration on (*Build Tree → Gift box surprises* switches it on), each of the six boxes under the tree stays shut until it is tapped, then opens with a heart, star, snowflake or fireworks burst. There you can also pick a box's surprise, add a badge or voucher and a note, and preview it. In Build Tree, tapping a box opens it; in *Edit box* mode it picks the box for editing. Opened boxes are remembered per tree and tab, and do not count towards the finale.
 
-**Card types:** memories, wishes and invites are built in. Add your own (name, icon, colour) in *Edit Cards → Card Types* or from the card form. They belong to the tree, so they travel in links and JSON. Deleting a type that is in use asks where to move its cards. Single cards (memory, wish, invite or your own type, with optional photo) are added, edited, reordered and placed in *Edit Cards → Cards on Tree*. Voucher cards from older versions are turned into wishes when loaded.
+**Card types:** memories, wishes and invites are built in. Add your own (name, icon, colour) in *Edit Cards → Card Types* or from the card form. They belong to the tree, so they travel in links and JSON. Deleting a type that is in use asks where to move its cards. Single cards (memory, wish, invite or your own type, with optional photo) are added, edited, placed and deleted in *Edit Cards → Cards on Tree*; selecting a card opens its form under its row. Voucher cards from older versions are turned into wishes when loaded.
 
 The topper stays locked until every card has been opened, then reveals the finale: a summary of all the cards, each of which opens again from there.
 

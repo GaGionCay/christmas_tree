@@ -38,6 +38,8 @@ export default function CardEditor({ card, category = 'wish', dirty, onSaved, on
   }));
   const [start] = useState(f);
   useEffect(() => { dirty.current = newType || f !== start; });
+  // a closed form has nothing left to lose
+  useEffect(() => () => { dirty.current = false; }, [dirty]);
   const tooLarge = () => setError(t('That file is over 25 MB. Please choose a smaller one.', 'Tệp lớn hơn 25 MB. Hãy chọn tệp nhỏ hơn.'));
   const [error, setError] = useState('');
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));

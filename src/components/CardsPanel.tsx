@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useStore } from '../store';
 import type { Category } from '../types';
 import CardTypeManager from './CardTypeManager';
@@ -6,12 +7,12 @@ import CardsOnTree from './CardsOnTree';
 export type CardsTab = 'cards' | 'types';
 
 /** Edit Cards: the cards hanging on the tree, and the types they come in. */
-export default function CardsPanel({ tab, onTab, selectedId, onSelect, onEdit, onAdd }: {
+export default function CardsPanel({ tab, onTab, selectedId, onSelect, editor, onAdd }: {
   tab: CardsTab;
   onTab: (tab: CardsTab) => void;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
-  onEdit: (id: string) => void;
+  editor: ReactNode;
   onAdd: (category: Category) => void;
 }) {
   const { t, tree } = useStore();
@@ -27,7 +28,7 @@ export default function CardsPanel({ tab, onTab, selectedId, onSelect, onEdit, o
       </div>
       <div role="tabpanel" id="card-management" aria-labelledby={`tab-${tab}`}>
         {tab === 'cards'
-          ? <CardsOnTree selectedId={selectedId} onSelect={onSelect} onEdit={onEdit} onAdd={onAdd} />
+          ? <CardsOnTree selectedId={selectedId} onSelect={onSelect} editor={editor} onAdd={onAdd} />
           : <CardTypeManager />}
       </div>
     </div>
