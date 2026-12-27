@@ -13,6 +13,7 @@ import CardTypeManager from './CardTypeManager';
 import CardsOnTree from './CardsOnTree';
 import TopperIcon from './TopperIcon';
 import TemplateGallery from './TemplateGallery';
+import { ARCHETYPES, ARCHETYPE_IDS } from '../lib/archetypes';
 
 function Section({ title, children, open }: { title: ReactNode; children: ReactNode; open?: boolean }) {
   const [isOpen, setOpen] = useState(!!open);
@@ -110,15 +111,19 @@ export default function BuildPanel({ tab, onTab, selectedId, onSelect, onEdit, o
       </Section>
 
       <Section title={t('🎨 Lights & decorations', '🎨 Cây đèn & trang trí')}>
-        <Choices label={t('Silhouette', 'Dáng cây')} value={tree.style} onChange={(style) => patch({ style })}
-          options={[{ value: 'pine', label: t('Pine', 'Thông') }, { value: 'frosted', label: t('Frosted', 'Phủ tuyết') }, { value: 'wood', label: t('Wood branch', 'Cành gỗ') }, { value: 'slim', label: t('Slim', 'Thon') }, { value: 'tiered', label: t('Tiered', 'Nhiều tầng') }]} />
+        <Choices label={t('Tree kind', 'Kiểu cây')} value={tree.archetype} onChange={(archetype) => patch({ archetype })}
+          options={ARCHETYPE_IDS.map((id) => ({ value: id, label: `${ARCHETYPES[id].icon} ${t(ARCHETYPES[id].en, ARCHETYPES[id].vi)}` }))} />
+        {tree.archetype === 'classic_pine' && (
+          <Choices label={t('Silhouette', 'Dáng cây')} value={tree.style} onChange={(style) => patch({ style })}
+            options={[{ value: 'pine', label: t('Pine', 'Thông') }, { value: 'frosted', label: t('Frosted', 'Phủ tuyết') }, { value: 'wood', label: t('Wood branch', 'Cành gỗ') }, { value: 'slim', label: t('Slim', 'Thon') }, { value: 'tiered', label: t('Tiered', 'Nhiều tầng') }]} />
+        )}
         <div className="space-y-2">
           <span className="label">{t('Foliage / base tone', 'Màu lá / tông cây')}</span>
           <div className="flex flex-wrap gap-2">
             {FOLIAGE_PRESETS.map((c) => (
               <button type="button" key={c} aria-pressed={(custom.foliage ?? '') === c} onClick={() => (c ? setColor('foliage')(c) : preset('foliage'))}
                 className={`btn !p-1.5 ${(custom.foliage ?? '') === c ? 'btn-on' : ''}`} aria-label={c ? `${t('Foliage', 'Màu lá')} ${c}` : t('Natural foliage', 'Màu lá tự nhiên')}>
-                <i className="h-4 w-4 rounded-full" style={{ background: c || foliageColor({ style: tree.style }) }} />
+                <i className="h-4 w-4 rounded-full" style={{ background: c || foliageColor({ style: tree.style, archetype: tree.archetype }) }} />
               </button>
             ))}
           </div>

@@ -20,7 +20,7 @@ export async function generateTemplate(prompt: string, lang: Lang): Promise<{ te
   const data = await res.json().catch(() => null);
   if (!res.ok) return { error: CODES.includes(data?.error) ? data.error : res.status === 404 || res.status === 405 ? 'no_endpoint' : 'unavailable' };
   if (!data?.provider) return { error: 'no_endpoint' };
-  return { template: sanitizeGeneratedTemplate(data, lang), provider: data.provider };
+  return { template: sanitizeGeneratedTemplate(data, lang, prompt), provider: data.provider };
 }
 
 export interface SavedTemplate extends GeneratedTemplate { id: string }

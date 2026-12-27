@@ -50,7 +50,7 @@ export default function LibraryPanel({ onImport, onOpened, onNew }: {
         {shown.map((m) => (
           <li key={m.id} className={`rounded-2xl border p-2 ${m.id === tree.id ? 'border-amber-300/70 bg-amber-300/10' : 'border-white/10 bg-white/5'}`}>
             <div className="flex gap-2">
-              <TreePreview style={m.style} palette={m.palette} lights={m.lights} colors={m.colors} topper={m.topper} className="h-24 shrink-0" />
+              <TreePreview archetype={m.archetype} style={m.style} palette={m.palette} lights={m.lights} colors={m.colors} topper={m.topper} className="h-24 shrink-0" />
               <div className="min-w-0 text-xs">
                 <p className="truncate text-sm font-semibold">{m.title}</p>
                 <p className="truncate text-slate-300">{[m.fromName, m.forName].filter(Boolean).join(' → ')}</p>

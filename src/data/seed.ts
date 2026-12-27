@@ -49,6 +49,7 @@ export function seedTree(lang: Lang): Tree {
     title: lang === 'vi' ? 'Cây Noel của tụi mình' : 'Our Christmas Tree',
     forName: 'Em bé',
     fromName: 'Anh',
+    archetype: 'classic_pine',
     style: 'pine',
     palette: 'classic',
     lights: 'warm',

@@ -8,6 +8,8 @@ import { pointOnTree } from '../lib/layout';
 import { foliageColor, lightColors, ornamentColors } from '../lib/colors';
 import { TOPPER_PATHS } from '../lib/toppers';
 import { typeColors } from '../lib/cardTypes';
+import { ARCHETYPES, silhouetteOf } from '../lib/archetypes';
+import { flatShapes, isPine } from '../lib/flat';
 
 export type Angle = 'front' | 'threeQuarter' | 'hero' | 'closeup';
 export interface SnapshotOptions { angle: Angle; frame: boolean; unlocked: boolean; photos?: boolean }
@@ -63,9 +65,9 @@ export async function renderLocalSnapshot(tree: Tree, opts: SnapshotOptions): Pr
   const scene = new THREE.Scene();
   scene.background = skyTexture();
   addEnvironment(scene);
-  const scenery = buildScenery(tree.style, ornamentColors(tree), tree.decor, tree.colors?.foliage);
-  const lights = buildLights(tree.style, lightColors(tree));
-  const hanging = buildHanging(tree.style, tree.cards, typeColors(tree), opts.photos !== false);
+  const scenery = buildScenery(silhouetteOf(tree), ornamentColors(tree), tree.decor, tree.colors?.foliage);
+  const lights = buildLights(silhouetteOf(tree), lightColors(tree));
+  const hanging = buildHanging(silhouetteOf(tree), tree.cards, typeColors(tree), opts.photos !== false);
   await hanging.ready;
   // every card lit: in a picture to keep, a fully opened tree must not come out dimmed
   hanging.update(0.4, { opened: new Set(), openMode: false, focusId: null, hoverId: null });
@@ -106,8 +108,15 @@ export async function renderFlatSnapshot(tree: Tree, frame: boolean): Promise<Bl
   const px = (x: number) => W / 2 + x * 300;
   const py = (y: number) => H - 270 - y * 290;
   ctx.fillStyle = foliageColor(tree);
-  const wide = tree.style === 'slim' ? 0.68 : 1;
-  for (let i = 0; i < 4; i++) {
+  const shape = silhouetteOf(tree);
+  const wide = shape === 'slim' ? 0.68 : 1;
+  if (!isPine(shape)) {
+    const tone = { body: foliageColor(tree), accent: ornamentColors(tree)[0], trim: '#fff4ea', metal: '#8a6a52' };
+    for (const s of flatShapes(shape, px, py)) {
+      ctx.fillStyle = tone[s.fill];
+      ctx.fill(new Path2D(s.d));
+    }
+  } else for (let i = 0; i < 4; i++) {
     const base = 0.6 + i;
     ctx.beginPath();
     ctx.moveTo(px((-2 + i * 0.4) * wide), py(base)); ctx.lineTo(px((2 - i * 0.4) * wide), py(base)); ctx.lineTo(px(0), py(base + 1.7 - i * 0.1));
@@ -123,12 +132,12 @@ export async function renderFlatSnapshot(tree: Tree, frame: boolean): Promise<Bl
   };
   const balls = ornamentColors(tree), bulbs = lightColors(tree);
   for (let i = 0; i < 60; i++) {
-    const [x, y, z] = pointOnTree(tree.style, { h: i / 64, a: i * 1.25 }, -0.02);
+    const [x, y, z] = pointOnTree(shape, { h: i / 64, a: i * 1.25 }, -0.02);
     if (z >= 0) dot(x, y, 9, bulbs[i % bulbs.length]);
   }
   if (tree.decor.includes('baubles')) {
     for (let i = 0; i < 26; i++) {
-      const [x, y, z] = pointOnTree(tree.style, { h: 0.04 + (i / 26) * 0.82, a: i * 2.39996 + 1 }, 0);
+      const [x, y, z] = pointOnTree(shape, { h: 0.04 + (i / 26) * 0.82, a: i * 2.39996 + 1 }, 0);
       if (z >= -0.2) dot(x, y, 22, balls[i % balls.length]);
     }
   }
@@ -140,7 +149,7 @@ export async function renderFlatSnapshot(tree: Tree, frame: boolean): Promise<Bl
   ctx.restore();
   const colors = typeColors(tree);
   for (const card of tree.cards) {
-    const [x, y, z] = pointOnTree(tree.style, card.pos);
+    const [x, y, z] = pointOnTree(shape, card.pos);
     if (z < -0.3) continue;
     ctx.shadowColor = ctx.fillStyle = colors[card.category];
     ctx.shadowBlur = 40;
@@ -154,7 +163,7 @@ export async function renderFlatSnapshot(tree: Tree, frame: boolean): Promise<Bl
 export interface TreeRenderRequest {
   snapshot: Blob;
   prompt: string;
-  scene: { style: string; palette: string; lights: string; topper: string; hangingItems: { category: string; shape: string }[] };
+  scene: { archetype: string; style: string; palette: string; lights: string; topper: string; hangingItems: { category: string; shape: string }[] };
 }
 export interface TreeRenderAdapter {
   name: string;
@@ -166,11 +175,12 @@ export interface TreeRenderAdapter {
 /** Card titles, messages, names and photos are deliberately left out of the request. */
 export function buildRenderRequest(tree: Tree, snapshot: Blob): TreeRenderRequest {
   const styles = { pine: 'lush pine', frosted: 'snow-frosted pine', wood: 'minimalist wooden branch', slim: 'slim elegant pine', tiered: 'layered tiered pine' };
+  const kind = tree.archetype === 'classic_pine' ? `${styles[tree.style]} Christmas tree` : `Christmas tree shaped as ${ARCHETYPES[tree.archetype].brief}, decorated`;
   return {
     snapshot,
-    prompt: `A cozy photorealistic 3D render of a ${styles[tree.style]} Christmas tree with ${tree.colors?.ornaments ?? tree.palette} ornaments, ${tree.colors?.lights ?? tree.lights} fairy lights${tree.colors?.foliage ? `, ${tree.colors.foliage} foliage` : ''} and a ${tree.topper} topper, hung with small glowing keepsakes, on a starry navy winter night, warm golden bokeh, cinematic lighting. Keep the composition of the reference image.`,
+    prompt: `A cozy photorealistic 3D render of a ${kind} with ${tree.colors?.ornaments ?? tree.palette} ornaments, ${tree.colors?.lights ?? tree.lights} fairy lights${tree.colors?.foliage ? `, ${tree.colors.foliage} foliage` : ''} and a ${tree.topper} topper, hung with small glowing keepsakes, on a starry navy winter night, warm golden bokeh, cinematic lighting. Keep the composition of the reference image.`,
     scene: {
-      style: tree.style, palette: tree.palette, lights: tree.lights, topper: tree.topper,
+      archetype: tree.archetype, style: tree.style, palette: tree.palette, lights: tree.lights, topper: tree.topper,
       hangingItems: tree.cards.map((c) => ({ category: c.category, shape: c.shape })),
     },
   };

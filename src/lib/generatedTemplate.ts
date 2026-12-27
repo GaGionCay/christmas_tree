@@ -1,8 +1,9 @@
 /**
  * Schema guard for AI-generated tree templates, shared by the serverless function and the UI.
- * Keep it free of runtime imports: the function runs it in Node.
+ * Its only runtime import is the equally plain archetype list: the function runs both in Node.
  */
-import type { Shape, Topper, TreeStyle } from '../types.js';
+import type { Archetype, LightColor, Shape, Topper, TreeStyle } from '../types.js';
+import { ARCHETYPES, resolveArchetype } from './archetypes.js';
 import type { Template } from '../data/templates.js';
 
 export type Provider = 'openrouter' | 'gemini' | 'mock';
@@ -19,7 +20,10 @@ export interface StarterCard {
 export interface GeneratedTemplate {
   name: string;
   description: string;
+  archetype: Archetype;
+  /** Variant of a classic pine. */
   silhouette: TreeStyle;
+  lighting: LightColor;
   foliageColor: string;
   lightColor: string;
   accentColor: string;
@@ -30,7 +34,8 @@ export interface GeneratedTemplate {
 export const MAX_PROMPT = 300;
 export const MAX_STARTERS = 6;
 export const SILHOUETTES: readonly TreeStyle[] = ['pine', 'frosted', 'wood', 'slim', 'tiered'];
-export const TOPPER_IDS: readonly Topper[] = ['star', 'snowflake', 'angel', 'bow', 'moon', 'bell', 'heart'];
+export const TOPPER_IDS: readonly Topper[] = ['star', 'snowflake', 'angel', 'bow', 'moon', 'bell', 'heart', 'gear', 'cherry', 'crystal'];
+export const LIGHTING: readonly LightColor[] = ['warm', 'multi', 'ice', 'rose', 'amber', 'tealrose'];
 export const SHAPES: readonly Shape[] = ['ornament', 'gift', 'star', 'envelope', 'polaroid'];
 const CATEGORIES = ['memory', 'wish', 'invite'] as const;
 const DEFAULT_SHAPE = { memory: 'polaroid', wish: 'envelope', invite: 'envelope' } as const;
@@ -46,15 +51,19 @@ const oneOf = <T extends string>(v: unknown, list: readonly T[], fallback: T): T
 const hex = (v: unknown, fallback: string) =>
   typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim().toLowerCase() : fallback;
 
-const fallbackStarter = (lang: 'en' | 'vi'): StarterCard => ({
-  category: 'wish',
-  shape: 'envelope',
-  title: lang === 'vi' ? 'Lời chúc của mình' : 'My wish for you',
-  message: lang === 'vi' ? 'Viết điều bạn muốn người ấy nghe trong mùa Giáng sinh này…' : 'Write what you want them to hear this Christmas…',
-});
+const fallbackStarters = (archetype: Archetype, lang: 'en' | 'vi'): StarterCard[] =>
+  ARCHETYPES[archetype].starters[lang].map((title) => ({
+    category: 'wish',
+    shape: 'envelope',
+    title,
+    message: lang === 'vi' ? 'Viết điều bạn muốn người ấy nghe trong mùa Giáng sinh này…' : 'Write what you want them to hear this Christmas…',
+  }));
 
-/** Turns anything into a usable template: unknown fields are dropped, bad values get safe defaults. */
-export function sanitizeGeneratedTemplate(input: unknown, lang: 'en' | 'vi' = 'vi'): GeneratedTemplate {
+/**
+ * Turns anything into a usable template: unknown fields are dropped, bad values get safe defaults.
+ * With the `prompt`, a theme the model missed still picks its archetype.
+ */
+export function sanitizeGeneratedTemplate(input: unknown, lang: 'en' | 'vi' = 'vi', prompt = ''): GeneratedTemplate {
   const t = obj(input);
   const starterCards: StarterCard[] = [];
   for (const raw of Array.isArray(t.starterCards) ? t.starterCards : []) {
@@ -67,15 +76,23 @@ export function sanitizeGeneratedTemplate(input: unknown, lang: 'en' | 'vi' = 'v
     starterCards.push(card);
     if (starterCards.length >= MAX_STARTERS) break;
   }
+  const archetype = resolveArchetype(t.archetype, prompt);
+  const look = ARCHETYPES[archetype];
+  // the model designed a different tree: its body colour and default star would hide the theme
+  const overridden = archetype !== 'classic_pine' && oneOf(t.archetype, [archetype], 'classic_pine') !== archetype;
+  const topper = oneOf(t.topper, TOPPER_IDS, look.topper);
+  const lighting = oneOf(t.lighting, LIGHTING, look.lighting);
   return {
     name: text(t.name, 40, lang === 'vi' ? 'Mẫu mới' : 'New template'),
     description: text(t.description, 120),
+    archetype,
     silhouette: oneOf(t.silhouette, SILHOUETTES, 'pine'),
-    foliageColor: hex(t.foliageColor, '#146c43'),
-    lightColor: hex(t.lightColor, '#ffc56b'),
-    accentColor: hex(t.accentColor, '#c8102e'),
-    topper: oneOf(t.topper, TOPPER_IDS, 'star'),
-    starterCards: starterCards.length ? starterCards : [fallbackStarter(lang)],
+    foliageColor: hex(overridden ? undefined : t.foliageColor, look.colors.foliage),
+    lightColor: hex(t.lightColor, look.colors.lights),
+    accentColor: hex(t.accentColor, look.colors.ornaments),
+    lighting,
+    topper: overridden && topper === 'star' ? look.topper : topper,
+    starterCards: starterCards.length ? starterCards : fallbackStarters(archetype, lang),
   };
 }
 
@@ -86,7 +103,7 @@ export function toTemplate(g: GeneratedTemplate, id: string): Template {
     id,
     name: pair(g.name),
     blurb: pair(g.description),
-    look: { style: g.silhouette, palette: 'classic', lights: 'warm', topper: g.topper, decor: ['baubles', 'gifts'] },
+    look: { archetype: g.archetype, style: g.silhouette, palette: 'classic', lights: g.lighting, topper: g.topper, decor: ['baubles', 'gifts'] },
     colors: { foliage: g.foliageColor, lights: g.lightColor, ornaments: g.accentColor },
     memoryShape: 'polaroid',
     starters: g.starterCards.map((c) => ({

@@ -18,7 +18,7 @@ describe('generated template schema', () => {
         ...Array.from({ length: 10 }, () => ({ title: 'more' })),
       ],
     });
-    expect(Object.keys(out).sort()).toEqual(['accentColor', 'description', 'foliageColor', 'lightColor', 'name', 'silhouette', 'starterCards', 'topper']);
+    expect(Object.keys(out).sort()).toEqual(['accentColor', 'archetype', 'description', 'foliageColor', 'lightColor', 'lighting', 'name', 'silhouette', 'starterCards', 'topper']);
     expect([out.silhouette, out.foliageColor, out.lightColor, out.accentColor, out.topper]).toEqual(['pine', '#146c43', '#abcdef', '#c8102e', 'star']);
     expect(out.name).toHaveLength(40);
     expect(out.name).not.toContain('\u0000');

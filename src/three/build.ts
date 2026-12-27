@@ -1,9 +1,12 @@
 /** Plain three.js builders shared by the live view and the offscreen image export. */
 import * as THREE from 'three';
-import type { Card, Decor, TreeStyle, Topper } from '../types';
+import type { Card, Decor, Topper } from '../types';
 import { BOTTOM_Y, TIERS, TOP_Y, pointOnTree, radiusAt, yAt } from '../lib/layout';
 import { photoSrc } from '../lib/photos';
 import { foliageShades } from '../lib/colors';
+import { isPine } from '../lib/flat';
+import type { Silhouette } from '../lib/archetypes';
+import { buildArchetype } from './archetypes';
 
 export function rng(seed: number) {
   return () => {
@@ -84,8 +87,9 @@ export function addEnvironment(scene: THREE.Scene) {
   scene.add(key, rim, warm);
 }
 
-/** Trunk, foliage (or wooden slats), pot, snow ground and palette ornaments. */
-export function buildScenery(style: TreeStyle, colors: string[], decor: Decor[], foliageTone?: string) {
+/** Trunk, foliage (or wooden slats), pot, snow ground and palette ornaments; other archetypes have their own. */
+export function buildScenery(style: Silhouette, colors: string[], decor: Decor[], foliageTone?: string) {
+  if (!isPine(style)) return buildArchetype(style, colors, decor, foliageTone, rng(42));
   const group = new THREE.Group();
   const r = rng(42);
   const dimmable: { m: THREE.MeshStandardMaterial; base: THREE.Color }[] = [];
@@ -234,7 +238,7 @@ export function buildScenery(style: TreeStyle, colors: string[], decor: Decor[],
   };
 }
 
-export function buildLights(style: TreeStyle, colors: string[]) {
+export function buildLights(style: Silhouette, colors: string[]) {
   const count = 170;
   const inst = new THREE.InstancedMesh(new THREE.SphereGeometry(0.028, 8, 6), new THREE.MeshBasicMaterial({ toneMapped: false }), count);
   const dummy = new THREE.Object3D();
@@ -285,7 +289,32 @@ export function buildTopper(kind: Topper, locked: boolean) {
     group.add(m);
     return m;
   };
-  if (kind === 'snowflake') {
+  if (kind === 'gear') {
+    const shape = new THREE.Shape();
+    for (let i = 0; i < 40; i++) {
+      const a = (Math.floor((i + 1) / 2) / 20) * Math.PI * 2;
+      const rad = Math.floor(i / 2) % 2 ? 0.25 : 0.34;
+      shape[i ? 'lineTo' : 'moveTo'](Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, 0.1, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+    add(extrude(shape, 0.09));
+    add(new THREE.TorusGeometry(0.15, 0.022, 8, 32));
+  } else if (kind === 'cherry') {
+    for (const [x, y] of [[-0.14, -0.1], [0.15, -0.14]]) {
+      add(new THREE.SphereGeometry(0.14, 24, 18), x, y);
+      const stem = new THREE.QuadraticBezierCurve3(new THREE.Vector3(x, y + 0.12, 0), new THREE.Vector3(x * 0.6, 0.2, 0), new THREE.Vector3(0.1, 0.34, 0));
+      add(new THREE.TubeGeometry(stem, 16, 0.018, 8));
+    }
+  } else if (kind === 'crystal') {
+    add(new THREE.OctahedronGeometry(0.2)).scale.y = 1.9;
+    for (const s of [-1, 1]) {
+      const side = add(new THREE.OctahedronGeometry(0.11), 0.22 * s, -0.1);
+      side.scale.y = 1.8;
+      side.rotation.z = -0.6 * s;
+    }
+  } else if (kind === 'snowflake') {
     for (let i = 0; i < 3; i++) {
       const angle = (i * Math.PI) / 3;
       add(new THREE.BoxGeometry(0.66, 0.05, 0.05)).rotation.z = angle;
@@ -415,7 +444,7 @@ export function cardLook(opened: boolean, active: boolean, pulse: number) {
 
 type Lit = THREE.MeshBasicMaterial & Partial<Pick<THREE.MeshStandardMaterial, 'emissiveIntensity'>>;
 
-export function buildHanging(style: TreeStyle, cards: Card[], colors: Record<string, string>, photos = true) {
+export function buildHanging(style: Silhouette, cards: Card[], colors: Record<string, string>, photos = true) {
   const pending: Promise<void>[] = [];
   const group = new THREE.Group();
   const glow = glowTexture();

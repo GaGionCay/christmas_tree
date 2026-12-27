@@ -1022,3 +1022,28 @@ describe('Backup & Reset lives in Settings only', () => {
     expect(panel.getByRole('button', { name: /Xuất bản sao lưu/ })).toBeTruthy();
   });
 });
+
+describe('tree kinds', () => {
+  const mine = async () => (await treeStorage.loadDraft('mine'))!.tree;
+
+  it('names the kind after generating, applies it, and lets Build Tree change it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ name: 'Xưởng máy', provider: 'gemini' }))));
+    await visit();
+    fireEvent.click(screen.getByRole('button', { name: /Trang trí cây/ }));
+    fireEvent.change(screen.getByLabelText('Tạo mẫu bằng AI'), { target: { value: 'cây máy móc' } });
+    fireEvent.click(screen.getByRole('button', { name: /Tạo mẫu$/ }));
+    const result = within(await screen.findByRole('region', { name: 'Mẫu vừa tạo' }));
+    expect(result.getByText(/Cơ khí bánh răng/)).toBeTruthy();
+    fireEvent.click(result.getByRole('button', { name: /Áp dụng lên cây hiện tại/ }));
+    await new Promise((r) => setTimeout(r, 350));
+    expect([(await mine()).archetype, (await mine()).topper]).toEqual(['mechanical_gear', 'gear']);
+
+    fireEvent.click(screen.getByText('🎨 Cây đèn & trang trí'));
+    expect(screen.queryByRole('button', { name: 'Phủ tuyết' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Bánh kem nhiều tầng/ }));
+    await new Promise((r) => setTimeout(r, 350));
+    expect((await mine()).archetype).toBe('pastry_cake');
+    fireEvent.click(screen.getByRole('button', { name: '🎄 Thông cổ điển' }));
+    expect(screen.getByRole('button', { name: 'Phủ tuyết' })).toBeTruthy();
+  });
+});

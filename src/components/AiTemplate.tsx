@@ -5,6 +5,7 @@ import { MAX_PROMPT, toTemplate, type GeneratedTemplate, type Provider } from '.
 import { generateTemplate, type GenerateError } from '../services/templateService';
 import TreePreview from './TreePreview';
 import TemplateActions from './TemplateActions';
+import { ARCHETYPES } from '../lib/archetypes';
 
 const ERRORS: Record<GenerateError, [en: string, vi: string]> = {
   no_keys: ['AI is not set up: add OPENROUTER_API_KEY or GEMINI_API_KEY on the server (see README).', 'Chưa cấu hình AI: hãy thêm OPENROUTER_API_KEY hoặc GEMINI_API_KEY ở máy chủ (xem README).'],
@@ -59,6 +60,7 @@ export default function AiTemplate({ onApply, onCreate, onSave }: {
             <div className="min-w-0 text-xs">
               <p className="text-sm font-semibold">{result.template.name}</p>
               <p className="text-slate-400">{result.template.description}</p>
+              <p className="mt-1 text-amber-200">{t('Tree kind', 'Kiểu cây')}: {ARCHETYPES[result.template.archetype].icon} {t(ARCHETYPES[result.template.archetype].en, ARCHETYPES[result.template.archetype].vi)}</p>
               <ul className="mt-1 list-inside list-disc text-slate-300">
                 {result.template.starterCards.map((c, i) => <li key={i} className="truncate">{c.title}</li>)}
               </ul>

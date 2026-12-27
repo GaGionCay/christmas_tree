@@ -4,6 +4,8 @@ import { BOTTOM_Y, TOP_Y, pointOnTree } from '../lib/layout';
 import { foliageColor, lightColors, ornamentColors } from '../lib/colors';
 import { typeOf } from '../lib/cardTypes';
 import { TOPPERS } from '../lib/toppers';
+import { silhouetteOf } from '../lib/archetypes';
+import { flatShapes, isPine } from '../lib/flat';
 import TopperIcon from './TopperIcon';
 import { useStore } from '../store';
 
@@ -16,22 +18,25 @@ export default function Tree2D({ tree, view, locked, onCard, onTopper }: ScenePr
   const fill = foliageColor(tree);
   const balls = ornamentColors(tree), bulbs = lightColors(tree);
   const topper = TOPPERS.find((x) => x.id === tree.topper)!;
-  const wide = tree.style === 'slim' ? 0.68 : 1;
+  const shape = silhouetteOf(tree);
+  const wide = shape === 'slim' ? 0.68 : 1;
   return (
     <div className="flex h-full items-center justify-center p-4">
       <div className="relative h-full max-h-[620px]" style={{ aspectRatio: `${W}/${H}`, maxWidth: '100%' }}>
         <svg viewBox={`0 0 ${W} ${H}`} className="h-full w-full">
-          {[0, 1, 2, 3].map((i) => (
+          {isPine(shape) ? [0, 1, 2, 3].map((i) => (
             <polygon key={i} fill={fill} opacity={view.openMode ? 0.4 : 0.92}
               points={`${px((-2 + i * 0.4) * wide)},${py(0.6 + i)} ${px((2 - i * 0.4) * wide)},${py(0.6 + i)} ${px(0)},${py(2.3 + i * 0.9)}`} />
+          )) : flatShapes(shape, px, py).map((s, i) => (
+            <path key={i} d={s.d} opacity={view.openMode ? 0.4 : 0.95} fill={{ body: fill, accent: balls[0], trim: '#fff4ea', metal: '#8a6a52' }[s.fill]} />
           ))}
           <rect x={px(-0.4)} y={py(0.6)} width="80" height="60" rx="8" fill="#7a1f2b" />
           {tree.decor.includes('baubles') && Array.from({ length: 22 }, (_, i) => {
-            const [x, y, z] = pointOnTree(tree.style, { h: 0.04 + (i / 22) * 0.82, a: i * 2.39996 + 1 }, -0.1);
+            const [x, y, z] = pointOnTree(shape, { h: 0.04 + (i / 22) * 0.82, a: i * 2.39996 + 1 }, -0.1);
             return z > -0.2 && <circle key={`b${i}`} cx={px(x)} cy={py(y)} r="9" fill={balls[i % balls.length]} />;
           })}
           {Array.from({ length: 70 }, (_, i) => {
-            const [x, y, z] = pointOnTree(tree.style, { h: i / 74, a: i * 1.25 }, -0.02);
+            const [x, y, z] = pointOnTree(shape, { h: i / 74, a: i * 1.25 }, -0.02);
             const c = bulbs[i % bulbs.length];
             return z >= 0 && <circle key={`l${i}`} cx={px(x)} cy={py(y)} r="3.2" fill={c} style={{ filter: `drop-shadow(0 0 4px ${c})` }} />;
           })}
@@ -42,7 +47,7 @@ export default function Tree2D({ tree, view, locked, onCard, onTopper }: ScenePr
           <TopperIcon kind={tree.topper} className="h-14 w-14" />
         </button>
         {tree.cards.map((c) => {
-          const [x, y] = pointOnTree(tree.style, c.pos);
+          const [x, y] = pointOnTree(shape, c.pos);
           const type = typeOf(tree, c.category, lang);
           const label = role === 'received' && !progress.opened.includes(c.id) ? t(`A surprise from ${c.from || '♥'}`, `Bất ngờ từ ${c.from || '♥'}`) : c.title;
           return (

@@ -9,6 +9,7 @@ import { addEnvironment, buildHanging, buildLights, buildScenery, buildTopper, d
 import { createComposer } from './postfx';
 import { lightColors, ornamentColors } from '../lib/colors';
 import { typeColors } from '../lib/cardTypes';
+import { silhouetteOf } from '../lib/archetypes';
 
 export interface Hover { id: string | 'topper'; x: number; y: number }
 export interface CameraCommand { type: 'in' | 'out' | 'reset'; n: number }
@@ -40,10 +41,11 @@ function Content(props: SceneProps) {
   const { gl, scene, camera, size } = useThree();
 
   const balls = ornamentColors(tree), bulbs = lightColors(tree), foliage = tree.colors?.foliage;
+  const shape = silhouetteOf(tree);
   // keyed by value, so dragging a colour slider rebuilds only the part it changes
-  const scenery = useMemo(() => buildScenery(tree.style, balls, tree.decor, foliage), [tree.style, balls.join(), tree.decor, foliage]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lights = useMemo(() => buildLights(tree.style, bulbs), [tree.style, bulbs.join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hanging = useMemo(() => buildHanging(tree.style, tree.cards, typeColors(tree)), [tree.style, tree.cards, tree.cardTypes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const scenery = useMemo(() => buildScenery(shape, balls, tree.decor, foliage), [shape, balls.join(), tree.decor, foliage]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lights = useMemo(() => buildLights(shape, bulbs), [shape, bulbs.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hanging = useMemo(() => buildHanging(shape, tree.cards, typeColors(tree)), [shape, tree.cards, tree.cardTypes]); // eslint-disable-line react-hooks/exhaustive-deps
   const topper = useMemo(() => buildTopper(tree.topper, locked), [tree.topper, locked]);
   useEffect(() => () => dispose(scenery.group), [scenery]);
   useEffect(() => () => dispose(lights.object), [lights]);
@@ -208,7 +210,7 @@ function Content(props: SceneProps) {
         onClick={(e) => { if (isClick(e)) props.onSurface?.(posFromPoint(e.point.x, e.point.y, e.point.z)); }}
         onPointerMove={(e) => e.stopPropagation()}
       >
-        <cylinderGeometry args={[hullRadius(tree.style, 1), hullRadius(tree.style, 0), bodyH, 24, 1, true]} />
+        <cylinderGeometry args={[hullRadius(shape, 1), hullRadius(shape, 0), bodyH, 24, 1, true]} />
         <meshBasicMaterial visible={false} />
       </mesh>
     </>

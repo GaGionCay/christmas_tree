@@ -1,5 +1,6 @@
 import type { Card, Category, Lang, Shape, Tree, TreeColors } from '../types.js';
 import { freeSpot } from '../lib/layout.js';
+import { silhouetteOf } from '../lib/archetypes.js';
 import { uid } from '../lib/id.js';
 
 type Pair = [en: string, vi: string];
@@ -9,7 +10,8 @@ export interface Template {
   id: string;
   name: Pair;
   blurb: Pair;
-  look: Pick<Tree, 'style' | 'palette' | 'lights' | 'topper' | 'decor'>;
+  /** A template without an archetype makes a classic pine. */
+  look: Pick<Tree, 'style' | 'palette' | 'lights' | 'topper' | 'decor'> & Partial<Pick<Tree, 'archetype'>>;
   /** Exact colours (generated templates); they win over the presets. */
   colors?: TreeColors;
   /** How memory cards hang in this theme. */
@@ -176,7 +178,7 @@ export const TEMPLATES: Template[] = [
   },
 ];
 
-export function starterCards(tpl: Template, lang: Lang, from: string, style = tpl.look.style): Card[] {
+export function starterCards(tpl: Template, lang: Lang, from: string, silhouette = silhouetteOf(tpl.look)): Card[] {
   const i = lang === 'vi' ? 1 : 0;
   const cards: Card[] = [];
   for (const s of tpl.starters) {
@@ -188,7 +190,7 @@ export function starterCards(tpl: Template, lang: Lang, from: string, style = tp
       message: s.message[i],
       from,
       date: '',
-      pos: freeSpot(style, cards.map((c) => c.pos)),
+      pos: freeSpot(silhouette, cards.map((c) => c.pos)),
       invite: s.category === 'invite' ? { time: '', location: '', slots: (s.slots ?? []).map((p) => p[i]) } : undefined,
       placeholder: true,
     });
@@ -201,9 +203,9 @@ export function starterCards(tpl: Template, lang: Lang, from: string, style = tp
  * With it, the tree takes the whole look and the theme's starter cards.
  */
 export function applyTemplate(tree: Tree, tpl: Template, replaceCards: boolean, lang: Lang): Tree {
-  const { style, palette, lights, topper, decor } = tpl.look;
+  const { archetype = 'classic_pine', style, palette, lights, topper, decor } = tpl.look;
   // without colours of its own, a template's presets must not stay hidden behind hand-picked ones
-  const styled: Tree = { ...tree, style, palette, lights, topper, colors: tpl.colors && { ...tpl.colors } };
+  const styled: Tree = { ...tree, archetype, style, palette, lights, topper, colors: tpl.colors && { ...tpl.colors } };
   return replaceCards ? { ...styled, decor: [...decor], cards: starterCards(tpl, lang, tree.fromName) } : styled;
 }
 
@@ -220,6 +222,7 @@ export function emptyTree(lang: Lang): Tree {
     title: lang === 'vi' ? 'Cây mới của mình' : 'My new tree',
     forName: '',
     fromName: '',
+    archetype: 'classic_pine',
     style: 'pine',
     palette: 'classic',
     lights: 'warm',

@@ -13,6 +13,7 @@ export interface TreeMeta {
   title: string;
   fromName: string;
   forName: string;
+  archetype?: Tree['archetype'];
   style: Tree['style'];
   palette: Tree['palette'];
   lights: Tree['lights'];
@@ -113,7 +114,7 @@ const writeIndex = (list: TreeMeta[]) => localStorage.setItem(INDEX_KEY, JSON.st
 
 const metaOf = ({ tree, role, savedAt }: TreeRecord): TreeMeta => ({
   id: tree.id, title: tree.title, fromName: tree.fromName, forName: tree.forName,
-  style: tree.style, palette: tree.palette, lights: tree.lights, colors: tree.colors, topper: tree.topper,
+  archetype: tree.archetype, style: tree.style, palette: tree.palette, lights: tree.lights, colors: tree.colors, topper: tree.topper,
   cardCount: tree.cards.length, role, savedAt,
 });
 

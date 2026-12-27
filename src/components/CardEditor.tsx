@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useStore } from '../store';
 import type { Card, Category, Shape } from '../types';
 import { freeSpot } from '../lib/layout';
+import { silhouetteOf } from '../lib/archetypes';
 import { uid } from '../lib/id';
 import { MAX_FILE_BYTES, fileToImage } from '../lib/media';
 import { safeImage } from '../lib/share';
@@ -57,7 +58,7 @@ export default function CardEditor({ card, category = 'wish', onSaved, onCancel 
       id,
       invite: f.category === 'invite' ? { ...f.invite, slots: f.invite.slots.map((s) => s.trim()).filter(Boolean).slice(0, 8) } : undefined,
       title: f.title.trim(),
-      pos: card?.pos ?? freeSpot(tree.style, tree.cards.map((c) => c.pos)),
+      pos: card?.pos ?? freeSpot(silhouetteOf(tree), tree.cards.map((c) => c.pos)),
     });
     onSaved(id);
   };

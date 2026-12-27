@@ -1,5 +1,6 @@
 /** Colour presets and the maths that turns one chosen colour into the shades a tree needs. Plain TS, no three.js. */
 import type { LightColor, Palette, Tree, TreeStyle } from '../types';
+import { ARCHETYPES } from './archetypes';
 
 export const PALETTES: Record<Palette, string[]> = {
   classic: ['#c8102e', '#d4a017', '#1f7a4d', '#e8e8e8'],
@@ -64,8 +65,9 @@ export function foliageShades(style: TreeStyle, custom?: string): string[] {
   return style === 'frosted' ? ['#2f6b62', '#4d8a86', ...snow] : ['#0f5132', '#146c43', '#1b7f4f', '#0b3d2a'];
 }
 /** A single tone for the flat drawings. */
-export const foliageColor = (t: Pick<Tree, 'style' | 'colors'>) =>
-  t.colors?.foliage ?? (t.style === 'wood' ? '#b98a5e' : t.style === 'frosted' ? '#4d8a86' : '#146c43');
+export const foliageColor = (t: Pick<Tree, 'style' | 'colors'> & Partial<Pick<Tree, 'archetype'>>) =>
+  t.colors?.foliage ?? (t.archetype && t.archetype !== 'classic_pine' ? ARCHETYPES[t.archetype].colors.foliage
+    : t.style === 'wood' ? '#b98a5e' : t.style === 'frosted' ? '#4d8a86' : '#146c43');
 
 export const lightColors = (t: Look): string[] =>
   t.colors?.lights ? [t.colors.lights, shade(t.colors.lights, 6, 0.18)] : LIGHTS[t.lights];

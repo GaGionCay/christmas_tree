@@ -7,8 +7,10 @@ export interface TreeColors { foliage?: string; lights?: string; ornaments?: str
 export type Shape = 'ornament' | 'gift' | 'star' | 'envelope' | 'polaroid';
 export type TreeStyle = 'pine' | 'frosted' | 'wood' | 'slim' | 'tiered';
 export type Palette = 'classic' | 'champagne' | 'pastel' | 'frost' | 'amber' | 'rose';
+/** The kind of tree. `style` picks the silhouette of a classic pine. */
+export type Archetype = 'classic_pine' | 'mechanical_gear' | 'pastry_cake' | 'candy_spiral' | 'minimal_bonsai' | 'aurora_crystal';
 export type LightColor = 'warm' | 'multi' | 'ice' | 'rose' | 'amber' | 'tealrose';
-export type Topper = 'star' | 'heart' | 'snowflake' | 'angel' | 'bow' | 'moon' | 'bell';
+export type Topper = 'star' | 'heart' | 'snowflake' | 'angel' | 'bow' | 'moon' | 'bell' | 'gear' | 'cherry' | 'crystal';
 export type Decor = 'baubles' | 'ribbons' | 'gifts' | 'snowflakes';
 /** What a recipient may do with a received tree. */
 export type EditMode = 'view' | 'collaborative';
@@ -51,6 +53,7 @@ export interface Tree {
   title: string;
   forName: string;
   fromName: string;
+  archetype: Archetype;
   style: TreeStyle;
   palette: Palette;
   lights: LightColor;

@@ -40,6 +40,8 @@ The app has two spaces, switched with the tabs at the top. The sidebar keeps a s
 
 **Look:** *Build Tree → Lights & decorations* has presets plus a hue slider, colour picker and hex field for the foliage, the fairy lights and the ornaments, and a choice of toppers (star, crystal snowflake, angel, ribbon bow, crescent moon, bell, heart).
 
+**Tree kinds:** classic pine (with its five silhouettes), gear machine, tiered cake, candy swirl, minimal bonsai and aurora crystal, each with its own body, materials and ornaments. Change it in *Build Tree → Lights & decorations*. AI generation picks one from your description; if the model answers with none, an unknown one or plain pine, words such as *cơ khí*, *robot*, *bánh kem* or *cake* decide. Trees saved earlier stay classic pines.
+
 **Card types:** memories, wishes and invites are built in. Add your own (name, icon, colour) in *Build Tree → Card Types* or from the card form. They belong to the tree, so they travel in links and JSON. Deleting a type that is in use asks where to move its cards. Single cards (memory, wish, invite or your own type, with optional photo) are added, edited, reordered and placed in *Build Tree → Cards on Tree*. Voucher cards from older versions are turned into wishes when loaded.
 
 The topper stays locked until every card has been opened, then reveals the finale: a summary of all the cards, each of which opens again from there.

@@ -2,6 +2,7 @@ import type { Card, CardType, Decor, Tree, TreeColors } from '../types';
 import { BUILTIN_TYPES, MAX_CARD_TYPES, isBuiltin } from './cardTypes';
 import { isHex } from './colors';
 import { TOPPERS } from './toppers';
+import { ARCHETYPE_IDS, silhouetteOf } from './archetypes';
 import { clamp, freeSpot } from './layout';
 import { uid } from './id';
 import { BUNDLED_PHOTOS } from './photos';
@@ -59,6 +60,8 @@ export function sanitizeTree(input: unknown): Tree {
   if (!Array.isArray(t.cards)) throw new Error('Not a MerryConnect tree file');
   if (typeof t.version === 'number' && t.version > 2) throw new Error('This tree was made with a newer version of MerryConnect');
   const style = oneOf(t.style, ['pine', 'frosted', 'wood', 'slim', 'tiered'] as const, 'pine');
+  // trees saved before there were archetypes are classic pines
+  const archetype = oneOf(t.archetype, ARCHETYPE_IDS, 'classic_pine');
   const cardTypes = cardTypesOf(t.cardTypes);
   const cards: Card[] = [];
   const ids = new Set<string>();
@@ -71,7 +74,7 @@ export function sanitizeTree(input: unknown): Tree {
     const pos =
       Number.isFinite(p.h) && Number.isFinite(p.a)
         ? { h: clamp(p.h as number, 0.02, 0.86), a: p.a as number }
-        : freeSpot(style, cards.map((x) => x.pos));
+        : freeSpot(silhouetteOf({ style, archetype }), cards.map((x) => x.pos));
     let alt: Card['alt'];
     if (c.alt) {
       const a = obj(c.alt);
@@ -113,6 +116,7 @@ export function sanitizeTree(input: unknown): Tree {
     title: str(t.title, 60, 'Our Christmas Tree'),
     forName: str(t.forName, 40),
     fromName: str(t.fromName, 40),
+    archetype,
     style,
     palette: oneOf(t.palette, ['classic', 'champagne', 'pastel', 'frost', 'amber', 'rose'] as const, 'classic'),
     lights: oneOf(t.lights, ['warm', 'multi', 'ice', 'rose', 'amber', 'tealrose'] as const, 'warm'),
@@ -224,7 +228,7 @@ export function mergeTrees(mine: Tree, incoming: Tree): Tree {
       const keep = old.image && (!c.image || c.imageOf === fingerprint(old.image));
       map.set(c.id, keep ? { ...c, image: old.image, imageOf: old.imageOf, imageOmitted: undefined } : c);
     }
-    else map.set(c.id, { ...c, pos: freeSpot(mine.style, [...map.values()].map((x) => x.pos)) });
+    else map.set(c.id, { ...c, pos: freeSpot(silhouetteOf(mine), [...map.values()].map((x) => x.pos)) });
   }
   const types = new Map([...mine.cardTypes, ...incoming.cardTypes].map((x) => [x.id, x]));
   return { ...mine, cardTypes: [...types.values()].slice(0, MAX_CARD_TYPES), cards: [...map.values()].slice(0, 60) };
