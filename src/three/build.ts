@@ -84,8 +84,10 @@ export function addEnvironment(scene: THREE.Scene) {
   key.position.set(3, 6, 5);
   const rim = new THREE.DirectionalLight('#6f9cff', 1.1);
   rim.position.set(-5, 3, -4);
-  const warm = new THREE.PointLight('#ffb45c', 7, 9, 1.5);
-  warm.position.set(0, 1.2, 2.4);
+  // a warm glow from the front. Not a point light: cards and the wider trees reach to within a few
+  // centimetres of where it stood, and burnt out to white there, read cards included
+  const warm = new THREE.DirectionalLight('#ffb45c', 0.9);
+  warm.position.set(0, 1.2, 4);
   scene.add(key, rim, warm);
 }
 

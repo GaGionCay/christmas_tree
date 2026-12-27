@@ -2,7 +2,7 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { seedTree } from '../data/seed';
-import { buildHanging, dispose } from '../three/build';
+import { addEnvironment, buildHanging, dispose } from '../three/build';
 
 // jsdom has no 2D canvas; the glow texture only needs these calls
 const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
@@ -97,5 +97,15 @@ describe('every card shape', () => {
     expect(values(1)).toEqual(other);
     expect(materials(0).some((m) => materials(1).includes(m))).toBe(false);
     dispose(pair.group);
+  });
+});
+
+describe('scene lights', () => {
+  // cards hang anywhere on any silhouette: a light with a position would burn out the ones beside it
+  it('lights the tree without point or spot lights, so a read card cannot be burnt out', () => {
+    const scene = new THREE.Scene();
+    addEnvironment(scene);
+    expect(scene.children.length).toBeGreaterThan(0);
+    expect(scene.children.filter((o) => o instanceof THREE.PointLight || o instanceof THREE.SpotLight)).toEqual([]);
   });
 });
