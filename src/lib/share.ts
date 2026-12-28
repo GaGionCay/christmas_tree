@@ -129,6 +129,7 @@ export function sanitizeTree(input: unknown): Tree {
     });
   }
   const gifts = giftsOf(t.gifts);
+  const occasion = t.occasion === 'newyear' || t.occasion === 'tet' ? t.occasion : undefined;
   return {
     version: 2,
     id: str(t.id, 40) || uid(),
@@ -147,6 +148,7 @@ export function sanitizeTree(input: unknown): Tree {
     editMode: oneOf(t.editMode, ['view', 'collaborative'] as const, 'collaborative'),
     finaleMessage: str(t.finaleMessage, 2000),
     note: str(t.note, 200) || undefined,
+    ...(occasion && { occasion }),
     ...(gifts && { gifts }),
     cards,
   };

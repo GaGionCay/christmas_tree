@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import type { SceneProps } from '../three/TreeScene';
 import { BOTTOM_Y, TOP_Y, pointOnTree } from '../lib/layout';
 import { foliageColor, lightColors, ornamentColors } from '../lib/colors';
@@ -9,9 +9,10 @@ import { flatShapes, flatTones, hasPot, isPine } from '../lib/flat';
 import { GIFT_SLOTS, giftAt } from '../lib/gifts';
 import TopperIcon from './TopperIcon';
 import { useStore } from '../store';
+import { watchTaps } from '../lib/tap';
 
 /** Fallback for browsers without WebGL: same card positions, projected flat. */
-export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopper, onGift }: SceneProps) {
+export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopper, onGift, onSky }: SceneProps) {
   const { t, lang, role, progress } = useStore();
   const W = 500, H = 620;
   const px = (x: number) => W / 2 + x * 100;
@@ -21,10 +22,19 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
   const topper = TOPPERS.find((x) => x.id === tree.topper)!;
   const shape = silhouetteOf(tree);
   const wide = shape === 'slim' ? 0.68 : 1;
+  const root = useRef<HTMLDivElement>(null);
+  const sky = useRef(onSky);
+  sky.current = onSky;
+  // only the bare background is sky: the drawing and the buttons on it are not
+  useEffect(() => watchTaps(root.current!, (e) => {
+    if (!sky.current || !(e.target as Element).hasAttribute('data-sky')) return;
+    const rect = root.current!.getBoundingClientRect();
+    sky.current(e.clientX - rect.left, e.clientY - rect.top);
+  }), []);
   return (
-    <div className="flex h-full items-center justify-center p-4">
-      <div className="relative h-full max-h-[620px]" style={{ aspectRatio: `${W}/${H}`, maxWidth: '100%' }}>
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-full w-full">
+    <div ref={root} data-sky className="flex h-full items-center justify-center p-4">
+      <div data-sky className="relative h-full max-h-[620px]" style={{ aspectRatio: `${W}/${H}`, maxWidth: '100%' }}>
+        <svg data-sky viewBox={`0 0 ${W} ${H}`} className="h-full w-full">
           {isPine(shape) ? [0, 1, 2, 3].map((i) => (
             <polygon key={i} fill={fill} opacity={view.openMode ? 0.4 : 0.92}
               points={`${px((-2 + i * 0.4) * wide)},${py(0.6 + i)} ${px((2 - i * 0.4) * wide)},${py(0.6 + i)} ${px(0)},${py(2.3 + i * 0.9)}`} />

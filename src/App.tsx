@@ -14,11 +14,13 @@ import MyTreeEmpty from './components/MyTreeEmpty';
 import LibraryPanel from './components/LibraryPanel';
 import ShareModal from './components/ShareModal';
 import { TemplateGrid } from './components/TemplateGallery';
-import { audioEngine } from './services/audioEngine';
+import { audioEngine, videoShown } from './services/audioEngine';
 import type { CameraCommand } from './three/TreeScene';
 import Sidebar, { type View } from './components/Sidebar';
 import Stage from './components/Stage';
-import Snow from './components/Snow';
+import Particles from './components/Particles';
+import Fireworks, { type FireworksHandle } from './components/Fireworks';
+import { occasionLook, skyGradient } from './lib/occasion';
 import BuildPanel from './components/BuildPanel';
 import CardsPanel, { type CardsTab } from './components/CardsPanel';
 import CardEditor from './components/CardEditor';
@@ -32,7 +34,7 @@ import Finale from './components/Finale';
 import RenderDialog from './components/RenderDialog';
 import { Modal } from './components/ui';
 import UnsavedDialog from './components/UnsavedDialog';
-import { stageRules, type StageMode } from './lib/interaction';
+import { skyLaunches, stageRules, type StageMode } from './lib/interaction';
 
 export default function App() {
   const { t, lang, tree, role, canEdit, partner, progress, setTree, openTree, switchTab, saveToLibrary, hasUnsavedChanges, deleteTree, storageError, mineEmpty } = useStore();
@@ -40,6 +42,8 @@ export default function App() {
   const empty = gift && !partner;
   const fresh = !gift && mineEmpty;
   const audioError = useSyncExternalStore(audioEngine.subscribe, () => audioEngine.getSnapshot().error);
+  const video = useSyncExternalStore(audioEngine.subscribe, () => videoShown(audioEngine.getSnapshot()));
+  const fireworks = useRef<FireworksHandle>(null);
   const [view, setView] = useState<View>('explore');
   const [openMode, setOpenMode] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -359,6 +363,8 @@ export default function App() {
         </div>
         {linkError && <LinkErrorBanner error={linkError} onImport={(next) => void receive(next, true)} onDismiss={() => { setLinkError(null); switchTab('mine'); }} />}
         <div role="tabpanel" className="relative min-h-0 flex-1 overflow-hidden">
+        {/* the occasion's sky, behind everything; a video backdrop takes its place */}
+        {!empty && !fresh && tree.occasion && !video && <div aria-hidden className="absolute inset-0" style={{ background: skyGradient(tree.occasion) }} />}
         {empty ? <PartnerEmpty onImport={(next) => void receive(next)} /> : fresh ? <MyTreeEmpty onNew={() => void newTree()} onTemplates={() => setBrowsing(true)} /> : (
         <>
         {/* side panels shrink the stage so the tree and its gift boxes stay visible and tappable while editing */}
@@ -367,7 +373,17 @@ export default function App() {
           view={{ opened: new Set(progress.opened), openMode, focusId: view === 'cards' ? focusId ?? selectedId : focusId, hoverId: null }}
           onDrag={rules.drag ? (id, pos) => { pickCard(id); placeCard(id, pos); } : undefined}
           onCard={onCard} onTopper={onTopper} onGift={onGift}
-          onSurface={rules.place ? (pos) => placeCard(selectedId!, pos) : undefined} />
+          onSurface={rules.place ? (pos) => placeCard(selectedId!, pos) : undefined}
+          onSky={skyLaunches({ occasion: tree.occasion, view, canEdit, mode: stageMode }) ? (x, y) => fireworks.current?.launch(x, y) : undefined} />
+        {tree.occasion && (
+          <>
+            <Fireworks key={space} ref={fireworks} colors={occasionLook(tree.occasion).fireworks} />
+            {/* halfway down the side, clear of the header, the gift banner and the footer at every size */}
+            <button type="button" className="btn glass absolute right-2 top-1/2 z-10 -translate-y-1/2" onClick={() => fireworks.current?.volley()} aria-label={t('Firework Show', 'Bắn pháo hoa')}>
+              🎆 <span className="max-md:hidden">{t('Firework Show', 'Bắn pháo hoa')}</span>
+            </button>
+          </>
+        )}
         {/* in Build Tree the second mode is for gift boxes, so it is only offered when there are some */}
         {docked && canEdit && (view === 'cards' || tree.decor.includes('gifts')) && (
           <div role="group" aria-label={t('Tapping the tree', 'Khi chạm vào cây')} className="glass absolute left-2 top-1 z-10 flex gap-1 rounded-2xl p-1 sm:top-[4.5rem] short:top-14">
@@ -383,7 +399,7 @@ export default function App() {
           </div>
         )}
         </div>
-        <Snow />
+        <Particles occasion={tree.occasion} />
 
         <header className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-2 p-3">
           <div className="min-w-0 flex-1">

@@ -67,3 +67,27 @@ describe('playback', () => {
     expect(audioEngine.getSnapshot()).toMatchObject({ playing: false, error: '' });
   });
 });
+
+describe('firework sound', () => {
+  it('plays only while audio is on and not muted', async () => {
+    const started = vi.fn();
+    const param = { value: 0, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} };
+    const node = () => ({ gain: param, frequency: param, type: '', buffer: null, loop: false, connect: (to: unknown) => to, start: started, stop: () => {} });
+    vi.stubGlobal('AudioContext', class {
+      currentTime = 0; sampleRate = 100; destination = {};
+      createGain = node; createBiquadFilter = node; createOscillator = node; createBufferSource = node;
+      createBuffer = () => ({ getChannelData: () => new Float32Array(400) });
+      resume = () => Promise.resolve(); suspend = () => Promise.resolve();
+    });
+    const booms = () => { started.mockClear(); audioEngine.boom(); return started.mock.calls.length; };
+    expect(booms()).toBe(0); // nothing was started yet
+    await audioEngine.toggle();
+    expect(booms()).toBe(2);
+    audioEngine.set({ muted: true });
+    expect(booms()).toBe(0);
+    audioEngine.set({ muted: false });
+    await audioEngine.toggle();
+    expect(booms()).toBe(0);
+    vi.unstubAllGlobals();
+  });
+});

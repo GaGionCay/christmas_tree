@@ -10,6 +10,7 @@ import { TOPPER_PATHS } from '../lib/toppers';
 import { typeColors } from '../lib/cardTypes';
 import { ARCHETYPES, silhouetteOf } from '../lib/archetypes';
 import { flatShapes, flatTones, hasPot, isPine } from '../lib/flat';
+import { occasionLook } from '../lib/occasion';
 
 export type Angle = 'front' | 'threeQuarter' | 'hero' | 'closeup';
 export interface SnapshotOptions { angle: Angle; frame: boolean; unlocked: boolean; photos?: boolean }
@@ -63,7 +64,7 @@ export async function renderLocalSnapshot(tree: Tree, opts: SnapshotOptions): Pr
   gl.setSize(W, H, false);
   gl.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
-  scene.background = skyTexture();
+  scene.background = skyTexture(tree.occasion);
   addEnvironment(scene);
   const scenery = buildScenery(silhouetteOf(tree), ornamentColors(tree), tree.decor, tree.colors?.foliage);
   const lights = buildLights(silhouetteOf(tree), lightColors(tree));
@@ -103,7 +104,8 @@ export async function renderFlatSnapshot(tree: Tree, frame: boolean): Promise<Bl
   c.width = W; c.height = H;
   const ctx = c.getContext('2d')!;
   const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#0b1324'); sky.addColorStop(1, '#132238');
+  const [top, middle] = occasionLook(tree.occasion).sky;
+  sky.addColorStop(0, top); sky.addColorStop(1, middle);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
   const px = (x: number) => W / 2 + x * 300;

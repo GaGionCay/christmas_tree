@@ -8,7 +8,7 @@ import TemplateActions from './TemplateActions';
 import AiTemplate from './AiTemplate';
 
 /** Two themes may share a silhouette and palette, so the whole look identifies one. */
-const lookKey = (l: Template['look'], c?: Template['colors']) => [l.archetype ?? 'classic_pine', l.style, l.palette, l.lights, l.topper, c?.foliage, c?.lights, c?.ornaments].join();
+const lookKey = (l: Template['look'], c?: Template['colors']) => [l.archetype ?? 'classic_pine', l.style, l.palette, l.lights, l.topper, l.occasion, c?.foliage, c?.lights, c?.ornaments].join();
 
 export function TemplateGrid({ onPick, items = TEMPLATES, selected, active }: {
   onPick: (t: Template) => void;

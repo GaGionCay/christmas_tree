@@ -262,6 +262,7 @@ export function toTemplate(g: GeneratedTemplate, id: string): Template {
     look: { archetype: g.archetype, style: g.silhouette, palette: 'classic', lights: g.lighting, topper: g.topper, decor: ['baubles', 'gifts'] },
     colors: { foliage: g.foliageColor, lights: g.lightColor, ornaments: g.accentColor },
     memoryShape: 'polaroid',
+    keepsOccasion: true,
     title: g.treeTitle,
     cardTypes: g.customCardTypes,
     addsCards: !!g.cards,

@@ -66,6 +66,7 @@ class AudioEngine {
   private listeners = new Set<() => void>();
   private ctx?: AudioContext;
   private master?: GainNode;
+  private noise?: AudioBuffer;
   private buses = {} as Record<'pad' | 'chimes' | 'fireplace' | 'snowfall', GainNode>;
   private timer = 0;
   private nextChord = 0;
@@ -148,6 +149,7 @@ class AudioEngine {
     }
     const noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
     const crackle = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
+    this.noise = noise;
     const n = noise.getChannelData(0);
     const c = crackle.getChannelData(0);
     let burst = 0;
@@ -237,6 +239,26 @@ class AudioEngine {
     if (!this.ctx || !this.state.playing || !this.master) return;
     const notes = big ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568] : [783.99, 1046.5];
     notes.forEach((f, i) => this.tone(f, this.ctx!.currentTime + i * 0.11, 1.6, 0.14, this.master!));
+  }
+
+  /** A firework: a low thump and a fading rush of noise. Silent unless the user started audio and has not muted it. */
+  boom() {
+    const { ctx, master, noise } = this;
+    if (!ctx || !master || !noise || !this.state.playing || this.state.muted) return;
+    const at = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    src.buffer = noise;
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1800, at);
+    filter.frequency.exponentialRampToValueAtTime(200, at + 0.8);
+    gain.gain.setValueAtTime(0.35, at);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.9);
+    src.connect(filter).connect(gain).connect(master);
+    src.start(at, Math.random() * 3);
+    src.stop(at + 1);
+    this.tone(85, at, 0.45, 0.25, master);
   }
 
   dispose() { clearInterval(this.timer); void this.ctx?.close(); this.element?.pause(); this.element?.remove(); }

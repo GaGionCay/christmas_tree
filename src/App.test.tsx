@@ -1496,3 +1496,63 @@ describe('the tree stays interactive beside Build Tree and Edit Cards', () => {
     await screen.findByRole('region', { name: 'Sửa thiệp' });
   });
 });
+
+describe('occasions and fireworks', () => {
+  const click = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
+  const save = () => new Promise((r) => setTimeout(r, 350));
+  const mine = async () => (await treeStorage.loadDraft('mine'))!.tree;
+  const show = () => screen.queryByRole('button', { name: 'Bắn pháo hoa' });
+  const tap = (el: Element, to = 10) => {
+    fireEvent.pointerDown(el, { pointerId: 1, button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerUp(el, { pointerId: 1, button: 0, clientX: to, clientY: 10 });
+  };
+  const sky = () => document.querySelector('[data-sky]')!;
+  const newYear = async () => {
+    await treeStorage.saveDraft({ ...seedTree('vi'), decor: ['gifts'] }, 'mine');
+    await visit();
+    click(/Trang trí cây/);
+    click('🎆 Năm mới');
+    return vi.spyOn(audioEngine, 'boom').mockImplementation(() => {});
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it('has no fireworks on a Noel tree', async () => {
+    const boom = vi.spyOn(audioEngine, 'boom');
+    await visit();
+    expect(show()).toBeNull();
+    tap(sky());
+    expect(boom).not.toHaveBeenCalled();
+  });
+
+  it('switches the occasion, keeping the cards, and back to Noel leaves no trace', async () => {
+    await newYear();
+    await save();
+    expect((await mine()).occasion).toBe('newyear');
+    expect((await mine()).cards).toHaveLength(9);
+    expect(show()).toBeTruthy();
+    click('🎄 Noel');
+    await save();
+    expect('occasion' in (await mine())).toBe(false);
+    expect(show()).toBeNull();
+  });
+
+  it('launches from the button and from a tap on the sky, not from a drag, a card or a gift box', async () => {
+    const boom = await newYear();
+    click('Bắn pháo hoa');
+    expect(boom).toHaveBeenCalledTimes(1);
+    tap(sky());
+    expect(boom).toHaveBeenCalledTimes(2);
+    tap(sky(), 80);
+    tap(screen.getByRole('button', { name: seedTree('vi').cards[0].title }));
+    tap(screen.getByRole('button', { name: /Mở hộp quà 1/ }));
+    tap(document.querySelector('svg polygon')!);
+    expect(boom).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the sky quiet while boxes are being edited', async () => {
+    const boom = await newYear();
+    click(/Chỉnh hộp/);
+    tap(sky());
+    expect(boom).not.toHaveBeenCalled();
+  });
+});

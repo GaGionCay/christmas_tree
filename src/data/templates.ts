@@ -14,7 +14,9 @@ export interface Template {
   name: Pair;
   blurb: Pair;
   /** A template without an archetype makes a classic pine. */
-  look: Pick<Tree, 'style' | 'palette' | 'lights' | 'topper' | 'decor'> & Partial<Pick<Tree, 'archetype'>>;
+  look: Pick<Tree, 'style' | 'palette' | 'lights' | 'topper' | 'decor'> & Partial<Pick<Tree, 'archetype' | 'occasion'>>;
+  /** A template that says nothing about the occasion (generated ones) leaves the tree's as it is. */
+  keepsOccasion?: boolean;
   /** Exact colours (generated templates); they win over the presets. */
   colors?: TreeColors;
   /** How memory cards hang in this theme. */
@@ -178,6 +180,20 @@ export const TEMPLATES: Template[] = [
     ],
   },
   {
+    id: 'newyear',
+    name: ['New Year Countdown', 'Đếm ngược năm mới'],
+    blurb: ['Midnight sky, gold confetti, fireworks', 'Trời nửa đêm, kim tuyến vàng, pháo hoa'],
+    look: { style: 'tiered', palette: 'champagne', lights: 'multi', topper: 'star', decor: ['baubles', 'ribbons', 'gifts'], occasion: 'newyear' },
+    colors: { foliage: '#1d4a63' },
+    memoryShape: 'polaroid',
+    starters: [
+      card('memory', 'polaroid', ['Our best moment this year', 'Khoảnh khắc đẹp nhất năm nay'], ['The one you would live again…', 'Khoảnh khắc mình muốn được sống lại…']),
+      card('wish', 'star', ['My wish for your new year', 'Lời chúc năm mới'], ['What do you hope the new year brings them?', 'Mình mong năm mới mang đến cho người ấy điều gì?']),
+      card('wish', 'envelope', ['One thing to do together', 'Một điều mình làm cùng nhau'], ['A promise for the two of you…', 'Một lời hẹn cho hai đứa…']),
+      date(['Count down with me?', 'Cùng đếm ngược với mình nha?'], ['Ten, nine, eight… right next to you.', 'Mười, chín, tám… ngay bên cạnh bạn.'], ['New Year’s Eve', 'Đêm giao thừa'], ['New Year’s Day', 'Ngày đầu năm']),
+    ],
+  },
+  {
     id: 'gratitude',
     name: ['Year-End Gratitude', 'Cảm ơn cuối năm'],
     blurb: ['Classic pine, many colours, thank-you notes', 'Thông cổ điển, đèn nhiều màu, lời cảm ơn'],
@@ -241,6 +257,10 @@ function restyle(tree: Tree, tpl: Template, replaceCards: boolean, lang: Lang): 
   const { archetype = 'classic_pine', style, palette, lights, topper, decor } = tpl.look;
   // without colours of its own, a template's presets must not stay hidden behind hand-picked ones
   const styled: Tree = { ...tree, archetype, style, palette, lights, topper, colors: tpl.colors && { ...tpl.colors } };
+  if (!tpl.keepsOccasion) {
+    if (tpl.look.occasion) styled.occasion = tpl.look.occasion;
+    else delete styled.occasion;
+  }
   if (tpl.title && isDefaultTitle(tree.title)) styled.title = tpl.title;
   if (replaceCards) return hang({ ...styled, decor: [...decor], cards: [] }, tpl, starterCards(tpl, lang, tree.fromName));
   if (!tpl.addsCards) return styled;

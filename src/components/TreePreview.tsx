@@ -3,10 +3,11 @@ import { BOTTOM_Y, TOP_Y, pointOnTree, radiusAt, yAt } from '../lib/layout';
 import { foliageColor, lightColors, ornamentColors } from '../lib/colors';
 import { TOPPER_PATHS } from '../lib/toppers';
 import { silhouetteOf } from '../lib/archetypes';
+import { occasionLook } from '../lib/occasion';
 import { flatShapes, flatTones, hasPot, isPine } from '../lib/flat';
 
 /** Small flat drawing of a tree's look, for template and library cards. */
-export default function TreePreview({ archetype, style, palette, lights, colors: custom, topper = 'star', className }: Pick<Tree, 'style' | 'palette' | 'lights' | 'colors'> & { archetype?: Tree['archetype']; topper?: Tree['topper']; className?: string }) {
+export default function TreePreview({ archetype, style, palette, lights, colors: custom, topper = 'star', occasion, className }: Pick<Tree, 'style' | 'palette' | 'lights' | 'colors'> & { archetype?: Tree['archetype']; topper?: Tree['topper']; occasion?: Tree['occasion']; className?: string }) {
   const shape = silhouetteOf({ archetype, style });
   const px = (x: number) => 50 + x * 19;
   const py = (y: number) => 108 - y * 19;
@@ -17,7 +18,7 @@ export default function TreePreview({ archetype, style, palette, lights, colors:
   const colors = ornamentColors(look), bulbs = lightColors(look);
   return (
     <svg viewBox="0 0 100 112" className={className} aria-hidden>
-      <rect width="100" height="112" rx="10" fill="#101d33" />
+      <rect width="100" height="112" rx="10" fill={occasion ? occasionLook(occasion).sky[1] : '#101d33'} />
       {hasPot(shape) && <rect x="42" y={py(BOTTOM_Y)} width="16" height="11" rx="2" fill="#7a1f2b" />}
       {!isPine(shape)
         ? flatShapes(shape, px, py).map((s, i) => <path key={i} d={s.d} fill={flatTones(foliageColor(look), colors[0])[s.fill]} />)

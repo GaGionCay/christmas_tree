@@ -10,6 +10,7 @@ import { createComposer } from './postfx';
 import { lightColors, ornamentColors } from '../lib/colors';
 import { typeColors } from '../lib/cardTypes';
 import { silhouetteOf } from '../lib/archetypes';
+import { watchTaps } from '../lib/tap';
 
 export interface Hover { id: string | 'topper'; x: number; y: number }
 export interface CameraCommand { type: 'in' | 'out' | 'reset'; n: number }
@@ -28,6 +29,8 @@ export interface SceneProps {
   scope: string;
   onGift: (slot: number) => void;
   onSurface?: (pos: TreePos) => void;
+  /** Present while taps on the empty sky do something; in CSS pixels of the stage. */
+  onSky?: (x: number, y: number) => void;
   /** Present in Build mode: cards can be dragged across the tree. */
   onDrag?: (id: string, pos: TreePos) => void;
   onLost: () => void;
@@ -73,10 +76,22 @@ function Content(props: SceneProps) {
   const video = useSyncExternalStore(audioEngine.subscribe, () => videoShown(audioEngine.getSnapshot()));
   useEffect(() => {
     if (video) return;
-    const sky = skyTexture();
+    const sky = skyTexture(tree.occasion);
     scene.background = sky;
     return () => { scene.background = null; sky.dispose(); };
-  }, [scene, video]);
+  }, [scene, video, tree.occasion]);
+
+  const sky = useRef(props.onSky);
+  sky.current = props.onSky;
+  useEffect(() => watchTaps(gl.domElement, (e) => {
+    if (!sky.current) return;
+    const rect = gl.domElement.getBoundingClientRect();
+    const x = e.clientX - rect.left, y = e.clientY - rect.top;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((x / rect.width) * 2 - 1, -(y / rect.height) * 2 + 1), camera);
+    // anything drawn there, or the hull around the tree, is not sky
+    if (!ray.intersectObjects(scene.children, true).some((hit) => !(hit.object as THREE.Points).isPoints)) sky.current(x, y);
+  }), [gl, scene, camera]);
 
   const controls = useMemo(() => new OrbitControls(camera, gl.domElement), [camera, gl]);
   const homeDist = Math.min(19, Math.max(11.2, 7.6 / (size.width / size.height)));

@@ -16,3 +16,9 @@ export function stageRules({ view, canEdit, mode, selectedId }: { view: string; 
     place: cards && arrange && selectedId !== null,
   };
 }
+
+/** Whether a tap on the empty sky sets off a firework: not while something is being placed, where a near miss is likely. */
+export function skyLaunches({ occasion, view, canEdit, mode }: { occasion?: string; view: string; canEdit: boolean; mode: StageMode }) {
+  const placing = canEdit && (view === 'cards' || view === 'build') && mode === 'arrange';
+  return !!occasion && !placing;
+}

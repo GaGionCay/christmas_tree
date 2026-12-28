@@ -1,3 +1,4 @@
+import { OCCASIONS, OCCASION_IDS } from '../lib/occasion';
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../store';
@@ -76,6 +77,9 @@ export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, onShar
   return (
     <div className="space-y-3">
       <button className="btn btn-gold w-full" onClick={onShare}>🎁 {t('Create & Share Tree', 'Tạo & chia sẻ cây')}</button>
+
+      <Choices label={t('Occasion', 'Dịp lễ')} value={tree.occasion ?? 'noel'} onChange={(id) => patch({ occasion: id === 'noel' ? undefined : id })}
+        options={OCCASION_IDS.map((id) => ({ value: id, label: `${OCCASIONS[id].icon} ${t(OCCASIONS[id].en, OCCASIONS[id].vi)}` }))} />
 
       <Section open title={t('✨ Templates', '✨ Mẫu nhanh')}>
         <TemplateGallery onApply={applyStyle} onCreate={(tpl) => void askCreate(tpl)} />

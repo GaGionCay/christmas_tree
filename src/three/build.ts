@@ -1,6 +1,7 @@
 /** Plain three.js builders shared by the live view and the offscreen image export. */
 import * as THREE from 'three';
-import type { Card, Decor, Topper } from '../types';
+import type { Card, Decor, Occasion, Topper } from '../types';
+import { occasionLook } from '../lib/occasion';
 import { BOTTOM_Y, TIERS, TOP_Y, pointOnTree, radiusAt, yAt } from '../lib/layout';
 import { photoSrc } from '../lib/photos';
 import { foliageShades } from '../lib/colors';
@@ -48,14 +49,15 @@ export function glowTexture(): THREE.Texture {
   return new THREE.CanvasTexture(c);
 }
 
-export function skyTexture(): THREE.Texture {
+export function skyTexture(occasion?: Occasion): THREE.Texture {
+  const { sky: [top, middle, bottom], bokeh } = occasionLook(occasion);
   const c = document.createElement('canvas');
   c.width = 1024; c.height = 1024;
   const g = c.getContext('2d')!;
   const grad = g.createLinearGradient(0, 0, 0, 1024);
-  grad.addColorStop(0, '#0b1324');
-  grad.addColorStop(0.65, '#132238');
-  grad.addColorStop(1, '#0d1729');
+  grad.addColorStop(0, top);
+  grad.addColorStop(0.65, middle);
+  grad.addColorStop(1, bottom);
   g.fillStyle = grad;
   g.fillRect(0, 0, 1024, 1024);
   const r = rng(7);
@@ -68,8 +70,8 @@ export function skyTexture(): THREE.Texture {
   for (let i = 0; i < 22; i++) {
     const x = r() * 1024, y = 420 + r() * 560, rad = 14 + r() * 46;
     const b = g.createRadialGradient(x, y, 0, x, y, rad);
-    b.addColorStop(0, 'rgba(255,196,110,0.13)');
-    b.addColorStop(1, 'rgba(255,196,110,0)');
+    b.addColorStop(0, `rgba(${bokeh},0.13)`);
+    b.addColorStop(1, `rgba(${bokeh},0)`);
     g.fillStyle = b;
     g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
   }

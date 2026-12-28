@@ -13,6 +13,8 @@ export type Archetype = 'classic_pine' | 'mechanical_gear' | 'pastry_cake' | 'ca
 export type LightColor = 'warm' | 'multi' | 'ice' | 'rose' | 'amber' | 'tealrose';
 export type Topper = 'star' | 'heart' | 'snowflake' | 'angel' | 'bow' | 'moon' | 'bell' | 'gear' | 'cherry' | 'crystal';
 export type Decor = 'baubles' | 'ribbons' | 'gifts' | 'snowflakes';
+/** A holiday other than Christmas, which is what a tree without one celebrates. */
+export type Occasion = 'newyear' | 'tet';
 /** What a recipient may do with a received tree. */
 export type EditMode = 'view' | 'collaborative';
 /** Which space a tree belongs to: one I build and send, or one I was given. */
@@ -76,6 +78,8 @@ export interface Tree {
   topper: Topper;
   decor: Decor[];
   editMode: EditMode;
+  /** Absent for Noel. */
+  occasion?: Occasion;
   colors?: TreeColors;
   cardTypes: CardType[];
   finaleMessage: string;
