@@ -447,8 +447,8 @@ export default function App() {
           </div>
           {!gift && (
             <>
-              <button className="btn glass pointer-events-auto" onClick={() => void keepCopy()} aria-label={t('Save to My Trees', 'Lưu vào Cây đã lưu')}>💾 <span className="max-md:hidden">{t('Save', 'Lưu')}</span></button>
-              <button className="btn glass pointer-events-auto" onClick={() => setSharing(true)} aria-label={t('Share or export', 'Chia sẻ hoặc xuất')}>🔗 <span className="max-md:hidden">{t('Share', 'Chia sẻ')}</span></button>
+              <button className="btn glass pointer-events-auto !bg-slate-900/55" onClick={() => void keepCopy()} aria-label={t('Save to My Trees', 'Lưu vào Cây đã lưu')}>💾 <span className="max-md:hidden">{t('Save', 'Lưu')}</span></button>
+              <button className="btn glass pointer-events-auto !bg-slate-900/55" onClick={() => setSharing(true)} aria-label={t('Share or export', 'Chia sẻ hoặc xuất')}>🔗 <span className="max-md:hidden">{t('Share', 'Chia sẻ')}</span></button>
             </>
           )}
           <button className={`btn glass pointer-events-auto ${openMode ? 'btn-on' : ''}`} aria-pressed={openMode} onClick={() => toggleOpenMode(!openMode)}>

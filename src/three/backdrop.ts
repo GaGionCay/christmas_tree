@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Occasion } from '../types';
 import { occasionLook } from '../lib/occasion';
-import { collector, finished, groundAt, halo, place, random } from './scenery';
+import { collector, finished, groundAt, halo, mist, place, random } from './scenery';
+import { addNoelHouses } from './noelVillage';
 import { buildVillage } from './village';
 
 /** A rolling ridge all round, the far edge of the land. */
@@ -44,81 +45,77 @@ export function buildBackdrop(occasion?: Occasion, lite = false) {
   group.add(new THREE.Mesh(ground, solid(scenery.ground)));
   assets.push(tet ? 'hills' : 'snow-hills');
 
-  // houses, all round: the camera can orbit the whole way
-  const walls = scenery.walls.map((c) => solid(c));
-  const roof = solid(scenery.roof), trim = solid(scenery.trim), window_ = light('#ffc46a'), glow = light('#ff5a3c');
-  // a near ring of houses, and smaller ones behind it. Both stay outside the furthest the camera zooms
-  const near = lite ? 12 : 22, far = lite ? 0 : 14;
-  const eaves: THREE.Vector3[] = [];
   const chimneys: THREE.Vector3[] = [];
-  for (let i = 0; i < near + far; i++) {
-    const front = i < near;
-    const a = front ? (i / near) * Math.PI * 2 + rand() * 0.14 : ((i - near) / far) * Math.PI * 2 + rand() * 0.3;
-    const r = front ? 21.5 + rand() * 3 : 29 + rand() * 5;
-    const x = Math.sin(a) * r, z = Math.cos(a) * r;
-    const w = 2.3 + rand() * 1.1, h = 1.4 + rand() * 0.8, d = 1.8 + rand() * 0.6;
-    // the front faces the tree
-    const at = place(x, groundAt(x, z), z, a + Math.PI, front ? 1.25 : 1);
-    const part = (mat: THREE.Material, geo: THREE.BufferGeometry, px: number, py: number, pz: number, turn = 0) =>
-      put(mat, geo, at.clone().multiply(place(px, py, pz, turn)));
-    part(walls[i % walls.length], new THREE.BoxGeometry(w, h, d), 0, h / 2, 0);
-    if (tet) {
-      // every other house is two storeys, with a second roof
-      if (i % 2 === 0) {
-        part(walls[i % walls.length], new THREE.BoxGeometry(w * 0.6, 0.7, d * 0.6), 0, h + 1.1, 0);
-        const upper = new THREE.ConeGeometry(1, 0.8, 4);
-        upper.rotateY(Math.PI / 4);
-        upper.scale(w * 0.62, 1, d * 0.62);
-        part(roof, upper, 0, h + 1.85, 0);
-        part(window_, new THREE.PlaneGeometry(0.34, 0.3), 0, h + 1.15, d * 0.3 + 0.02);
+  if (!tet) {
+    chimneys.push(...addNoelHouses(group, put, lite).chimneys);
+    assets.push('cottages', 'two-storey-houses', 'warm-windows', 'festoon-lights');
+    // mist between the near huddles and the far ones
+    group.add(mist(new THREE.Color(scenery.haze![0]), 28.5, 2.6, 0.45));
+    assets.push('ground-mist');
+  } else {
+    // houses, all round: the camera can orbit the whole way
+    const walls = scenery.walls.map((c) => solid(c));
+    const roof = solid(scenery.roof), trim = solid(scenery.trim), window_ = light('#ffc46a'), glow = light('#ff5a3c');
+    // a near ring of houses, and smaller ones behind it. Both stay outside the furthest the camera zooms
+    const near = lite ? 12 : 22, far = lite ? 0 : 14;
+    const eaves: THREE.Vector3[] = [];
+    const chimneys: THREE.Vector3[] = [];
+    for (let i = 0; i < near + far; i++) {
+      const front = i < near;
+      const a = front ? (i / near) * Math.PI * 2 + rand() * 0.14 : ((i - near) / far) * Math.PI * 2 + rand() * 0.3;
+      const r = front ? 21.5 + rand() * 3 : 29 + rand() * 5;
+      const x = Math.sin(a) * r, z = Math.cos(a) * r;
+      const w = 2.3 + rand() * 1.1, h = 1.4 + rand() * 0.8, d = 1.8 + rand() * 0.6;
+      // the front faces the tree
+      const at = place(x, groundAt(x, z), z, a + Math.PI, front ? 1.25 : 1);
+      const part = (mat: THREE.Material, geo: THREE.BufferGeometry, px: number, py: number, pz: number, turn = 0) =>
+        put(mat, geo, at.clone().multiply(place(px, py, pz, turn)));
+      part(walls[i % walls.length], new THREE.BoxGeometry(w, h, d), 0, h / 2, 0);
+      {
+        // every other house is two storeys, with a second roof
+        if (i % 2 === 0) {
+          part(walls[i % walls.length], new THREE.BoxGeometry(w * 0.6, 0.7, d * 0.6), 0, h + 1.1, 0);
+          const upper = new THREE.ConeGeometry(1, 0.8, 4);
+          upper.rotateY(Math.PI / 4);
+          upper.scale(w * 0.62, 1, d * 0.62);
+          part(roof, upper, 0, h + 1.85, 0);
+          part(window_, new THREE.PlaneGeometry(0.34, 0.3), 0, h + 1.15, d * 0.3 + 0.02);
+        }
+        // a hipped roof with upturned corners
+        const hip = new THREE.ConeGeometry(1, 1.1, 4);
+        hip.rotateY(Math.PI / 4);
+        hip.scale(w * 0.95, 1, d * 0.95);
+        part(roof, hip, 0, h + 0.55, 0);
+        part(trim, new THREE.BoxGeometry(w * 0.55, 0.12, 0.16), 0, h + 1.08, 0);
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+          const tip = new THREE.ConeGeometry(0.11, 0.6, 4);
+          tip.rotateZ(-sx * 1);
+          part(trim, tip, sx * w * 0.68, h + 0.16, sz * d * 0.66);
+        }
+        for (const sx of [-1, 1]) {
+          const lantern = new THREE.IcosahedronGeometry(0.2, 1);
+          lantern.scale(1, 0.85, 1);
+          part(glow, lantern, sx * w * 0.42, h - 0.28, d / 2 + 0.22);
+        }
       }
-      // a hipped roof with upturned corners
-      const hip = new THREE.ConeGeometry(1, 1.1, 4);
-      hip.rotateY(Math.PI / 4);
-      hip.scale(w * 0.95, 1, d * 0.95);
-      part(roof, hip, 0, h + 0.55, 0);
-      part(trim, new THREE.BoxGeometry(w * 0.55, 0.12, 0.16), 0, h + 1.08, 0);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        const tip = new THREE.ConeGeometry(0.11, 0.6, 4);
-        tip.rotateZ(-sx * 1);
-        part(trim, tip, sx * w * 0.68, h + 0.16, sz * d * 0.66);
-      }
-      for (const sx of [-1, 1]) {
-        const lantern = new THREE.IcosahedronGeometry(0.2, 1);
-        lantern.scale(1, 0.85, 1);
-        part(glow, lantern, sx * w * 0.42, h - 0.28, d / 2 + 0.22);
-      }
-    } else {
-      const gable = (grow: number, depth: number) => {
-        const s = new THREE.Shape();
-        s.moveTo(-w / 2 - grow, 0); s.lineTo(w / 2 + grow, 0); s.lineTo(0, 1.1 + grow * 0.5);
-        const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false });
-        geo.translate(0, 0, -depth / 2);
-        return geo;
-      };
-      part(roof, gable(0.12, d + 0.05), 0, h, 0);
-      // snow lying on the roof
-      part(trim, gable(0.24, d + 0.3), 0, h + 0.14, 0);
-      part(roof, new THREE.BoxGeometry(0.3, 0.9, 0.3), w * 0.24, h + 0.85, 0);
-      chimneys.push(new THREE.Vector3(w * 0.24, h + 1.4, 0).applyMatrix4(at));
+      for (const sx of [-1, 1]) part(window_, new THREE.PlaneGeometry(0.42, 0.46), sx * w * 0.27, h * 0.56, d / 2 + 0.02);
+      part(roof, new THREE.PlaneGeometry(0.36, 0.7), 0, 0.35, d / 2 + 0.02);
+      if (front) eaves.push(new THREE.Vector3(0, h + 0.2, d / 2 + 0.25).applyMatrix4(at));
     }
-    for (const sx of [-1, 1]) part(window_, new THREE.PlaneGeometry(0.42, 0.46), sx * w * 0.27, h * 0.56, d / 2 + 0.02);
-    part(roof, new THREE.PlaneGeometry(0.36, 0.7), 0, 0.35, d / 2 + 0.02);
-    if (front) eaves.push(new THREE.Vector3(0, h + 0.2, d / 2 + 0.25).applyMatrix4(at));
-  }
-  assets.push(tet ? 'rooftops' : 'cottages', tet ? 'red-lanterns' : 'warm-windows');
+    assets.push('rooftops', 'red-lanterns');
 
-  // festoon lights sagging from house to house
-  const bulb = light('#ffd58a');
-  for (let i = 0; i < eaves.length; i++) {
-    const from = eaves[i], to = eaves[(i + 1) % eaves.length];
-    if (from.distanceTo(to) > 13) continue;
-    for (let k = 1; k < 10; k++) {
-      const p = from.clone().lerp(to, k / 10);
-      put(bulb, new THREE.OctahedronGeometry(0.09), place(p.x, p.y - Math.sin((k / 10) * Math.PI) * 0.8, p.z));
+    // festoon lights sagging from house to house
+    const bulb = light('#ffd58a');
+    for (let i = 0; i < eaves.length; i++) {
+      const from = eaves[i], to = eaves[(i + 1) % eaves.length];
+      if (from.distanceTo(to) > 13) continue;
+      for (let k = 1; k < 10; k++) {
+        const p = from.clone().lerp(to, k / 10);
+        put(bulb, new THREE.OctahedronGeometry(0.09), place(p.x, p.y - Math.sin((k / 10) * Math.PI) * 0.8, p.z));
+      }
     }
+    assets.push('festoon-lights');
   }
-  assets.push('festoon-lights');
 
   // two hazy ridges close the horizon
   scenery.mountains.forEach((color, i) => {
@@ -128,14 +125,19 @@ export function buildBackdrop(occasion?: Occasion, lite = false) {
   assets.push('mountains');
   if (!tet) {
     // firs heavy with snow
-    const fir = solid('#5d7f8c'), snow = solid(scenery.trim);
-    for (let i = 0; i < (lite ? 20 : 44); i++) {
-      const a = rand() * Math.PI * 2, r = 18 + rand() * 16, s = 0.9 + rand() * 0.9;
-      const x = Math.sin(a) * r, z = Math.cos(a) * r;
-      const at = place(x, groundAt(x, z), z, rand() * 3, s);
-      for (const [y, rad] of [[0.8, 0.75], [1.45, 0.56], [2.05, 0.37]]) {
-        put(fir, new THREE.ConeGeometry(rad, 1.1, 7), at.clone().multiply(place(0, y, 0)));
-        put(snow, new THREE.ConeGeometry(rad * 0.62, 0.62, 7), at.clone().multiply(place(0, y + 0.26, 0)));
+    // darker firs among the houses, paler ones lost in the haze behind them
+    const layers = [{ tone: '#53707f', from: 25, to: 30, count: lite ? 14 : 28, size: 0.8 }, { tone: '#8d93b4', from: 33, to: 39, count: lite ? 14 : 32, size: 1.3 }];
+    const snow = solid(scenery.trim);
+    for (const layer of layers) {
+      const fir = solid(layer.tone);
+      for (let i = 0; i < layer.count; i++) {
+        const a = ((i + rand() * 0.8) / layer.count) * Math.PI * 2, r = layer.from + rand() * (layer.to - layer.from), s = layer.size * (0.75 + rand() * 0.6);
+        const x = Math.sin(a) * r, z = Math.cos(a) * r;
+        const at = place(x, groundAt(x, z), z, rand() * 3, s);
+        for (const [y, rad] of [[0.8, 0.75], [1.45, 0.56], [2.05, 0.37]]) {
+          put(fir, new THREE.ConeGeometry(rad, 1.1, 7), at.clone().multiply(place(0, y, 0)));
+          put(snow, new THREE.ConeGeometry(rad * 0.62, 0.62, 7), at.clone().multiply(place(0, y + 0.26, 0)));
+        }
       }
     }
     assets.push('fir-trees');
@@ -145,15 +147,16 @@ export function buildBackdrop(occasion?: Occasion, lite = false) {
 
   const dummy = new THREE.Object3D();
   if (chimneys.length) {
-    const puffs = 4;
-    const smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.22, 1), new THREE.MeshBasicMaterial({ color: '#e8d8ee', transparent: true, opacity: 0.28, depthWrite: false }), chimneys.length * puffs);
+    const puffs = 5;
+    const smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.22, 1), new THREE.MeshBasicMaterial({ color: '#e8d8ee', transparent: true, opacity: 0.34, depthWrite: false }), chimneys.length * puffs);
     smoke.frustumCulled = false;
     const rise = (time: number) => {
       chimneys.forEach((c, i) => {
         for (let k = 0; k < puffs; k++) {
-          const age = (time * 0.16 + k / puffs + i * 0.13) % 1;
+          const age = (time * 0.07 + k / puffs + i * 0.13) % 1;
           dummy.position.set(c.x + age * 0.8 + Math.sin(age * 5 + i) * 0.15, c.y + age * 2.2, c.z);
-          dummy.scale.setScalar(0.4 + age * 1.5);
+          // swelling from nothing and thinning away again
+          dummy.scale.setScalar(Math.sin(Math.min(1, age * 1.15) * Math.PI) * (0.5 + age));
           dummy.updateMatrix();
           smoke.setMatrixAt(i * puffs + k, dummy.matrix);
         }

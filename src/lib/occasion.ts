@@ -28,7 +28,7 @@ export const OCCASIONS: Record<OccasionId, Look> = {
   noel: {
     en: 'Noel', vi: 'Noel', icon: '🎄', sky: ['#6b66a6', '#b98dbd', '#f8c3a8'], bokeh: '255,214,184',
     light: ['#d9c2ff', '#ffb58c'],
-    scenery: { style: 'village', ground: '#e2d6ee', walls: ['#c98f86', '#a98ab4', '#d6a27c'], roof: '#6d5282', trim: '#f4edfb', mountains: ['#b79ac6', '#c9a3bd'], lanterns: ['#ffab66', '#ff9380', '#ffc272'] },
+    scenery: { style: 'village', ground: '#e2d6ee', walls: ['#c98f86', '#a98ab4', '#d6a27c'], roof: '#6d5282', trim: '#f4edfb', mountains: ['#b79ac6', '#c9a3bd'], lanterns: ['#ffab66', '#ff9380', '#ffc272'], haze: ['#e6bcc4', 27, 74] },
     particles: 'snow', falling: ['#ffffff'], fireworks: [],
   },
   newyear: {

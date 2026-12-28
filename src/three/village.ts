@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { occasionLook } from '../lib/occasion';
-import { collector, finished, groundAt, halo, painted, place, random } from './scenery';
+import { collector, finished, groundAt, halo, mist, painted, place, random } from './scenery';
 
 type Point = [number, number, number];
 
@@ -241,8 +241,7 @@ export function buildVillage(lite = false) {
     group.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false })));
   };
   scenery.mountains.forEach((color, i) => hill(51 - i * 8, 6 - i * 2.6, 2.4 - i * 0.9, i * 2.3 + 0.6, color));
-  const mist = tint(new THREE.CylinderGeometry(29, 29, 3, 96, 3, true).translate(0, 1.2, 0), (_, y) => [haze, 0.55 * Math.max(0, 1 - (y + 0.3) / 3) ** 1.3]);
-  group.add(new THREE.Mesh(mist, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.BackSide, fog: false })));
+  group.add(mist(haze, 29));
 
   // paper lanterns rising: narrow at the mouth, full at the shoulder, bright from the flame below
   const count = lite ? 14 : 34;

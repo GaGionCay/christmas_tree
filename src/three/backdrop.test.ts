@@ -5,6 +5,8 @@ import { OCCASIONS, skyGradient } from '../lib/occasion';
 import { particleCounts } from '../lib/motion';
 import { addEnvironment } from './build';
 import { buildBackdrop } from './backdrop';
+import { villagePlan } from './noelVillage';
+import { groundAt } from './scenery';
 import { homeDistance, refitCamera } from './camera';
 
 const meshes = (g: THREE.Object3D) => {
@@ -89,7 +91,7 @@ describe('scenery behind the tree', () => {
       const triangles = (g: THREE.Group) => meshes(g).reduce((n, m) => n + (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3, 0);
       expect(triangles(lite.group)).toBeLessThan(triangles(full.group));
       expect(triangles(full.group)).toBeLessThan(40_000);
-      expect(meshes(full.group).length).toBeLessThan(45);
+      expect(meshes(full.group).length).toBeLessThan(55);
       const lanterns = meshes(full.group).filter((m) => (m as THREE.InstancedMesh).isInstancedMesh).at(-1) as THREE.InstancedMesh;
       const before = lanterns.instanceMatrix.array.slice();
       full.update(5);
@@ -100,6 +102,50 @@ describe('scenery behind the tree', () => {
       full.dispose();
       lite.dispose();
     }
+  });
+});
+
+describe('the Noel village', () => {
+  const plan = villagePlan();
+  const radius = (h: { x: number; z: number }) => Math.hypot(h.x, h.z);
+  const huddles = [...new Set(plan.map((h) => h.cluster))].map((c) => plan.filter((h) => h.cluster === c));
+
+  it('mixes one and two storeys, and no two neighbours are alike', () => {
+    expect(new Set(plan.map((h) => h.storeys))).toEqual(new Set([1, 2]));
+    expect(new Set(plan.map((h) => h.accent)).size).toBe(3);
+    for (let i = 1; i < plan.length; i++) {
+      const [a, b] = [plan[i - 1], plan[i]].map((h) => [h.storeys, h.accent, h.facing, h.wall, h.pitch.toFixed(2), h.width.toFixed(2)]);
+      expect(a.filter((v, k) => v !== b[k]).length).toBeGreaterThanOrEqual(3);
+    }
+    expect(villagePlan()).toEqual(plan);
+  });
+
+  it('huddles neighbours close without running them into each other', () => {
+    for (const huddle of huddles) for (let i = 1; i < huddle.length; i++) {
+      const [a, b] = [huddle[i - 1], huddle[i]];
+      const gap = Math.hypot(a.x - b.x, a.z - b.z);
+      expect(gap).toBeGreaterThan((a.width * a.scale + b.width * b.scale) / 2);
+      expect(gap).toBeLessThan(6);
+    }
+  });
+
+  it('stands on the snow, beyond the furthest the camera zooms', () => {
+    for (const h of plan) expect(radius(h)).toBeGreaterThan(22);
+    const scene = buildBackdrop();
+    const box = new THREE.Box3();
+    for (const mesh of meshes(scene.group)) {
+      if ((mesh as THREE.InstancedMesh).isInstancedMesh) continue;
+      const at = mesh.geometry.attributes.position;
+      for (let i = 0; i < at.count; i++) if (at.getY(i) > 0.6 && Math.hypot(at.getX(i), at.getZ(i)) < 19) box.expandByPoint(new THREE.Vector3().fromBufferAttribute(at, i));
+    }
+    // nothing but the pets and candle lanterns, which are low, stands near the tree
+    expect(box.isEmpty()).toBe(true);
+    for (const h of plan) expect(groundAt(h.x, h.z)).toBeLessThan(1.5);
+    scene.dispose();
+  });
+
+  it('has fewer houses on a weak device', () => {
+    expect(villagePlan(true).length).toBeLessThan(plan.length);
   });
 });
 

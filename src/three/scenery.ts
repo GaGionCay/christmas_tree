@@ -38,6 +38,18 @@ export const halo = () => painted(64, 64, (ctx) => {
   ctx.fillRect(0, 0, 64, 64);
 });
 
+/** A low bank of mist, thick at the ground and gone by `height`. */
+export function mist(color: THREE.Color, radius: number, height = 3, thick = 0.55) {
+  const geo = new THREE.CylinderGeometry(radius, radius, height, 96, 3, true).translate(0, height / 2 - 0.3, 0);
+  const p = geo.attributes.position;
+  const colors = new Float32Array(p.count * 4);
+  for (let i = 0; i < p.count; i++) colors.set([color.r, color.g, color.b, thick * Math.max(0, 1 - (p.getY(i) + 0.3) / height) ** 1.3], i * 4);
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 4));
+  return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.BackSide, fog: false }));
+}
+
+export type Put = (mat: THREE.Material, geo: THREE.BufferGeometry, at: THREE.Matrix4) => void;
+
 /** Collects geometry per material, to be merged into one mesh each. */
 export function collector() {
   const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
