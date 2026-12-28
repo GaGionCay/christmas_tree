@@ -75,6 +75,8 @@ export function finished(group: THREE.Group, updates: ((time: number) => void)[]
   group.userData = data;
   return {
     group,
+    /** For scenes that put parts away according to where the camera stands. */
+    view: undefined as ((camera: THREE.Vector3) => void) | undefined,
     update: (time: number) => { for (const u of updates) u(time); },
     dispose() {
       group.traverse((o) => {

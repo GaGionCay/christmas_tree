@@ -45,7 +45,7 @@ The app has two spaces, switched with the tabs at the top. The sidebar keeps a s
 
 **Occasions:** *Build Tree → Occasion* switches between Noel, New Year and Tết; the sky and what falls change with it (snow, gold confetti, blossom petals), and the choice travels in links and backups. On New Year and Tết trees, tapping the empty sky sets off a firework and *Firework Show* a short volley (not while arranging cards or editing boxes). Fireworks sound only while audio is playing, and keep still when the device asks for reduced motion. The *New Year Countdown* and two *Tết* templates (mai and đào) set the whole look.
 
-**Scenery:** behind the 3D tree stands clustered snow-roofed cottages with sky lanterns at Noel, a village of curved tiled roofs, lit paper windows and misty hills at Tết, and rooftops at New Year, with distant fireworks now and then at both. It holds still when the device asks for reduced motion or has two cores or 2 GB of memory at most.
+**Scenery:** behind the 3D tree stands a town packed onto snowy terraces, with a clock tower and sky lanterns, at Noel, a village of curved tiled roofs, lit paper windows and misty hills at Tết, and rooftops at New Year, with distant fireworks now and then at both. It holds still when the device asks for reduced motion or has two cores or 2 GB of memory at most.
 
 **Side panel:** on tablets and computers, drag the inner edge of *Build Tree* or *Edit Cards* to set its width (320 px to 45% of the window; remembered), or put it away with » (also Esc, or \ to toggle). On phones it is a sheet at the bottom.
 

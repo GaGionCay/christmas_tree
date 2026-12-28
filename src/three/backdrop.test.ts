@@ -5,8 +5,7 @@ import { OCCASIONS, skyGradient } from '../lib/occasion';
 import { particleCounts } from '../lib/motion';
 import { addEnvironment } from './build';
 import { buildBackdrop } from './backdrop';
-import { villagePlan } from './noelVillage';
-import { groundAt } from './scenery';
+import { SECTORS, terrace, villagePlan } from './noelVillage';
 import { homeDistance, refitCamera } from './camera';
 
 const meshes = (g: THREE.Object3D) => {
@@ -90,8 +89,9 @@ describe('scenery behind the tree', () => {
       const full = buildBackdrop(occasion), lite = buildBackdrop(occasion, true);
       const triangles = (g: THREE.Group) => meshes(g).reduce((n, m) => n + (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3, 0);
       expect(triangles(lite.group)).toBeLessThan(triangles(full.group));
-      expect(triangles(full.group)).toBeLessThan(40_000);
-      expect(meshes(full.group).length).toBeLessThan(55);
+      // the Noel town is far denser, but only the slices in view are drawn
+      expect(triangles(full.group)).toBeLessThan(occasion ? 40_000 : 140_000);
+      expect(meshes(full.group).length).toBeLessThan(70);
       const lanterns = meshes(full.group).filter((m) => (m as THREE.InstancedMesh).isInstancedMesh).at(-1) as THREE.InstancedMesh;
       const before = lanterns.instanceMatrix.array.slice();
       full.update(5);
@@ -107,45 +107,52 @@ describe('scenery behind the tree', () => {
 
 describe('the Noel village', () => {
   const plan = villagePlan();
-  const radius = (h: { x: number; z: number }) => Math.hypot(h.x, h.z);
-  const huddles = [...new Set(plan.map((h) => h.cluster))].map((c) => plan.filter((h) => h.cluster === c));
+  const rows = [...new Set(plan.map((h) => h.row))].map((r) => plan.filter((h) => h.row === r));
+  const slices = (g: THREE.Object3D) => { const out: THREE.Object3D[] = []; g.traverse((o) => { if (o.name === 'village-slice') out.push(o); }); return out; };
 
-  it('mixes one and two storeys, and no two neighbours are alike', () => {
-    expect(new Set(plan.map((h) => h.storeys))).toEqual(new Set([1, 2]));
-    expect(new Set(plan.map((h) => h.accent)).size).toBe(3);
-    for (let i = 1; i < plan.length; i++) {
-      const [a, b] = [plan[i - 1], plan[i]].map((h) => [h.storeys, h.accent, h.facing, h.wall, h.pitch.toFixed(2), h.width.toFixed(2)]);
-      expect(a.filter((v, k) => v !== b[k]).length).toBeGreaterThanOrEqual(3);
+  it('packs every row wall to wall, all the way round', () => {
+    for (const lite of [false, true]) {
+      const houses = villagePlan(lite);
+      for (const row of new Set(houses.map((h) => h.row))) {
+        const line = houses.filter((h) => h.row === row);
+        line.forEach((a, i) => {
+          const b = line[(i + 1) % line.length];
+          // closer than their two half-widths, give or take the step in depth: they press into each other
+          expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan((a.width * a.scale + b.width * b.scale) / 2 + 0.15);
+        });
+      }
+    }
+  });
+
+  it('climbs in terraces, with each house on its own ledge', () => {
+    expect(rows.length).toBe(4);
+    for (const [i, row] of rows.entries()) {
+      for (const h of row) expect(terrace(h.x, h.z)).toBeCloseTo(h.y, 1);
+      if (i) expect(row[0].y).toBeGreaterThan(rows[i - 1][0].y);
+    }
+  });
+
+  it('mixes storeys, roofs and fronts', () => {
+    for (const row of rows) {
+      expect(new Set(row.map((h) => h.storeys)).size).toBe(2);
+      expect(new Set(row.map((h) => h.style)).size).toBe(5);
+      expect(new Set(row.map((h) => h.facing)).size).toBe(2);
     }
     expect(villagePlan()).toEqual(plan);
-  });
-
-  it('huddles neighbours close without running them into each other', () => {
-    for (const huddle of huddles) for (let i = 1; i < huddle.length; i++) {
-      const [a, b] = [huddle[i - 1], huddle[i]];
-      const gap = Math.hypot(a.x - b.x, a.z - b.z);
-      expect(gap).toBeGreaterThan((a.width * a.scale + b.width * b.scale) / 2);
-      expect(gap).toBeLessThan(6);
-    }
-  });
-
-  it('stands on the snow, beyond the furthest the camera zooms', () => {
-    for (const h of plan) expect(radius(h)).toBeGreaterThan(22);
-    const scene = buildBackdrop();
-    const box = new THREE.Box3();
-    for (const mesh of meshes(scene.group)) {
-      if ((mesh as THREE.InstancedMesh).isInstancedMesh) continue;
-      const at = mesh.geometry.attributes.position;
-      for (let i = 0; i < at.count; i++) if (at.getY(i) > 0.6 && Math.hypot(at.getX(i), at.getZ(i)) < 19) box.expandByPoint(new THREE.Vector3().fromBufferAttribute(at, i));
-    }
-    // nothing but the pets and candle lanterns, which are low, stands near the tree
-    expect(box.isEmpty()).toBe(true);
-    for (const h of plan) expect(groundAt(h.x, h.z)).toBeLessThan(1.5);
-    scene.dispose();
-  });
-
-  it('has fewer houses on a weak device', () => {
     expect(villagePlan(true).length).toBeLessThan(plan.length);
+  });
+
+  it('keeps clear of the tree, and out of the way of a zoomed-out camera', () => {
+    for (const h of plan) expect(Math.hypot(h.x, h.z)).toBeGreaterThan(16);
+    const scene = buildBackdrop();
+    expect(scene.group.getObjectByName('clock')).toBeTruthy();
+    const shown = () => slices(scene.group).filter((s) => s.visible).length;
+    scene.view!(new THREE.Vector3(0, 4, 11));
+    expect(shown()).toBe(SECTORS);
+    scene.view!(new THREE.Vector3(0, 5, 19));
+    expect(shown()).toBeLessThan(SECTORS);
+    for (const s of slices(scene.group)) if (!s.visible) expect(Math.cos(s.userData.angle)).toBeGreaterThan(0.5);
+    scene.dispose();
   });
 });
 

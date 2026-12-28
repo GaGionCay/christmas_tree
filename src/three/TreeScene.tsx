@@ -175,6 +175,7 @@ function Content(props: SceneProps) {
     controls.update(delta);
     scenery.setDim(view.openMode ? 0.42 : 1);
     if (!stillMotion && !lite && !video) backdrop.update(time);
+    backdrop.view?.(camera.position);
     scenery.update(time, stillMotion);
     scenery.gifts.update(props.openedGifts, view.openMode, stillMotion);
     lights.update(time, view.openMode ? 0.3 : 1);
