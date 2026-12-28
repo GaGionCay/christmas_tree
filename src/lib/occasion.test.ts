@@ -102,3 +102,25 @@ describe('Tết tree', () => {
     }
   });
 });
+
+describe('AI themes at Tết', () => {
+  const asked = 'cây hoa anh đào, bên trên có các phong bao lì xì chứa lời chúc năm mới';
+  const boxy = {
+    archetype: 'sakura_lantern',
+    starterCards: [{ category: 'wish', shape: 'gift', title: 'a' }, { category: 'wish', shape: 'ornament', title: 'b' }, { category: 'memory', shape: 'polaroid', title: 'c' }],
+  };
+
+  it('keeps Tết and hangs no gift boxes', () => {
+    const out = sanitizeGeneratedTemplate(boxy, 'vi', asked);
+    expect([out.occasion, out.archetype]).toEqual(['tet', 'sakura_lantern']);
+    expect(out.starterCards.map((c) => c.shape)).toEqual(['envelope', 'envelope', 'polaroid']);
+    const themed = sanitizeGeneratedTemplate({ cards: [{ typeId: 'wish', shape: 'gift', title: 'a' }] }, 'vi', 'Tết sum vầy');
+    expect(themed.cards![0].shape).toBe('envelope');
+  });
+
+  it('leaves lucky cards as they are, and Christmas themes with their boxes', () => {
+    expect(sanitizeGeneratedTemplate(boxy, 'vi', 'Tết treo thẻ lộc').starterCards[1].shape).toBe('ornament');
+    expect(sanitizeGeneratedTemplate(boxy, 'vi', 'đêm giáng sinh').starterCards[0].shape).toBe('gift');
+    expect(resolveOccasion(undefined, 'treo thẻ lộc cầu may')).toBe('tet');
+  });
+});

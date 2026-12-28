@@ -44,7 +44,7 @@ export const skyGradient = (occasion?: Occasion) => {
 
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
 
-const LUNAR = ['tết', 'tet', 'lì xì', 'hoa mai', 'hoa đào', 'cây mai', 'cây đào', 'cành đào', 'mai vàng', 'lunar new year', 'chinese new year', 'apricot blossom', 'peach blossom'];
+const LUNAR = ['tết', 'tet', 'lì xì', 'thẻ lộc', 'hoa mai', 'hoa đào', 'cây mai', 'cây đào', 'cành đào', 'mai vàng', 'lunar new year', 'chinese new year', 'apricot blossom', 'peach blossom'];
 const SOLAR = ['tết tây', 'tết dương lịch'];
 const NEW_YEAR = ['giao thừa', 'countdown', 'new year', "new year's", 'new years'];
 const CHRISTMAS = ['noel', 'giáng sinh', 'christmas', 'xmas'];

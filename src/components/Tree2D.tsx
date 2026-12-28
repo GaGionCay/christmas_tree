@@ -9,6 +9,7 @@ import { flatShapes, flatTones, hasPot, isPine } from '../lib/flat';
 import { GIFT_SLOTS, boxWords, giftAt } from '../lib/gifts';
 import TopperIcon from './TopperIcon';
 import { useStore } from '../store';
+import { tetHang } from '../lib/hanging';
 import { watchTaps } from '../lib/tap';
 
 /** Fallback for browsers without WebGL: same card positions, projected flat. */
@@ -44,7 +45,8 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
           {hasPot(shape) && <rect x={px(-0.4)} y={py(0.6)} width="80" height="60" rx="8" fill="#7a1f2b" />}
           {tree.decor.includes('baubles') && Array.from({ length: 22 }, (_, i) => {
             const [x, y, z] = pointOnTree(shape, { h: 0.04 + (i / 22) * 0.82, a: i * 2.39996 + 1 }, -0.1);
-            return z > -0.2 && <circle key={`b${i}`} cx={px(x)} cy={py(y)} r="9" fill={balls[i % balls.length]} />;
+            const coin = tree.occasion === 'tet';
+            return z > -0.2 && <circle key={`b${i}`} cx={px(x)} cy={py(y)} r={coin ? 7 : 9} fill={coin ? 'none' : balls[i % balls.length]} stroke={coin ? '#e9b949' : undefined} strokeWidth={coin ? 4 : undefined} />;
           })}
           {Array.from({ length: 70 }, (_, i) => {
             const [x, y, z] = pointOnTree(shape, { h: i / 74, a: i * 1.25 }, -0.02);
@@ -76,12 +78,13 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
         {tree.cards.map((c) => {
           const [x, y] = pointOnTree(shape, c.pos);
           const type = typeOf(tree, c.category, lang);
+          const hang = tetHang(c.shape, tree.occasion);
           const label = role === 'received' && !progress.opened.includes(c.id) ? t(`A surprise from ${c.from || '♥'}`, `Bất ngờ từ ${c.from || '♥'}`) : c.title;
           return (
             <button key={c.id} onClick={() => onCard(c.id)} title={label} aria-label={label}
-              data-state={view.opened.has(c.id) ? 'opened' : 'unopened'}
-              className={`absolute flex h-9 w-9 pointer-coarse:h-11 pointer-coarse:w-11 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-2 bg-slate-900 ${view.opened.has(c.id) ? 'card-opened' : `card-unopened ${view.openMode ? 'sway' : ''}`}`}
-              style={{ left: `${(px(x) / W) * 100}%`, top: `${(py(Math.max(BOTTOM_Y, y)) / H) * 100}%`, borderColor: type.color, '--glow': type.color, ...(view.opened.has(c.id) ? { boxShadow: `0 0 ${view.focusId === c.id ? 8 : 2}px ${type.color}` } : {}) } as CSSProperties}>
+              data-state={view.opened.has(c.id) ? 'opened' : 'unopened'} data-hang={hang ?? c.shape}
+              className={`absolute flex ${hang ? `hang hang-${hang}` : 'h-9 w-9 rounded-full border-2 bg-slate-900 pointer-coarse:h-11 pointer-coarse:w-11'} -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center ${view.opened.has(c.id) ? 'card-opened' : `card-unopened ${view.openMode ? 'sway' : ''}`}`}
+              style={{ left: `${(px(x) / W) * 100}%`, top: `${(py(Math.max(BOTTOM_Y, y)) / H) * 100}%`, borderColor: hang ? undefined : type.color, '--glow': type.color, ...(view.opened.has(c.id) ? { boxShadow: `0 0 ${view.focusId === c.id ? 8 : 2}px ${type.color}` } : {}) } as CSSProperties}>
               {type.icon}
             </button>
           );

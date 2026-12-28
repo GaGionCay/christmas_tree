@@ -1588,3 +1588,38 @@ describe('Tết', () => {
     expect((await treeStorage.loadDraft('mine'))!.tree.colors?.foliage).toBeUndefined();
   });
 });
+
+describe('what hangs on a Tết tree', () => {
+  const click = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
+  const hung = () => [...document.querySelectorAll('[data-hang]')].map((x) => x.getAttribute('data-hang'));
+  const shapes = seedTree('vi').cards.map((c) => c.shape);
+
+  it('shows lì xì and thẻ lộc in place of boxes, and brings the shapes back for Noel', async () => {
+    await visit();
+    expect(hung()).toEqual(shapes);
+    click(/Trang trí cây/);
+    click('🧧 Tết');
+    expect(new Set(hung())).toEqual(new Set(['lixi', 'tag']));
+    expect(hung()).toHaveLength(shapes.length);
+    click('🎄 Noel');
+    expect(hung()).toEqual(shapes);
+  });
+
+  it('opens and edits a hung card as before, keeping its shape until another is picked', async () => {
+    await treeStorage.saveDraft({ ...seedTree('vi'), occasion: 'tet' }, 'mine');
+    await visit();
+    const gift = seedTree('vi').cards.find((c) => c.shape === 'gift')!;
+    click(gift.title);
+    expect(screen.getByRole('dialog', { name: gift.title })).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: gift.title }).getAttribute('data-state')).toBe('opened');
+    click('Sửa thiệp');
+    click(gift.title);
+    expect(screen.getByRole('button', { name: '🧧 Lì xì', pressed: true })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '🎁 Hộp quà' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Tiêu đề'), { target: { value: 'Lộc đầu năm' } });
+    click('Lưu thay đổi');
+    await new Promise((r) => setTimeout(r, 350));
+    expect((await treeStorage.loadDraft('mine'))!.tree.cards.find((c) => c.id === gift.id)).toMatchObject({ title: 'Lộc đầu năm', shape: 'gift' });
+  });
+});

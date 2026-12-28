@@ -10,6 +10,8 @@ import { GIFT_SLOTS } from '../lib/gifts';
 import type { Silhouette } from '../lib/archetypes';
 import { buildArchetype } from './archetypes';
 import { createGiftSet, type GiftPaint } from './gifts';
+import { COIN_TONES, coinGeometry, tetCard } from './tet';
+import { tetHang, type TetHang } from '../lib/hanging';
 
 export function rng(seed: number) {
   return () => {
@@ -163,8 +165,10 @@ export function buildScenery(style: Silhouette, colors: string[], decor: Decor[]
   }
   group.add(foliage);
 
-  const balls = colors.map((c) => std(c, { metalness: 0.75, roughness: 0.22, emissive: c, emissiveIntensity: 0.12 }));
-  const ballGeo = new THREE.SphereGeometry(0.085, 20, 14);
+  // at Tết the baubles are lucky coins
+  const tones = envelopes ? COIN_TONES : colors;
+  const balls = tones.map((c) => std(c, { metalness: 0.75, roughness: 0.22, emissive: c, emissiveIntensity: 0.12 }));
+  const ballGeo = envelopes ? coinGeometry(0.085) : new THREE.SphereGeometry(0.085, 20, 14);
   const n = !decor.includes('baubles') ? 0 : style === 'wood' ? 18 : style === 'slim' ? 26 : 34;
   for (let i = 0; i < n; i++) {
     const h = 0.04 + (i / n) * 0.82;
@@ -172,6 +176,7 @@ export function buildScenery(style: Silhouette, colors: string[], decor: Decor[]
     b.position.set(...pointOnTree(style, { h, a: i * 2.39996 + 1 }, style === 'wood' ? 0 : 0.02));
     if (style === 'wood') b.position.y -= 0.12;
     b.scale.setScalar(0.8 + r() * 0.5);
+    if (envelopes) b.rotation.y = i * 2.39996 + 1;
     group.add(b);
   }
 
@@ -255,7 +260,7 @@ export function buildScenery(style: Silhouette, colors: string[], decor: Decor[]
     update(_time: number, _still: boolean) {},
     setDim(k: number) {
       for (const d of dimmable) d.m.color.copy(d.base).multiplyScalar(k);
-      for (const b of balls) { b.emissiveIntensity = 0.12 * k; b.color.set(colors[balls.indexOf(b)]).multiplyScalar(k); }
+      for (const b of balls) { b.emissiveIntensity = 0.12 * k; b.color.set(tones[balls.indexOf(b)]).multiplyScalar(k); }
     },
   };
 }
@@ -416,7 +421,16 @@ function photoTexture(src: string, onReady: (t: THREE.Texture) => void): Promise
   });
 }
 
-function cardMesh(card: Card, color: string, photos: boolean, pending: Promise<void>[]) {
+function cardMesh(card: Card, color: string, photos: boolean, pending: Promise<void>[], hang?: TetHang) {
+  const load = (picture: THREE.MeshBasicMaterial) => {
+    if (!photos || !card.image) return;
+    pending.push(photoTexture(photoSrc(card.image), (tex) => { picture.map = tex; picture.color.set('#dddddd'); picture.userData.color = picture.color.clone(); picture.needsUpdate = true; }));
+  };
+  if (hang) {
+    const { group, picture } = tetCard(hang, color, card.shape === 'polaroid');
+    if (picture) load(picture);
+    return group;
+  }
   const main = std(color, { emissive: color, emissiveIntensity: 0.55, metalness: 0.35, roughness: 0.35 });
   const trim = std('#fff4d6', { emissive: '#ffdf9a', emissiveIntensity: 0.7 });
   const g = new THREE.Group();
@@ -439,9 +453,7 @@ function cardMesh(card: Card, color: string, photos: boolean, pending: Promise<v
     add(new THREE.PlaneGeometry(0.27, 0.31), picture, 0, 0.025, 0.015);
     add(new THREE.BoxGeometry(0.1, 0.035, 0.035), main, 0, 0.205, 0);
     for (const child of g.children) { child.position.multiplyScalar(1.25); child.scale.setScalar(1.25); }
-    if (photos && card.image) {
-      pending.push(photoTexture(photoSrc(card.image), (tex) => { picture.map = tex; picture.color.set('#dddddd'); picture.userData.color = picture.color.clone(); picture.needsUpdate = true; }));
-    }
+    load(picture);
   } else if (card.shape === 'envelope') {
     add(new THREE.BoxGeometry(0.34, 0.23, 0.04), main);
     const flap = new THREE.Shape();
@@ -470,7 +482,7 @@ export function cardLook(opened: boolean, active: boolean, pulse: number) {
 
 type Lit = THREE.MeshBasicMaterial & Partial<Pick<THREE.MeshStandardMaterial, 'emissiveIntensity'>>;
 
-export function buildHanging(style: Silhouette, cards: Card[], colors: Record<string, string>, photos = true) {
+export function buildHanging(style: Silhouette, cards: Card[], colors: Record<string, string>, photos = true, occasion?: Occasion) {
   const pending: Promise<void>[] = [];
   const group = new THREE.Group();
   const glow = glowTexture();
@@ -488,7 +500,9 @@ export function buildHanging(style: Silhouette, cards: Card[], colors: Record<st
     const string = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.1, 4), stringMat);
     string.position.y = -0.04;
     const color = colors[card.category] ?? '#e5395a';
-    const g = cardMesh(card, color, photos, pending);
+    const hang = tetHang(card.shape, occasion);
+    node.userData.hang = hang ?? card.shape;
+    const g = cardMesh(card, color, photos, pending, hang);
     const mats = [...new Set(g.children.map((m) => (m as THREE.Mesh).material as Lit))];
     for (const m of mats) {
       m.transparent = true;
@@ -504,7 +518,8 @@ export function buildHanging(style: Silhouette, cards: Card[], colors: Record<st
     sway.add(string, g, halo, hit);
     node.add(sway);
     group.add(node);
-    return { card, node, sway, body: g, halo, mats, phase: i * 1.3 };
+    // on the red and gold of Tết a full halo would wash the card out
+    return { card, node, sway, body: g, halo, mats, phase: i * 1.3, glow: hang ? 0.3 : 1 };
   });
 
   const update = (time: number, view: CardView) => {
@@ -521,7 +536,7 @@ export function buildHanging(style: Silhouette, cards: Card[], colors: Record<st
         if (m.emissiveIntensity !== undefined) m.emissiveIntensity = (m.userData.emissive as number) * look.emissive;
       }
       n.halo.scale.setScalar(look.haloSize);
-      n.halo.material.opacity = look.halo;
+      n.halo.material.opacity = look.halo * n.glow;
     }
   };
   const move = (id: string, pos: Card['pos']) => {

@@ -10,6 +10,7 @@ import { Choices } from './ui';
 import { allTypes, isBuiltin, saveType } from '../lib/cardTypes';
 import CardTypeForm from './CardTypeForm';
 import CardImage from './CardImage';
+import { tetHang } from '../lib/hanging';
 
 const DEFAULT_SHAPE: Record<string, Shape> = { memory: 'star', wish: 'envelope', invite: 'envelope' };
 const shapeFor = (category: Category): Shape => DEFAULT_SHAPE[category] ?? 'ornament';
@@ -83,8 +84,13 @@ export default function CardEditor({ card, category = 'wish', dirty, onSaved, on
       ) : (
         <button type="button" className="btn !py-1 text-xs" onClick={() => setNewType(true)}>＋ {t('New card type', 'Tạo loại thiệp mới')}</button>
       )}
-      <Choices label={t('Hang it as', 'Hình dạng treo')} value={f.shape} onChange={(v) => set('shape', v)}
-        options={[
+      {/* at Tết the five shapes hang as two things, plus a tag with a photo; a card keeps its own shape unless one is picked */}
+      <Choices label={t('Hang it as', 'Hình dạng treo')} value={tree.occasion !== 'tet' || f.shape === 'polaroid' ? f.shape : tetHang(f.shape, 'tet') === 'lixi' ? 'envelope' : 'ornament'} onChange={(v) => set('shape', v)}
+        options={tree.occasion === 'tet' ? [
+          { value: 'envelope', label: '🧧 Lì xì' },
+          { value: 'ornament', label: t('🏮 Lucky card', '🏮 Thẻ lộc') },
+          { value: 'polaroid', label: t('🖼️ Photo card', '🖼️ Thẻ ảnh') },
+        ] : [
           { value: 'ornament', label: t('🔮 Ornament', '🔮 Quả châu') },
           { value: 'gift', label: t('🎁 Gift box', '🎁 Hộp quà') },
           { value: 'star', label: t('⭐ Star', '⭐ Ngôi sao') },

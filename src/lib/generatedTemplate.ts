@@ -240,6 +240,15 @@ export function sanitizeGeneratedTemplate(input: unknown, lang: 'en' | 'vi' = 'v
   const overridden = archetype !== 'classic_pine' && oneOf(t.archetype, [archetype], 'classic_pine') !== archetype;
   const topper = oneOf(t.topper, TOPPER_IDS, look.topper);
   const lighting = oneOf(t.lighting, LIGHTING, look.lighting);
+  // at Tết nothing hangs as a gift box: it is a lì xì, and so is a wish when the theme asks for lì xì
+  if (occasion === 'tet') {
+    const lower = prompt.normalize('NFC').toLowerCase();
+    const wishes = /lì xì|li xi|red envelope/.test(lower) && !/thẻ lộc|the loc/.test(lower);
+    for (const c of [...cards, ...starterCards]) {
+      const wish = 'typeId' in c ? c.typeId === 'wish' : c.category === 'wish';
+      if (c.shape === 'gift' || (wishes && wish)) c.shape = 'envelope';
+    }
+  }
   const treeTitle = text(t.treeTitle, 60);
   const giftBoxes = giftBoxesOf(t.giftBoxes ?? t.gifts, prompt);
   return {

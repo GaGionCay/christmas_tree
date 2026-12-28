@@ -369,7 +369,7 @@ export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[]
       return g;
     });
   } else {
-    buildFestive(kind satisfies Festive, { group, mat, add, flat, body: tone, accent, decor, rand, ground, moving, gifts, wrapOf, ribbon, lidOf });
+    buildFestive(kind satisfies Festive, { group, mat, add, flat, body: tone, accent, decor, rand, ground, moving, gifts, wrapOf, ribbon, lidOf, tet: envelopes });
   }
 
   return {

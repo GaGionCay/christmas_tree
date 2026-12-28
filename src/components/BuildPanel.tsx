@@ -68,7 +68,7 @@ export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, onShar
     await create(tpl);
   };
   const decorLabel: Record<Decor, string> = {
-    baubles: t('🔮 Baubles', '🔮 Quả châu'),
+    baubles: tree.occasion === 'tet' ? t('🪙 Lucky coins', '🪙 Đồng xu may mắn') : t('🔮 Baubles', '🔮 Quả châu'),
     ribbons: t('🎀 Ribbons', '🎀 Ruy băng'),
     gifts: tree.occasion === 'tet' ? t('🧧 Red envelopes', '🧧 Lì xì') : t('🎁 Presents', '🎁 Hộp quà'),
     snowflakes: t('❄️ Snowflakes', '❄️ Bông tuyết'),

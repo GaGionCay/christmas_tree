@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { Decor } from '../types';
 import { GLOBE, HOUSE, SNOWBALLS, TOWER, TOP_Y, pointOnTree, radiusAt, yAt } from '../lib/layout';
 import { ARCHETYPES } from '../lib/archetypes';
+import { COIN_TONES, coinGeometry } from './tet';
 
 export type Festive = 'snowman' | 'snow_globe' | 'gingerbread_house' | 'sakura_lantern' | 'gift_tower' | 'blossom_tet';
 type Mat = THREE.MeshStandardMaterial;
@@ -28,6 +29,7 @@ export interface Kit {
   wrapOf: (i: number) => string;
   ribbon: (i: number, fallback: Mat) => Mat;
   lidOf: (parent: THREE.Object3D, y: number) => THREE.Group;
+  tet: boolean;
 }
 
 /** Caps how pale a body may be, whatever was picked. */
@@ -41,7 +43,7 @@ export function softened(color: string, max = 0.74) {
 const UP = new THREE.Vector3(0, 1, 0);
 
 export function buildFestive(kind: Festive, kit: Kit) {
-  const { group, mat, add, flat, accent, decor, rand, ground, moving, gifts, wrapOf, ribbon, lidOf } = kit;
+  const { group, mat, add, flat, accent, decor, rand, ground, moving, gifts, wrapOf, ribbon, lidOf, tet: isTet } = kit;
   const body = softened(kit.body ?? ARCHETYPES[kind].colors.foliage);
   const matte = (color: THREE.ColorRepresentation) => mat(color, { roughness: 0.95, metalness: 0 });
   const lamp = (color: string, strength = 0.55) => mat(color, { emissive: color, emissiveIntensity: strength, roughness: 0.5 });
@@ -53,8 +55,13 @@ export function buildFestive(kind: Festive, kit: Kit) {
     return m;
   };
   /** A small ornament ball just off the surface the cards hang from. */
-  const bead = (i: number, x: number, y: number, z: number, size = 0.08) =>
-    add(new THREE.SphereGeometry(size, 14, 10), mat(accent(i), { roughness: 0.4, metalness: 0.45 }), x, y, z, group, 'ornament');
+  const bead = (i: number, x: number, y: number, z: number, size = 0.08) => {
+    if (!isTet) return add(new THREE.SphereGeometry(size, 14, 10), mat(accent(i), { roughness: 0.4, metalness: 0.45 }), x, y, z, group, 'ornament');
+    // a lucky coin instead, facing out
+    const coin = add(coinGeometry(size), mat(COIN_TONES[i % 2], { roughness: 0.35, metalness: 0.7 }), x, y, z, group, 'ornament');
+    coin.rotation.y = Math.atan2(x, z);
+    return coin;
+  };
   /** Flakes or petals drifting down between `lo` and `hi`, starting over at the top. */
   const drift = (n: number, color: string, size: number, lo: number, hi: number, reach: (y: number) => number) => {
     const material = lamp(color, 0.25);
@@ -314,7 +321,7 @@ export function buildFestive(kind: Festive, kit: Kit) {
       const lantern = new THREE.Group();
       lantern.position.set(Math.sin(a) * d, y + 0.55, Math.cos(a) * d);
       add(new THREE.CylinderGeometry(0.006, 0.006, 0.36, 4), bark, 0, -0.18, 0, lantern);
-      add(new THREE.SphereGeometry(tet ? 0.19 : 0.17, 18, 14), lamp(accent(tet ? 0 : i % 2), 0.55), 0, -0.55, 0, lantern).scale.y = tet ? 1 : 1.2;
+      add(new THREE.SphereGeometry(tet ? 0.19 : 0.17, 18, 14), lamp(accent(tet ? 0 : i % 2), tet ? 0.35 : 0.55), 0, -0.55, 0, lantern).scale.y = tet ? 1 : 1.2;
       for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 14), gold, 0, -0.55 + s * 0.21, 0, lantern);
       add(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 5), gold, 0, -0.85, 0, lantern);
       group.add(lantern);
@@ -344,8 +351,8 @@ export function buildFestive(kind: Festive, kit: Kit) {
     } : undefined);
   } else {
     ground('#80596f');
-    const paper = [body, softened(accent(0)), softened(accent(1)), softened(accent(2))];
-    const tie = mat('#d9c9a3', { roughness: 0.45, metalness: 0.25 });
+    const paper = isTet ? ['#b50f22', '#c8202e', '#a30d1f', '#c8202e'] : [body, softened(accent(0)), softened(accent(1)), softened(accent(2))];
+    const tie = mat(isTet ? COIN_TONES[0] : '#d9c9a3', { roughness: 0.45, metalness: isTet ? 0.6 : 0.25 });
     TOWER.forEach((b, i) => {
       const block = present(b.half * 2, b.height, mat(paper[i], { roughness: 0.5, metalness: 0.1 }), tie);
       block.name = 'tier';
@@ -353,8 +360,8 @@ export function buildFestive(kind: Festive, kit: Kit) {
       block.rotation.set(0, b.yaw, b.tilt, 'ZYX');
       // these lids stay shut: only the boxes under the tree open
       block.getObjectByName('lid')!.name = '';
-      if (decor.includes('ribbons')) bow(0.26, tie, block, b.height);
-      if (decor.includes('baubles')) {
+      if (decor.includes('ribbons') && !isTet) bow(0.26, tie, block, b.height);
+      if (decor.includes('baubles') && !isTet) {
         // polka dots on the wrapping
         for (const s of [-1, 1]) {
           for (const x of [-0.6, 0.6]) {

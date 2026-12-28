@@ -29,7 +29,9 @@ export default function TreePreview({ archetype, style, palette, lights, colors:
         : <polygon points={outline} fill={foliageColor(look)} />}
       {Array.from({ length: 16 }, (_, i) => {
         const [x, y] = pointOnTree(shape, { h: (i + 0.5) / 18, a: i * 2.4 }, -0.05);
-        return <circle key={`b${i}`} cx={px(x)} cy={py(y)} r="2.4" fill={colors[i % colors.length]} />;
+        return occasion === 'tet'
+          ? <circle key={`b${i}`} cx={px(x)} cy={py(y)} r="1.8" fill="none" stroke="#e9b949" strokeWidth="1.1" />
+          : <circle key={`b${i}`} cx={px(x)} cy={py(y)} r="2.4" fill={colors[i % colors.length]} />;
       })}
       {Array.from({ length: 30 }, (_, i) => {
         const [x, y] = pointOnTree(shape, { h: i / 32, a: i * 1.25 }, -0.02);

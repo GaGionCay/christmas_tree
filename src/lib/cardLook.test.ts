@@ -109,3 +109,37 @@ describe('scene lights', () => {
     expect(scene.children.filter((o) => o instanceof THREE.PointLight || o instanceof THREE.SpotLight)).toEqual([]);
   });
 });
+
+describe('hanging cards at Tết', () => {
+  const base = seedTree('en').cards[0];
+  const shapes = ['ornament', 'gift', 'star', 'envelope', 'polaroid'] as const;
+  const cards = shapes.map((shape) => ({ ...base, id: shape, shape }));
+  const hung = (occasion?: 'tet' | 'newyear') => {
+    const hanging = buildHanging('blossom_tet', cards, {}, false, occasion);
+    const out = hanging.group.children.map((x) => x.userData.hang);
+    dispose(hanging.group);
+    return out;
+  };
+
+  it('are mini lì xì and thẻ lộc, never gift boxes or baubles', () => {
+    expect(hung('tet')).toEqual(['tag', 'lixi', 'tag', 'lixi', 'tag']);
+  });
+
+  it('keep their own shapes on every other tree', () => {
+    expect(hung()).toEqual([...shapes]);
+    expect(hung('newyear')).toEqual([...shapes]);
+  });
+
+  it('dim when opened and glow far less than at Noel', () => {
+    const halo = (occasion: 'tet' | undefined, opened: boolean) => {
+      const hanging = buildHanging('pine', [base], {}, false, occasion);
+      hanging.update(0, { opened: new Set(opened ? [base.id] : []), openMode: false, focusId: null, hoverId: null });
+      let found = 0;
+      hanging.group.traverse((o) => { if ((o as THREE.Sprite).isSprite) found = (o as THREE.Sprite).material.opacity; });
+      dispose(hanging.group);
+      return found;
+    };
+    expect(halo('tet', false)).toBeLessThan(halo(undefined, false) / 2);
+    expect(halo('tet', true)).toBeLessThan(halo('tet', false) / 4);
+  });
+});

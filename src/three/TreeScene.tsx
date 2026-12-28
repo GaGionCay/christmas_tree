@@ -59,7 +59,7 @@ function Content(props: SceneProps) {
   for (const g of tree.gifts ?? []) paint[g.slot] = { color: g.color, ribbon: g.ribbon };
   const scenery = useMemo(() => buildScenery(shape, balls, tree.decor, foliage, paint, lixi), [props.scope, shape, balls.join(), tree.decor, foliage, JSON.stringify(paint), lixi]); // eslint-disable-line react-hooks/exhaustive-deps
   const lights = useMemo(() => buildLights(shape, bulbs), [shape, bulbs.join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hanging = useMemo(() => buildHanging(shape, tree.cards, typeColors(tree)), [shape, tree.cards, tree.cardTypes]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hanging = useMemo(() => buildHanging(shape, tree.cards, typeColors(tree), true, tree.occasion), [shape, tree.cards, tree.cardTypes, tree.occasion]); // eslint-disable-line react-hooks/exhaustive-deps
   const topper = useMemo(() => buildTopper(tree.topper, locked), [tree.topper, locked]);
   useEffect(() => () => { dispose(scenery.group); dispose(scenery.gifts.group); }, [scenery]);
   useEffect(() => () => dispose(lights.object), [lights]);
