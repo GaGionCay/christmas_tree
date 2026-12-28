@@ -66,7 +66,7 @@ export async function renderLocalSnapshot(tree: Tree, opts: SnapshotOptions): Pr
   gl.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
   scene.background = skyTexture(tree.occasion);
-  addEnvironment(scene);
+  addEnvironment(scene, tree.occasion);
   const scenery = buildScenery(silhouetteOf(tree), ornamentColors(tree), tree.decor, tree.colors?.foliage, [], tree.occasion === 'tet');
   const lights = buildLights(silhouetteOf(tree), lightColors(tree));
   const hanging = buildHanging(silhouetteOf(tree), tree.cards, typeColors(tree), opts.photos !== false, tree.occasion);

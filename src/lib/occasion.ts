@@ -7,8 +7,12 @@ interface Look {
   en: string;
   vi: string;
   icon: string;
-  /** Top, middle and bottom of the sky. */
+  /** The sky from the top down to the horizon. */
   sky: [string, string, string];
+  /** Light from the sky, and light bounced up from the ground. */
+  light: [string, string];
+  /** What stands behind the tree. Colours of the far scenery. */
+  scenery: { style: 'village' | 'festival'; ground: string; walls: string[]; roof: string; trim: string; mountains: string[]; lanterns: string[] };
   /** The soft lights low in the 3D sky, as "r,g,b". */
   bokeh: string;
   particles: 'snow' | 'confetti' | 'petals';
@@ -20,15 +24,21 @@ interface Look {
 
 export const OCCASIONS: Record<OccasionId, Look> = {
   noel: {
-    en: 'Noel', vi: 'Noel', icon: '🎄', sky: ['#0b1324', '#132238', '#0d1729'], bokeh: '255,196,110',
+    en: 'Noel', vi: 'Noel', icon: '🎄', sky: ['#6b66a6', '#b98dbd', '#f8c3a8'], bokeh: '255,214,184',
+    light: ['#d9c2ff', '#ffb58c'],
+    scenery: { style: 'village', ground: '#e2d6ee', walls: ['#c98f86', '#a98ab4', '#d6a27c'], roof: '#6d5282', trim: '#f4edfb', mountains: ['#b79ac6', '#c9a3bd'], lanterns: ['#ffab66', '#ff9380', '#ffc272'] },
     particles: 'snow', falling: ['#ffffff'], fireworks: [],
   },
   newyear: {
-    en: 'New Year', vi: 'Năm mới', icon: '🎆', sky: ['#04050f', '#17123d', '#0a0920'], bokeh: '255,214,120',
+    en: 'New Year', vi: 'Năm mới', icon: '🎆', sky: ['#05061a', '#1d1650', '#6a3a72'], bokeh: '255,214,120',
+    light: ['#9fb0ff', '#6a3a2a'],
+    scenery: { style: 'festival', ground: '#43305e', walls: ['#3d2c5c', '#4a3468'], roof: '#1c1436', trim: '#c89a3c', mountains: ['#372a63', '#4a3270'], lanterns: ['#ffc25a', '#ff7a5a', '#ffd98a'] },
     particles: 'confetti', falling: ['#ffd479', '#f4b942', '#fff1c1'], fireworks: ['#ffd479', '#fff1c1', '#8fd4ff', '#ff8fb3', '#c9a7ff'],
   },
   tet: {
-    en: 'Tết', vi: 'Tết', icon: '🧧', sky: ['#1d0913', '#46141f', '#1a0910'], bokeh: '255,170,110',
+    en: 'Tết', vi: 'Tết', icon: '🧧', sky: ['#2b1846', '#71386c', '#df8e88'], bokeh: '255,196,140',
+    light: ['#ffc4d8', '#ffb050'],
+    scenery: { style: 'festival', ground: '#b47f9c', walls: ['#7d3f5c', '#6c3660', '#8e4a58'], roof: '#3c1c42', trim: '#d99a48', mountains: ['#75457a', '#98587f'], lanterns: ['#ff5a3c', '#ffb03a', '#ff7a5a'] },
     particles: 'petals', falling: ['#ffd23f', '#ff9ebb', '#ffc4d4'], fireworks: ['#ff5a3c', '#ffd23f', '#ff8fb3', '#fff1c1'],
   },
 };
@@ -37,9 +47,10 @@ export const OCCASION_IDS = Object.keys(OCCASIONS) as OccasionId[];
 
 export const occasionLook = (occasion?: Occasion) => OCCASIONS[occasion ?? 'noel'];
 
+/** The page behind the 3D stage, with its horizon and ground where the scene has them, so no seam shows. */
 export const skyGradient = (occasion?: Occasion) => {
-  const [top, middle, bottom] = occasionLook(occasion).sky;
-  return `linear-gradient(180deg, ${top}, ${middle} 65%, ${bottom})`;
+  const { sky: [top, middle, horizon], scenery } = occasionLook(occasion);
+  return `linear-gradient(180deg, ${top}, ${middle} 22%, ${horizon} 43%, ${scenery.ground} 52%)`;
 };
 
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');

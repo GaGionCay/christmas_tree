@@ -57,9 +57,11 @@ export function skyTexture(occasion?: Occasion): THREE.Texture {
   c.width = 1024; c.height = 1024;
   const g = c.getContext('2d')!;
   const grad = g.createLinearGradient(0, 0, 0, 1024);
+  // the horizon sits a little above the middle of the picture; the ground covers what is below
   grad.addColorStop(0, top);
-  grad.addColorStop(0.65, middle);
-  grad.addColorStop(1, bottom);
+  grad.addColorStop(0.22, middle);
+  grad.addColorStop(0.43, bottom);
+  grad.addColorStop(1, middle);
   g.fillStyle = grad;
   g.fillRect(0, 0, 1024, 1024);
   const r = rng(7);
@@ -82,8 +84,9 @@ export function skyTexture(occasion?: Occasion): THREE.Texture {
   return t;
 }
 
-export function addEnvironment(scene: THREE.Scene) {
-  scene.add(new THREE.HemisphereLight('#9fc0ff', '#2a1c12', 1.1));
+export function addEnvironment(scene: THREE.Scene, occasion?: Occasion) {
+  const [above, below] = occasionLook(occasion).light;
+  scene.add(new THREE.HemisphereLight(above, below, 1.1));
   const key = new THREE.DirectionalLight('#ffe2b8', 1.7);
   key.position.set(3, 6, 5);
   const rim = new THREE.DirectionalLight('#6f9cff', 1.1);

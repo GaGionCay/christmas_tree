@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from './store';
 import type { Category, Role, Tree } from './types';
 import { mergeTrees } from './lib/share';
@@ -34,7 +34,21 @@ import Finale from './components/Finale';
 import RenderDialog from './components/RenderDialog';
 import { Modal } from './components/ui';
 import UnsavedDialog from './components/UnsavedDialog';
+import ResizeHandle from './components/ResizeHandle';
+import { clampPanel, loadPanelWidth, savePanelWidth } from './lib/panel';
 import { skyLaunches, stageRules, type StageMode } from './lib/interaction';
+
+const NARROW = '(max-width: 639px)';
+const isNarrow = () => !!globalThis.matchMedia?.(NARROW).matches;
+const watchNarrow = (changed: () => void) => {
+  const query = globalThis.matchMedia?.(NARROW);
+  query?.addEventListener('change', changed);
+  return () => query?.removeEventListener('change', changed);
+};
+const watchViewport = (changed: () => void) => {
+  window.addEventListener('resize', changed);
+  return () => window.removeEventListener('resize', changed);
+};
 
 export default function App() {
   const { t, lang, tree, role, canEdit, partner, progress, setTree, openTree, switchTab, saveToLibrary, hasUnsavedChanges, deleteTree, storageError, mineEmpty } = useStore();
@@ -58,6 +72,11 @@ export default function App() {
   const [stageMode, setStageMode] = useState<StageMode>('open');
   // the editing panel folded down to its title bar, to give the tree the whole screen
   const [collapsed, setCollapsed] = useState(false);
+  // on a phone the panel is a sheet from the bottom; wider screens have it at the side, at a width of one's own
+  const narrow = useSyncExternalStore(watchNarrow, isNarrow);
+  const viewport = useSyncExternalStore(watchViewport, () => innerWidth);
+  const [panelWidth, setPanelWidth] = useState(loadPanelWidth);
+  const [resizing, setResizing] = useState(false);
   const [autoRotate, setAutoRotate] = useState(false);
   const [command, setCommand] = useState<CameraCommand | null>(null);
   // 'summary' is the finale shown again after re-reading a card from it: no second celebration
@@ -210,6 +229,18 @@ export default function App() {
     return () => window.removeEventListener('keydown', key);
   });
 
+  // Escape puts the editing panel away and “\” toggles it, unless something on top of it wants the key
+  useEffect(() => {
+    if (view !== 'build' && view !== 'cards') return;
+    const key = (e: KeyboardEvent) => {
+      if ((e.key !== 'Escape' && e.key !== '\\') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"]') || (e.target as Element).closest?.('input, textarea, select')) return;
+      setCollapsed((c) => e.key === 'Escape' || !c);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [view]);
+
   const rules = stageRules({ view, canEdit, mode: stageMode, selectedId });
   /** Something typed in a card form is never dropped by moving elsewhere in the panel. */
   const unsaved = () => {
@@ -341,7 +372,12 @@ export default function App() {
   const wide = view === 'gallery' || view === 'library';
   // Build Tree and Edit Cards sit beside the tree and can be folded away
   const docked = view === 'build' || view === 'cards';
-  const folded = docked && collapsed;
+  // at the side a put-away panel slides off the screen; as a bottom sheet it folds to its title
+  const folded = docked && collapsed && narrow;
+  const slid = docked && collapsed && !narrow;
+  const width = clampPanel(panelWidth, viewport);
+  const hideLabel = t('Collapse control panel', 'Thu gọn bảng điều khiển');
+  const showLabel = t('Expand control panel', 'Mở rộng bảng điều khiển');
   /** A new card stays open in the list, so it can be placed. */
   const saved = (id: string) => { closeEditor(); setSelectedId(id); };
   const zoom = (type: CameraCommand['type']) => setCommand((c) => ({ type, n: (c?.n ?? 0) + 1 }));
@@ -362,19 +398,22 @@ export default function App() {
           <button className="btn glass shrink-0" onClick={() => setSettings(true)} aria-haspopup="dialog" aria-label={t('Settings', 'Cài đặt')}>⚙️ <span className="max-md:hidden">{t('Settings', 'Cài đặt')}</span></button>
         </div>
         {linkError && <LinkErrorBanner error={linkError} onImport={(next) => void receive(next, true)} onDismiss={() => { setLinkError(null); switchTab('mine'); }} />}
-        <div role="tabpanel" className="relative min-h-0 flex-1 overflow-hidden">
+        <div role="tabpanel" className="relative min-h-0 flex-1 overflow-hidden" style={{ '--panel': `${width}px` } as CSSProperties}>
         {/* the occasion's sky, behind everything; a video backdrop takes its place */}
-        {!empty && !fresh && tree.occasion && !video && <div aria-hidden className="absolute inset-0" style={{ background: skyGradient(tree.occasion) }} />}
+        {!empty && !fresh && !video && <div aria-hidden className="absolute inset-0" style={{ background: skyGradient(tree.occasion) }} />}
         {empty ? <PartnerEmpty onImport={(next) => void receive(next)} /> : fresh ? <MyTreeEmpty onNew={() => void newTree()} onTemplates={() => setBrowsing(true)} /> : (
         <>
         {/* side panels shrink the stage so the tree and its gift boxes stay visible and tappable while editing */}
-        <div className={`absolute inset-0 ${!docked ? '' : folded ? 'max-sm:bottom-16 max-sm:top-14' : 'max-sm:bottom-1/2 max-sm:top-14 sm:right-[372px]'}`}>
-        <Stage tree={stageTree} locked={!unlocked} autoRotate={autoRotate} command={command}
-          view={{ opened: new Set(progress.opened), openMode, focusId: view === 'cards' ? focusId ?? selectedId : focusId, hoverId: null }}
-          onDrag={rules.drag ? (id, pos) => { pickCard(id); placeCard(id, pos); } : undefined}
-          onCard={onCard} onTopper={onTopper} onGift={onGift}
-          onSurface={rules.place ? (pos) => placeCard(selectedId!, pos) : undefined}
-          onSky={skyLaunches({ occasion: tree.occasion, view, canEdit, mode: stageMode }) ? (x, y) => fireworks.current?.launch(x, y) : undefined} />
+        <div data-testid="stage" className={`absolute inset-0 ${resizing ? '' : 'transition-[right,bottom] duration-300 motion-reduce:transition-none'} ${!docked ? '' : collapsed ? 'max-sm:bottom-16 max-sm:top-14' : 'max-sm:bottom-1/2 max-sm:top-14 sm:right-[calc(var(--panel)+12px)]'}`}>
+        {/* the edge toward the panel fades into the sky behind, so the narrowed scene has no hard border */}
+        <div className={`absolute inset-0 ${docked && !collapsed ? 'sm:[mask-image:linear-gradient(to_left,transparent,#000_56px)]' : ''}`}>
+          <Stage tree={stageTree} locked={!unlocked} autoRotate={autoRotate} command={command}
+            view={{ opened: new Set(progress.opened), openMode, focusId: view === 'cards' ? focusId ?? selectedId : focusId, hoverId: null }}
+            onDrag={rules.drag ? (id, pos) => { pickCard(id); placeCard(id, pos); } : undefined}
+            onCard={onCard} onTopper={onTopper} onGift={onGift}
+            onSurface={rules.place ? (pos) => placeCard(selectedId!, pos) : undefined}
+            onSky={skyLaunches({ occasion: tree.occasion, view, canEdit, mode: stageMode }) ? (x, y) => fireworks.current?.launch(x, y) : undefined} />
+        </div>
         {tree.occasion && (
           <>
             <Fireworks key={space} ref={fireworks} colors={occasionLook(tree.occasion).fireworks} />
@@ -403,8 +442,8 @@ export default function App() {
 
         <header className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-2 p-3">
           <div className="min-w-0 flex-1">
-            <h2 className="truncate font-serif text-lg font-semibold drop-shadow sm:text-2xl">{tree.title}</h2>
-            {(tree.fromName || tree.forName) && <p className="text-xs text-slate-300">{[tree.fromName, tree.forName].filter(Boolean).join(' ♥ ')}</p>}
+            <h2 className="truncate font-serif text-lg font-semibold [text-shadow:0_1px_6px_rgb(20_10_40/0.75)] sm:text-2xl">{tree.title}</h2>
+            {(tree.fromName || tree.forName) && <p className="text-xs text-slate-100 [text-shadow:0_1px_4px_rgb(20_10_40/0.9)]">{[tree.fromName, tree.forName].filter(Boolean).join(' ♥ ')}</p>}
           </div>
           {!gift && (
             <>
@@ -473,18 +512,19 @@ export default function App() {
         </div>
 
         {view !== 'explore' && (
-          <section aria-label={panelTitle[view]}
-            className={`glass pop absolute z-10 flex flex-col rounded-3xl short:!bg-slate-900/95 max-sm:inset-x-2 max-sm:bottom-2 sm:right-3 sm:top-16 ${folded ? '' : `short:!bottom-2 short:!top-2 sm:bottom-20 ${docked ? 'max-sm:top-1/2' : 'max-sm:top-[38%]'} ${wide ? 'sm:w-[min(640px,calc(100%-1.5rem))]' : 'sm:w-[360px]'}`}`}>
+          <section aria-label={panelTitle[view]} aria-hidden={slid || undefined} inert={slid}
+            className={`glass pop absolute z-10 flex flex-col rounded-3xl ${resizing ? '' : 'transition-[translate,visibility] duration-300 motion-reduce:transition-none'} ${slid ? 'invisible translate-x-[calc(100%+1rem)]' : ''} short:!bg-slate-900/95 max-sm:inset-x-2 max-sm:bottom-2 sm:right-3 sm:top-16 ${folded ? '' : `short:!bottom-2 short:!top-2 sm:bottom-20 ${docked ? 'max-sm:top-1/2' : 'max-sm:top-[38%]'} ${wide ? 'sm:w-[min(640px,calc(100%-1.5rem))]' : 'sm:w-[var(--panel)]'}`}`}>
             <header className={`flex items-center justify-between gap-2 px-4 py-3 short:py-1 ${folded ? '' : 'border-b border-white/10'}`}>
               <h2 className="min-w-0 flex-1 truncate font-serif text-lg font-semibold">{showEditor ? t('New card', 'Thiệp mới') : panelTitle[view]}</h2>
               {docked && (
                 <button className="btn h-8 w-8 !p-0" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed} aria-controls="side-panel-body"
-                  aria-label={collapsed ? t('Expand panel', 'Mở rộng bảng') : t('Collapse panel', 'Thu gọn bảng')}>
-                  <span aria-hidden>{collapsed ? '▴' : '▾'}</span>
+                  aria-label={collapsed ? showLabel : hideLabel} title={collapsed ? showLabel : hideLabel}>
+                  <span aria-hidden>{narrow ? (collapsed ? '▴' : '▾') : '»'}</span>
                 </button>
               )}
               <button className="btn h-8 w-8 !p-0" onClick={() => goto('explore')} aria-label={t('Close panel', 'Đóng bảng')}>✕</button>
             </header>
+            {docked && !narrow && <ResizeHandle width={width} onWidth={setPanelWidth} onDone={savePanelWidth} onDragging={setResizing} />}
             {/* only hidden when folded, so a half-written card survives */}
             <div id="side-panel-body" hidden={folded} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
               {showEditor ? (
@@ -501,6 +541,11 @@ export default function App() {
               ) : null}
             </div>
           </section>
+        )}
+        {view !== 'explore' && slid && (
+          <button type="button" autoFocus className="btn glass absolute right-0 top-24 z-10 !rounded-r-none !px-2" onClick={() => setCollapsed(false)} aria-label={showLabel} title={showLabel}>
+            <span aria-hidden>«</span>
+          </button>
         )}
         </div>
       </main>

@@ -1,6 +1,6 @@
 /** The maths of the tap-the-sky fireworks, apart from the canvas that draws them. */
 
-export interface Spark { x: number; y: number; vx: number; vy: number; age: number; life: number; color: string; still: boolean }
+export interface Spark { x: number; y: number; vx: number; vy: number; age: number; life: number; color: string; still: boolean; dim?: number }
 
 export const BURSTS_PER_SECOND = 3;
 export const VOLLEY_BURSTS = 6;
@@ -52,4 +52,8 @@ export function stepSparks(sparks: Spark[], dt: number): Spark[] {
 }
 
 export const sparkAlpha = (s: Spark) =>
-  s.still ? Math.sin((s.age / s.life) * Math.PI) * 0.7 : 1 - (s.age / s.life) ** 2;
+  (s.still ? Math.sin((s.age / s.life) * Math.PI) * 0.7 : 1 - (s.age / s.life) ** 2) * (s.dim ?? 1);
+
+/** A burst far off: smaller, slower, fainter, and without a sound. */
+export const distantBurst = (x: number, y: number, count: number, colors: string[], random = Math.random): Spark[] =>
+  burst(x, y, Math.round(count / 2), colors, false, random).map((s) => ({ ...s, vx: s.vx * 0.5, vy: s.vy * 0.5, dim: 0.7 }));

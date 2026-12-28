@@ -11,6 +11,10 @@ import { lightColors, ornamentColors } from '../lib/colors';
 import { typeColors } from '../lib/cardTypes';
 import { silhouetteOf } from '../lib/archetypes';
 import { watchTaps } from '../lib/tap';
+import { lowPower, reducedMotion } from '../lib/motion';
+import { occasionLook } from '../lib/occasion';
+import { buildBackdrop } from './backdrop';
+import { homeDistance, refitCamera } from './camera';
 
 export interface Hover { id: string | 'topper'; x: number; y: number }
 export interface CameraCommand { type: 'in' | 'out' | 'reset'; n: number }
@@ -68,10 +72,15 @@ function Content(props: SceneProps) {
 
   useEffect(() => {
     const env = new THREE.Group();
-    addEnvironment(env as unknown as THREE.Scene);
+    addEnvironment(env as unknown as THREE.Scene, tree.occasion);
     scene.add(env);
     return () => { scene.remove(env); };
-  }, [scene]);
+  }, [scene, tree.occasion]);
+
+  // the village or the rooftops behind the tree, hazed into the horizon
+  const lite = useMemo(lowPower, []);
+  const backdrop = useMemo(() => buildBackdrop(tree.occasion, lite), [tree.occasion, lite]);
+  useEffect(() => () => backdrop.dispose(), [backdrop]);
 
   // with the video backdrop on, the canvas is left transparent so it shows through
   const video = useSyncExternalStore(audioEngine.subscribe, () => videoShown(audioEngine.getSnapshot()));
@@ -80,6 +89,11 @@ function Content(props: SceneProps) {
     const sky = skyTexture(tree.occasion);
     scene.background = sky;
     return () => { scene.background = null; sky.dispose(); };
+  }, [scene, video, tree.occasion]);
+  useEffect(() => {
+    if (video) return;
+    scene.fog = new THREE.Fog(occasionLook(tree.occasion).sky[2], 30, 80);
+    return () => { scene.fog = null; };
   }, [scene, video, tree.occasion]);
 
   const sky = useRef(props.onSky);
@@ -95,7 +109,8 @@ function Content(props: SceneProps) {
   }), [gl, scene, camera]);
 
   const controls = useMemo(() => new OrbitControls(camera, gl.domElement), [camera, gl]);
-  const homeDist = Math.min(19, Math.max(11.2, 7.6 / (size.width / size.height)));
+  const homeDist = homeDistance(size.width, size.height);
+  const lastHome = useRef<number>(undefined);
   const azimuthGoal = useRef<number | null>(null);
   useEffect(() => {
     controls.target.copy(TARGET);
@@ -112,7 +127,8 @@ function Content(props: SceneProps) {
   }, [controls]);
 
   useEffect(() => {
-    camera.position.set(0, HOME_Y, homeDist);
+    refitCamera(camera, TARGET, lastHome.current, homeDist, HOME_Y);
+    lastHome.current = homeDist;
     controls.update();
   }, [camera, controls, homeDist]);
 
@@ -137,7 +153,7 @@ function Content(props: SceneProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.focusId]);
 
-  const stillMotion = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+  const stillMotion = useMemo(reducedMotion, []);
 
   const composer = useMemo(() => createComposer(gl, scene, camera, size.width, size.height), [gl, scene, camera]);
   useEffect(() => { composer.setPixelRatio(gl.getPixelRatio()); composer.setSize(size.width, size.height); }, [composer, gl, size]);
@@ -157,6 +173,7 @@ function Content(props: SceneProps) {
     controls.autoRotate = autoRotate && goal === null && !view.hoverId;
     controls.update(delta);
     scenery.setDim(view.openMode ? 0.42 : 1);
+    if (!stillMotion && !lite && !video) backdrop.update(time);
     scenery.update(time, stillMotion);
     scenery.gifts.update(props.openedGifts, view.openMode, stillMotion);
     lights.update(time, view.openMode ? 0.3 : 1);
@@ -218,6 +235,7 @@ function Content(props: SceneProps) {
   const bodyH = TOP_Y - BOTTOM_Y;
   return (
     <>
+      <primitive object={backdrop.group} visible={!video} />
       <primitive object={scenery.group} />
       <primitive object={lights.object} />
       <primitive

@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { audioEngine } from '../services/audioEngine';
-import { VOLLEY_BURSTS, VOLLEY_GAP_MS, addSparks, burst, burstLimiter, sparkAlpha, sparkBudget, stepSparks, type Spark } from '../lib/fireworks';
+import { stillBackground } from '../lib/motion';
+import { VOLLEY_BURSTS, VOLLEY_GAP_MS, addSparks, burst, burstLimiter, distantBurst, sparkAlpha, sparkBudget, stepSparks, type Spark } from '../lib/fireworks';
 
 export interface FireworksHandle {
   /** A burst at a point of the stage, in CSS pixels. */
@@ -66,6 +67,18 @@ export default function Fireworks({ colors, ref }: { colors: string[]; ref: Ref<
     };
     show.current = { launch, volley };
 
+    // now and then a soft one far away, never over the middle where the tree stands
+    let ambient = 0;
+    const distant = () => {
+      if (ctx && !document.hidden) {
+        const side = Math.random() < 0.5 ? 0.04 : 0.7;
+        sparks = addSparks(sparks, distantBurst(el.clientWidth * (side + Math.random() * 0.26), el.clientHeight * (0.1 + Math.random() * 0.22), budget.burst, palette.current), budget.total);
+        if (!raf) { last = performance.now(); raf = requestAnimationFrame(draw); }
+      }
+      ambient = window.setTimeout(distant, 3500 + Math.random() * 4500);
+    };
+    if (!stillBackground()) ambient = window.setTimeout(distant, 2500);
+
     const hidden = () => {
       if (!document.hidden) return;
       stop();
@@ -75,6 +88,7 @@ export default function Fireworks({ colors, ref }: { colors: string[]; ref: Ref<
     return () => {
       document.removeEventListener('visibilitychange', hidden);
       stop();
+      clearTimeout(ambient);
       cancelAnimationFrame(raf);
       show.current = null;
     };

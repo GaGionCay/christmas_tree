@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto';
 // @ts-expect-error the app has no Node type definitions; only this test needs one
 import { Blob as NodeBlob } from 'node:buffer';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { seedTree } from './data/seed';
 import { readShareHash } from './lib/link';
@@ -1468,25 +1468,25 @@ describe('the tree stays interactive beside Build Tree and Edit Cards', () => {
     await start('Sửa thiệp');
     click('+ 💌 Lời chúc');
     fireEvent.change(title(), { target: { value: 'Đang viết dở' } });
-    click('Thu gọn bảng');
+    click('Thu gọn bảng điều khiển');
     expect(screen.queryByRole('textbox', { name: /Tiêu đề/ })).toBeNull();
     openBoxAndReturn();
-    click('Mở rộng bảng');
+    click('Mở rộng bảng điều khiển');
     expect(title().value).toBe('Đang viết dở');
   });
 
   it('brings a folded panel back for a card tapped on the tree, or a box picked in Build Tree', async () => {
     await start('Sửa thiệp');
-    click('Thu gọn bảng');
+    click('Thu gọn bảng điều khiển');
     fireEvent.click(tag());
-    expect(screen.getByRole('button', { name: 'Thu gọn bảng' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Thu gọn bảng điều khiển' })).toBeTruthy();
 
     click('Trang trí cây');
     click(/Chỉnh hộp/);
-    click('Thu gọn bảng');
+    click('Thu gọn bảng điều khiển');
     click('Mở hộp quà 3');
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Thu gọn bảng' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Thu gọn bảng điều khiển' })).toBeTruthy();
   });
 
   it('takes a collaborative gift straight to Edit Cards of its copy', async () => {
@@ -1621,5 +1621,73 @@ describe('what hangs on a Tết tree', () => {
     click('Lưu thay đổi');
     await new Promise((r) => setTimeout(r, 350));
     expect((await treeStorage.loadDraft('mine'))!.tree.cards.find((c) => c.id === gift.id)).toMatchObject({ title: 'Lộc đầu năm', shape: 'gift' });
+  });
+});
+
+describe('the resizable side panel', () => {
+  const click = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
+  const open = async () => {
+    await visit();
+    click(/Trang trí cây/);
+  };
+  const region = () => screen.queryByRole('region', { name: 'Trang trí cây' });
+  const handle = () => screen.getByRole('separator', { name: 'Độ rộng bảng điều khiển' });
+  const width = () => Number(handle().getAttribute('aria-valuenow'));
+  const drag = (from: number, to: number) => {
+    fireEvent.pointerDown(handle(), { pointerId: 3, button: 0, clientX: from });
+    fireEvent.pointerMove(window, { pointerId: 3, clientX: to });
+    fireEvent.pointerUp(window, { pointerId: 3, clientX: to });
+  };
+  const resizeWindow = (w: number) => act(() => { window.innerWidth = w; window.dispatchEvent(new Event('resize')); });
+  beforeEach(() => resizeWindow(1600));
+  afterEach(() => { resizeWindow(1024); localStorage.removeItem('merryconnect.v1.panelWidth'); });
+
+  it('slides away and comes back from the button on the edge', async () => {
+    await open();
+    click('Thu gọn bảng điều khiển');
+    expect(region()).toBeNull();
+    expect(screen.getByTestId('stage').className).not.toContain('var(--panel)');
+    click('Mở rộng bảng điều khiển');
+    expect(region()).toBeTruthy();
+    expect(screen.getByTestId('stage').className).toContain('var(--panel)');
+  });
+
+  it('closes on Escape and toggles on backslash, but leaves the keys to a field', async () => {
+    await open();
+    fireEvent.keyDown(screen.getByLabelText('Tên cây'), { key: 'Escape' });
+    expect(region()).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(region()).toBeNull();
+    fireEvent.keyDown(window, { key: '\\' });
+    expect(region()).toBeTruthy();
+  });
+
+  it('starts at 380, is dragged between 320 and 45% of the window, and is remembered', async () => {
+    await open();
+    expect(width()).toBe(380);
+    drag(1000, 900);
+    expect(width()).toBe(480);
+    drag(1000, 100);
+    expect(width()).toBe(720);
+    drag(100, 1500);
+    expect(width()).toBe(320);
+    fireEvent.keyDown(handle(), { key: 'ArrowLeft' });
+    expect(width()).toBe(344);
+    expect(localStorage.getItem('merryconnect.v1.panelWidth')).toBe('344');
+    cleanup();
+    await open();
+    expect(width()).toBe(344);
+    fireEvent.doubleClick(handle());
+    expect(width()).toBe(380);
+  });
+
+  it('narrows with the window without forgetting the chosen width', async () => {
+    localStorage.setItem('merryconnect.v1.panelWidth', '700');
+    await open();
+    expect(width()).toBe(700);
+    resizeWindow(1000);
+    expect(width()).toBe(450);
+    resizeWindow(1600);
+    expect(width()).toBe(700);
   });
 });
