@@ -4,6 +4,7 @@ import type { Tree } from '../types';
 import { decodeTree, sanitizeTree } from '../lib/share';
 import { treeStorage } from '../services/treeStorageService';
 import { parseShareInput } from '../lib/workspace';
+import { readLiveLink } from '../lib/link';
 
 /** Paste a share link, or pick a JSON file. */
 export default function TreeImport({ onImport }: { onImport: (tree: Tree) => void }) {
@@ -19,7 +20,10 @@ export default function TreeImport({ onImport }: { onImport: (tree: Tree) => voi
         try {
           const link = parseShareInput(code);
           if (!link) throw new Error('not a link');
-          onImport(link.kind === 'tree' ? await decodeTree(link.data) : await treeStorage.fetchShared(link.data));
+          const tree = link.kind === 'tree' ? await decodeTree(link.data)
+            : link.kind === 'live' ? await readLiveLink(link.data) : await treeStorage.fetchShared(link.data);
+          if (!tree) throw new Error('removed');
+          onImport(tree);
           setCode('');
           setStatus('');
         } catch { setStatus(t('That link or code is damaged.', 'Link hoặc mã bị lỗi.')); }

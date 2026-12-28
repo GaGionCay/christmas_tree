@@ -56,10 +56,10 @@ export const copyToMine = (gift: Tree): Tree => ({
   ...gift, id: uid(), note: undefined, editMode: 'view', fromName: gift.forName, forName: gift.fromName,
 });
 
-/** Accepts a full share URL, a `#tree=` / `#share=` fragment, or a bare code. */
-export function parseShareInput(text: string): { kind: 'tree' | 'share'; data: string } | null {
+/** Accepts a full share URL, a `#tree=` / `#share=` / `#live=` fragment, or a bare code. */
+export function parseShareInput(text: string): { kind: 'tree' | 'share' | 'live'; data: string } | null {
   const s = text.trim();
-  const m = s.match(/#(tree|share)=([\w-]+)$/);
-  if (m) return { kind: m[1] as 'tree' | 'share', data: m[2] };
+  const m = s.match(/#(tree|share|live)=([\w-]+)$/);
+  if (m) return { kind: m[1] as 'tree' | 'share' | 'live', data: m[2] };
   return /^[\w-]+$/.test(s) ? { kind: 'tree', data: s } : null;
 }

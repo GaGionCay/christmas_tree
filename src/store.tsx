@@ -5,6 +5,8 @@ import { sanitizeTree } from './lib/share';
 import { sameTree, treeStorage } from './services/treeStorageService';
 import { emptyTree } from './data/templates';
 import { isShareHash } from './lib/link';
+import { addLive, clearLive, readLive } from './lib/liveKeys';
+import { flushAllLive, prepareSync, pushLive, resetSync, retryLive, scheduleLive, type PushResult } from './services/liveShare';
 import { createBackup, planRestore, type AllProgress, type Backup, type RestoreMode } from './lib/backup';
 import { blankSlot, keepInLibrary, place, progressKey, unopenedCount, type Slot, type Workspace } from './lib/workspace';
 
@@ -24,11 +26,15 @@ interface OpenOptions {
   discard?: boolean;
   /** The new tree counts as untouched until it is edited. */
   pristine?: boolean;
+  /** A newer version of the same received gift: it replaces the old one, with no copy kept of it. */
+  update?: boolean;
 }
 
 interface Store {
   /** The tree of the open tab (My Tree's when the partner tab is still empty). */
   tree: Tree;
+  /** Your own tree as stored, without sample text swapped for the current language. */
+  myTree: Tree;
   /** The open tab. */
   role: Role;
   /** Only your own tree can be edited. */
@@ -49,7 +55,10 @@ interface Store {
   setTree: (fn: (t: Tree) => Tree) => void;
   /** Puts a tree in one space and opens that tab. What it replaces is kept in the library first. */
   openTree: (next: Tree, role: Role, options?: OpenOptions) => Promise<boolean>;
-  saveToLibrary: () => Promise<{ remoteError?: string }>;
+  /** `live` says how sending it to the tree's live link went, if it has one. */
+  saveToLibrary: () => Promise<{ remoteError?: string; live?: PushResult }>;
+  /** A newer version of a received gift, from its live link. */
+  updateReceived: (next: Tree) => Promise<boolean>;
   /** True when your own tree differs from its copy in My Trees, or has none. The untouched sample does not count. */
   hasUnsavedChanges: () => Promise<boolean>;
   /** Removes a tree for good: library, screen and progress. Resolves to the tree now shown in its place, if it was open. */
@@ -202,6 +211,16 @@ function Loaded({ initial, children }: { initial: Workspace; children: ReactNode
   useAutosave(ws.partner, 'received', setStorageError, frozen);
   const latestProgress = useRef(all);
   latestProgress.current = all;
+  // every change to your own tree follows to its live link, whichever control made it
+  useEffect(() => { scheduleLive(ws.mine.tree); }, [ws.mine.tree]);
+  useEffect(() => {
+    prepareSync();
+    // leaving the tab may be the last chance to send
+    const hidden = () => { if (document.hidden) flushAllLive(); };
+    document.addEventListener('visibilitychange', hidden);
+    window.addEventListener('online', retryLive);
+    return () => { document.removeEventListener('visibilitychange', hidden); window.removeEventListener('online', retryLive); };
+  }, []);
   useEffect(() => {
     void treeStorage.nearlyFull().then((full) => full && setStorageError(true));
   }, [tree.cards.length]);
@@ -236,10 +255,11 @@ function Loaded({ initial, children }: { initial: Workspace; children: ReactNode
   );
   const t = (en: string, vi: string) => (lang === 'vi' ? vi : en);
 
-  const openTree = async (next: Tree, nextRole: Role, { discard, pristine }: OpenOptions = {}) => {
+  const openTree = async (next: Tree, nextRole: Role, { discard, pristine, update }: OpenOptions = {}) => {
     const cur = nextRole === 'mine' ? latest.current.mine : latest.current.partner;
     try {
-      if (!discard) await keepInLibrary(cur, next, nextRole, t('(previous)', '(bản cũ)'));
+      if (update) await treeStorage.save(next, nextRole);
+      else if (!discard) await keepInLibrary(cur, next, nextRole, t('(previous)', '(bản cũ)'));
     } catch {
       setStorageError(true);
       // never replace a tree that could not be kept; an empty space has nothing to lose
@@ -300,6 +320,7 @@ function Loaded({ initial, children }: { initial: Workspace; children: ReactNode
 
   const value: Store = {
     tree: localized,
+    myTree: ws.mine.tree,
     role,
     canEdit: role === 'mine',
     mineEmpty: ws.mine.auto === 'blank',
@@ -320,9 +341,25 @@ function Loaded({ initial, children }: { initial: Workspace; children: ReactNode
       const kept = await treeStorage.get(mine.id, 'mine').catch(() => null);
       return !kept || !sameTree(kept.tree, mine);
     },
-    saveToLibrary: () => {
+    saveToLibrary: async () => {
       setTree((x) => x); // it is being kept, so it is no longer a throwaway sample
-      return treeStorage.save(latest.current.mine.tree, 'mine');
+      const saving = latest.current.mine.tree;
+      const local = await treeStorage.save(saving, 'mine');
+      const live = await pushLive(saving);
+      return { ...local, ...(live && { live }) };
+    },
+    // a gift that is not the one on screen is only filed, so an update never switches tabs
+    updateReceived: async (next) => {
+      try {
+        await treeStorage.save(next, 'received');
+        // written now, not by the debounced autosave: the new revision is noted right after this
+        if (latest.current.partner?.tree.id === next.id) await treeStorage.saveDraft(next, 'received');
+        setWs((w) => (w.partner?.tree.id === next.id ? { ...w, partner: { tree: next, pristine: false } } : w));
+        return true;
+      } catch {
+        setStorageError(true);
+        return false;
+      }
     },
     saveCard: (card) =>
       setTree((x) => ({
@@ -339,15 +376,21 @@ function Loaded({ initial, children }: { initial: Workspace; children: ReactNode
     revision,
     exportBackup: async () => {
       const { records, unreadable } = await treeStorage.readAll();
-      return { backup: createBackup(records, latest.current, latestProgress.current), unreadable };
+      return { backup: createBackup(records, latest.current, latestProgress.current, readLive()), unreadable };
     },
     restoreBackup: (backup, mode) => frozenWhile(async () => {
       const library = mode === 'merge' ? (await treeStorage.readAll()).records : [];
       const plan = planRestore(backup, mode, { library, workspace: latest.current, progress: latestProgress.current }, lang);
       await rewrite(plan.trees, plan.workspace, plan.progress, mode === 'replace');
+      // keys already here are never thrown away: they cannot be got back
+      if (backup.live) addLive(backup.live);
       return { added: plan.added, copied: plan.copied };
     }),
-    resetData: () => frozenWhile(() => rewrite([], { tab: 'mine', mine: blankSlot(lang), partner: null }, {}, true)),
+    resetData: () => frozenWhile(async () => {
+      await rewrite([], { tab: 'mine', mine: blankSlot(lang), partner: null }, {}, true);
+      clearLive();
+      resetSync();
+    }),
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

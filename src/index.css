@@ -6,7 +6,8 @@
 /* the side panel and the stage beside it: quick off the mark, soft to land */
 @theme { --ease-panel: cubic-bezier(0.22, 1, 0.36, 1); }
 
-:root { color-scheme: dark; }
+/* Notch and home indicator. The scene runs under them; only what is read or tapped moves clear. */
+:root { color-scheme: dark; --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px); --sab: env(safe-area-inset-bottom, 0px); }
 html, body, #root { height: 100%; }
 /* no pull-to-refresh or rubber-banding behind the app */
 html, body { overscroll-behavior: none; }
@@ -26,6 +27,8 @@ body {
   .stage-edge-soft { --edge: 0; transition: none; }
 }
 @media (prefers-reduced-motion: reduce) { .stage-edge { transition: none; } }
+/* on a phone the stage starts under the header while a panel is open: that edge fades into the sky too */
+@media (width < 40rem) { .stage-edge-soft { mask-image: linear-gradient(to bottom, transparent, #000 56px); } }
 
 @layer components {
   .glass { @apply border border-white/10 bg-slate-900/70 shadow-2xl shadow-black/40 backdrop-blur-xl; }

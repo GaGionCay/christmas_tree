@@ -28,7 +28,8 @@ export default function LibraryPanel({ onImport, onOpened, onNew }: {
   const guard = (fn: () => Promise<void>) => async () => { try { await fn(); await refresh(); } catch { failed(); } };
 
   const save = guard(async () => {
-    const { remoteError } = await saveToLibrary();
+    const { remoteError, live } = await saveToLibrary();
+    if (live === 'failed') return setStatus(t('Saved on this device; the live link was not updated. Press Save again.', 'Đã lưu trên máy; link trực tiếp chưa cập nhật. Hãy bấm Lưu lần nữa.'));
     setStatus(remoteError ? t(`Saved on this device; cloud failed: ${remoteError}`, `Đã lưu trên máy; lưu đám mây lỗi: ${remoteError}`) : t('Saved.', 'Đã lưu.'));
   });
 

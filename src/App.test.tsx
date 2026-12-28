@@ -17,6 +17,8 @@ import type { Tree } from './types';
 vi.hoisted(() => {
   // a video track, so that the backdrop can be tested too
   vi.stubEnv('VITE_AUDIO_TRACK_URL', './media/holiday-jazz-ambience.mp4');
+  // live links are tested on their own; a real project in .env.local must not be reached from here
+  vi.stubEnv('VITE_SUPABASE_URL', '');
   HTMLCanvasElement.prototype.getContext = () => null;
   // jsdom does not play media
   HTMLMediaElement.prototype.play = () => Promise.resolve();

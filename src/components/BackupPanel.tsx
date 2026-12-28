@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useStore } from '../store';
+import { readLive } from '../lib/liveKeys';
 import { BackupError, backupSize, parseBackup, type Backup, type RestoreMode } from '../lib/backup';
 import { download } from '../lib/media';
 import { seedTree } from '../data/seed';
@@ -92,6 +93,9 @@ export default function BackupPanel() {
           'Cây của bạn chỉ lưu trong trình duyệt này. Safari có thể xóa dữ liệu của trang lâu không truy cập, nên hãy giữ một bản JSON.',
         )}
       </p>
+      {Object.keys(readLive().own).length > 0 && (
+        <p className="text-xs text-amber-200">{t('A backup holds the edit keys of your live links: anyone with the file can change them.', 'Bản sao lưu có chứa khóa sửa link trực tiếp: ai có file đều sửa được link.')}</p>
+      )}
       <button type="button" className="btn w-full" disabled={busy} onClick={() => void save()}>⬇ {t('Export Backup (JSON)', 'Xuất bản sao lưu (JSON)')}</button>
       <button type="button" className="btn w-full" disabled={busy} onClick={() => file.current?.click()}>⬆ {t('Import / Restore Backup (JSON)', 'Nhập / Khôi phục bản sao lưu (JSON)')}</button>
       <input ref={file} type="file" accept="application/json,.json" hidden data-testid="backup-file" onChange={(e) => {

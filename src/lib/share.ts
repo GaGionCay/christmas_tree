@@ -234,6 +234,28 @@ export async function encodeTree(tree: Tree, shrink: Shrink = shrinkImage): Prom
   };
 }
 
+/** A shared tree must stay under the 5 MB the database accepts. */
+export const LIVE_LIMIT = 4_500_000;
+const bytesOf = (tree: Tree) => new TextEncoder().encode(JSON.stringify(tree)).length;
+
+/**
+ * The copy of a tree that goes to a live link: uploaded photos are always made smaller, further if the
+ * whole still does not fit, and as a last resort left out. The tree itself is not changed.
+ */
+export async function prepareLive(tree: Tree, shrink: Shrink = shrinkImage, limit = LIVE_LIMIT): Promise<{ tree: Tree; dropped: number }> {
+  const source = tree.cards.map((c) => (c.image && !safeImage(c.image) ? omitPhoto(c) : c));
+  let cards = source;
+  for (const [maxSide, quality] of PHOTO_STEPS) {
+    cards = await shrinkPhotos(source, shrink, maxSide, quality);
+    if (bytesOf({ ...tree, cards }) <= limit) break;
+  }
+  while (bytesOf({ ...tree, cards }) > limit && cards.some(isUpload)) {
+    const largest = cards.filter(isUpload).reduce((a, b) => (b.image!.length > a.image!.length ? b : a));
+    cards = cards.map((c) => (c === largest ? omitPhoto(c) : c));
+  }
+  return { tree: { ...tree, cards }, dropped: cards.filter((c, i) => !c.image && tree.cards[i].image).length };
+}
+
 export async function decodeTree(data: string): Promise<Tree> {
   if (data.length > MAX_LINK_DATA) throw new Error('Link is too large');
   const bytes = await pipe(fromB64Url(data), new DecompressionStream('deflate-raw'));

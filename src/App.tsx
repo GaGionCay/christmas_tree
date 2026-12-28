@@ -4,6 +4,10 @@ import type { Category, Role, Tree, TreePos } from './types';
 import { recordMove, undoable, type Move } from './lib/moves';
 import { mergeTrees } from './lib/share';
 import { readShareHash, type LinkError } from './lib/link';
+import { readLive, setFollowed } from './lib/liveKeys';
+import { useLiveGift } from './lib/useLiveGift';
+import { origins } from './services/liveShare';
+import LiveStatus from './components/LiveStatus';
 import { sameTree, treeStorage } from './services/treeStorageService';
 import WelcomeGift from './components/WelcomeGift';
 import LinkErrorBanner from './components/LinkErrorBanner';
@@ -53,7 +57,7 @@ const watchViewport = (changed: () => void) => {
 };
 
 export default function App() {
-  const { t, lang, tree, role, canEdit, partner, progress, setTree, openTree, switchTab, saveToLibrary, hasUnsavedChanges, deleteTree, storageError, mineEmpty } = useStore();
+  const { t, lang, tree, role, canEdit, partner, progress, setTree, openTree, updateReceived, switchTab, saveToLibrary, hasUnsavedChanges, deleteTree, storageError, mineEmpty } = useStore();
   const gift = role === 'received';
   const empty = gift && !partner;
   const fresh = !gift && mineEmpty;
@@ -181,11 +185,17 @@ export default function App() {
     const alreadyHeld = !!partner && partner.id === next.id && sameTree(partner, next);
     const alreadyShowing = role === 'received' && partner?.id === next.id;
     openOnArrival.current = !announce && !alreadyShowing;
-    if (!(await openTree(next, 'received'))) {
+    // opening a live link again brings its gift up to date, rather than filing the older one as a copy
+    const origin = origins.get(next);
+    const update = !!origin && readLive().in[next.id]?.id === origin.id;
+    const opened = await openTree(next, 'received', { update });
+    // a gift opened any other way stops following the link it once came from
+    if (opened) try { setFollowed(next.id, origin ?? null); } catch { flash('save-failed'); }
+    if (!opened) {
       openOnArrival.current = false;
       flash('save-failed');
     } else if (announce) {
-      if (!alreadyHeld) setWelcome(next);
+      if (!alreadyHeld && !update) setWelcome(next);
     } else if (alreadyShowing) setOpenMode(true);
   };
   const receiveRef = useRef(receive);
@@ -197,7 +207,7 @@ export default function App() {
       const hash = location.hash;
       const reading = readShareHash(hash);
       // cleared before any await, so a link is handled once and a reload does not greet again
-      if (/^#(tree|share)=/.test(hash)) history.replaceState(null, '', location.pathname + location.search);
+      if (/^#(tree|share|live)=/.test(hash)) history.replaceState(null, '', location.pathname + location.search);
       const result = await reading;
       if (!result) return;
       if ('tree' in result) await receiveRef.current(result.tree, true);
@@ -212,6 +222,13 @@ export default function App() {
     window.addEventListener('hashchange', load);
     return () => window.removeEventListener('hashchange', load);
   }, [switchTab]);
+
+  useLiveGift(partner?.id, async (next) => {
+    if (partner && sameTree(partner, next)) return true;
+    const ok = await updateReceived(next);
+    if (ok) flash('gift-updated', 5000);
+    return ok;
+  }, () => flash('live-stopped', 6000));
 
   const openCard = useCallback((id: string) => { setActiveId(id); setFocusId(id); setDrawer(false); }, []);
   const closeCard = () => {
@@ -375,7 +392,10 @@ export default function App() {
     } catch { flash('delete-failed'); }
   };
   const keepCopy = async () => {
-    try { await saveToLibrary(); flash('saved'); } catch { flash('save-failed'); }
+    try {
+      const { live } = await saveToLibrary();
+      flash(live ? `live-${live}` : 'saved', live && live !== 'sent' ? 6000 : 3000);
+    } catch { flash('save-failed'); }
   };
 
   /** A blank tree in My Tree, keeping the names and card types. */
@@ -392,7 +412,10 @@ export default function App() {
   };
   const saveAndCreateTree = async () => {
     // saved explicitly: a tree without cards would otherwise not be kept
-    try { await saveToLibrary(); }
+    try {
+      const { live } = await saveToLibrary();
+      if (live === 'failed') flash('live-failed', 6000);
+    }
     catch { setAskNew(false); return flash('save-failed'); }
     await createTree();
   };
@@ -428,16 +451,16 @@ export default function App() {
   const zoom = (type: CameraCommand['type']) => setCommand((c) => ({ type, n: (c?.n ?? 0) + 1 }));
 
   return (
-    <div className="flex h-dvh pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+    <div className="flex h-dvh">
       <Backdrop />
       {drawer && <div className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={() => setDrawer(false)} />}
-      <aside className={`glass ${gift ? '!border-rose-400/40' : '!border-amber-300/30'} fixed inset-y-0 left-0 z-40 w-[calc(300px+env(safe-area-inset-left))] max-w-[85vw] shrink-0 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] transition-[translate,visibility] duration-300 ease-panel motion-reduce:transition-none lg:visible lg:static lg:w-[300px] lg:translate-x-0 lg:pl-0 ${drawer ? 'translate-x-0' : 'invisible -translate-x-full'}`}>
+      <aside className={`glass ${gift ? '!border-rose-400/40' : '!border-amber-300/30'} fixed inset-y-0 left-0 z-40 w-[calc(300px+env(safe-area-inset-left))] max-w-[85vw] shrink-0 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] transition-[translate,visibility] duration-300 ease-panel motion-reduce:transition-none lg:visible lg:static lg:translate-x-0 ${drawer ? 'translate-x-0' : 'invisible -translate-x-full'}`}>
         <Sidebar view={view} onView={goto} onNewTree={() => void newTree()} onOpenCard={openCard}
           autoRotate={autoRotate} onRotate={() => setAutoRotate((v) => !v)} onZoom={zoom} />
       </aside>
 
-      <main className="flex min-w-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]">
-        <div className={`glass z-20 flex items-center gap-2 border-x-0 border-t-0 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] short:pb-1 ${gift ? '!border-b-rose-400/40' : '!border-b-amber-300/40'}`}>
+      <main className="flex min-w-0 flex-1 flex-col lg:[--sal:0px]">
+        <div className={`glass z-20 flex items-center gap-2 border-x-0 border-t-0 pl-[calc(0.75rem+var(--sal))] pr-[calc(0.75rem+var(--sar))] pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] short:pb-1 ${gift ? '!border-b-rose-400/40' : '!border-b-amber-300/40'}`}>
           <button className="btn glass lg:hidden" onClick={() => setDrawer(true)} aria-label={t('Open menu', 'Mở menu')}>☰</button>
           <WorkspaceTabs onSwitch={switchSpace} />
           <button className="btn glass shrink-0" onClick={() => setSettings(true)} aria-haspopup="dialog" aria-label={t('Settings', 'Cài đặt')}>⚙️ <span className="max-md:hidden">{t('Settings', 'Cài đặt')}</span></button>
@@ -449,7 +472,7 @@ export default function App() {
         {empty ? <PartnerEmpty onImport={(next) => void receive(next)} /> : fresh ? <MyTreeEmpty onNew={() => void newTree()} onTemplates={() => setBrowsing(true)} /> : (
         <>
         {/* side panels shrink the stage so the tree and its gift boxes stay visible and tappable while editing */}
-        <div data-testid="stage" className={`absolute inset-0 ${resizing ? '' : 'transition-[right,bottom] duration-300 ease-panel motion-reduce:transition-none'} ${!docked ? '' : collapsed ? 'max-sm:bottom-16 max-sm:top-14' : 'max-sm:bottom-1/2 max-sm:top-14 sm:right-[calc(var(--panel)+12px)]'}`}>
+        <div data-testid="stage" className={`absolute inset-0 ${resizing ? '' : 'transition-[right,bottom] duration-300 ease-panel motion-reduce:transition-none'} ${!docked ? '' : collapsed ? 'max-sm:bottom-[calc(4rem+var(--sab))] max-sm:top-14' : 'max-sm:bottom-1/2 max-sm:top-14 sm:right-[calc(var(--panel)+12px+var(--sar))]'}`}>
         {/* the edge toward the panel fades into the sky behind, so the narrowed scene has no hard border */}
         <div className={`stage-edge absolute inset-0 ${docked && !collapsed ? 'stage-edge-soft' : ''}`}>
           <Stage tree={stageTree} locked={!unlocked} autoRotate={autoRotate} command={command}
@@ -462,14 +485,14 @@ export default function App() {
           <>
             <Fireworks key={space} ref={fireworks} colors={occasionLook(tree.occasion).fireworks} distant={occasionLook(tree.occasion).distant} />
             {/* halfway down the side, clear of the header, the gift banner and the footer at every size */}
-            <button type="button" className="btn glass absolute right-2 top-1/2 z-10 -translate-y-1/2" onClick={() => fireworks.current?.volley()} aria-label={t('Firework Show', 'Bắn pháo hoa')}>
+            <button type="button" className="btn glass absolute right-[calc(0.5rem+var(--sar))] top-1/2 z-10 -translate-y-1/2" onClick={() => fireworks.current?.volley()} aria-label={t('Firework Show', 'Bắn pháo hoa')}>
               🎆 <span className="max-md:hidden">{t('Firework Show', 'Bắn pháo hoa')}</span>
             </button>
           </>
         )}
         {/* in Build Tree the second mode is for gift boxes, so it is only offered when there are some */}
         {docked && canEdit && (view === 'cards' || tree.decor.includes('gifts')) && (
-          <div role="group" aria-label={t('Tapping the tree', 'Khi chạm vào cây')} className="glass absolute left-2 top-1 z-10 flex gap-1 rounded-2xl p-1 sm:top-[4.5rem] short:top-14">
+          <div role="group" aria-label={t('Tapping the tree', 'Khi chạm vào cây')} className="glass absolute left-[calc(0.5rem+var(--sal))] top-1 z-10 flex gap-1 rounded-2xl p-1 sm:top-[4.5rem] short:top-14">
             {([
               ['open', view === 'cards' ? `👆 ${t('Select', 'Chọn')}` : `👆 ${t('Open', 'Mở xem')}`],
               ['arrange', view === 'cards' ? `✋ ${t('Arrange', 'Sắp xếp')}` : `${boxWords(tree.occasion).icon} ${tree.occasion === 'tet' ? t('Edit lì xì', 'Chỉnh lì xì') : t('Edit box', 'Chỉnh hộp')}`],
@@ -483,17 +506,20 @@ export default function App() {
         )}
         {canUndo && (
           // under the mode switch, clear of the tree and the panel
-          <button type="button" className="btn glass absolute left-2 top-14 z-10 !py-1 text-xs !bg-slate-900/55 sm:top-[7.75rem] short:top-[6.5rem]" onClick={undoMove}>
+          <button type="button" className="btn glass absolute left-[calc(0.5rem+var(--sal))] top-14 z-10 !py-1 text-xs !bg-slate-900/55 sm:top-[7.75rem] short:top-[6.5rem]" onClick={undoMove}>
             ↶ {t('Undo move', 'Hoàn tác di chuyển')}
           </button>
         )}
         </div>
         <Particles occasion={tree.occasion} />
 
-        <header className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-2 p-3">
+        <header className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-2 py-3 pl-[calc(0.75rem+var(--sal))] pr-[calc(0.75rem+var(--sar))]">
           <div className="min-w-0 flex-1">
             <h2 className="truncate font-serif text-lg font-semibold [text-shadow:0_1px_6px_rgb(20_10_40/0.75)] sm:text-2xl">{tree.title}</h2>
-            {(tree.fromName || tree.forName) && <p className="text-xs text-slate-100 [text-shadow:0_1px_4px_rgb(20_10_40/0.9)]">{[tree.fromName, tree.forName].filter(Boolean).join(' ♥ ')}</p>}
+            <div className="flex items-baseline gap-2">
+              {(tree.fromName || tree.forName) && <p className="truncate text-xs text-slate-100 [text-shadow:0_1px_4px_rgb(20_10_40/0.9)]">{[tree.fromName, tree.forName].filter(Boolean).join(' ♥ ')}</p>}
+              {!gift && <LiveStatus treeId={tree.id} compact className="shrink-0 [text-shadow:0_1px_4px_rgb(20_10_40/0.9)]" />}
+            </div>
           </div>
           {!gift && (
             <>
@@ -507,7 +533,7 @@ export default function App() {
         </header>
 
         {gift && view === 'explore' && (
-          <div className="glass absolute inset-x-3 top-16 z-10 flex flex-wrap items-center gap-2 rounded-2xl !border-rose-400/40 px-3 py-2 lg:top-[4.5rem]">
+          <div className="glass absolute left-[calc(0.75rem+var(--sal))] right-[calc(0.75rem+var(--sar))] top-16 z-10 flex flex-wrap items-center gap-2 rounded-2xl !border-rose-400/40 px-3 py-2 lg:top-[4.5rem]">
             <p className="min-w-0 basis-full truncate text-sm sm:flex-1 sm:basis-0">
               🎁 {tree.fromName ? t(`A gift from ${tree.fromName}`, `Quà từ ${tree.fromName}`) : t('A gift for you', 'Một món quà cho bạn')}
             </p>
@@ -518,7 +544,7 @@ export default function App() {
         )}
 
         {openMode && (
-          <div className="glass pop absolute bottom-20 left-1/2 w-[min(92%,360px)] -translate-x-1/2 rounded-2xl p-3 text-center short:bottom-3 short:!p-2">
+          <div className="glass pop absolute bottom-[calc(5rem+var(--sab))] left-1/2 w-[min(92%,360px)] -translate-x-1/2 rounded-2xl p-3 text-center short:bottom-[calc(0.75rem+var(--sab))] short:!p-2">
             <p className="text-sm font-semibold">{t(`${opened} / ${tree.cards.length} cards opened`, `Đã mở ${opened} / ${tree.cards.length} thiệp`)}</p>
             <div role="progressbar" aria-valuenow={opened} aria-valuemin={0} aria-valuemax={tree.cards.length} className="my-2 h-1.5 overflow-hidden rounded-full bg-white/10">
               <div className="h-full bg-amber-300 transition-all" style={{ width: `${tree.cards.length ? (opened / tree.cards.length) * 100 : 0}%` }} />
@@ -530,7 +556,7 @@ export default function App() {
           </div>
         )}
 
-        <footer className={`glass absolute inset-x-3 bottom-3 flex items-center gap-3 rounded-2xl px-4 py-2 short:left-auto short:!p-1.5 ${gift ? 'short:hidden' : ''}`}>
+        <footer className={`glass absolute left-[calc(0.75rem+var(--sal))] right-[calc(0.75rem+var(--sar))] bottom-[calc(0.75rem+var(--sab))] flex items-center gap-3 rounded-2xl px-4 py-2 short:left-auto short:!p-1.5 ${gift ? 'short:hidden' : ''}`}>
           <p className="min-w-0 flex-1 text-xs text-slate-300 short:hidden sm:text-sm">
             {t(`Click on any glowing tag to read a holiday wish • ${tree.cards.length} tags hung`, `Chạm vào thiệp đang sáng để đọc lời chúc • ${tree.cards.length} thiệp đã treo`)}
           </p>
@@ -554,6 +580,16 @@ export default function App() {
                   ? t(`Deleted. Now showing “${tree.title}”, another saved gift.`, `Đã xóa. Đang hiển thị “${tree.title}”, một món quà khác đã lưu.`)
                 : notice === 'delete-failed'
                   ? t('Could not delete: browser storage is blocked.', 'Không xóa được: bộ nhớ trình duyệt bị chặn.')
+                : notice === 'live-sent'
+                  ? t('Saved, and sent to your live link.', 'Đã lưu và gửi tới link trực tiếp.')
+                : notice === 'live-failed'
+                  ? t('Saved here, but the live link was not updated. Press Save again.', 'Đã lưu trên máy, nhưng link trực tiếp chưa cập nhật. Hãy bấm Lưu lần nữa.')
+                : notice === 'live-gone'
+                  ? t('Saved here. The live link no longer exists.', 'Đã lưu trên máy. Link trực tiếp không còn nữa.')
+                : notice === 'gift-updated'
+                  ? t('This gift was just updated.', 'Món quà vừa được cập nhật.')
+                : notice === 'live-stopped'
+                  ? t('The sender stopped sharing. You still have this copy.', 'Người gửi đã ngừng chia sẻ. Bạn vẫn giữ bản này.')
                 : notice === 'card-unsaved'
                   ? t('Save or cancel the card you are writing first.', 'Hãy lưu hoặc hủy thiệp đang viết trước đã.')
                 : t(`🔒 The star is locked: ${tree.cards.length - opened} card(s) left.`, `🔒 Ngôi sao đang khóa: còn ${tree.cards.length - opened} thiệp.`)}
@@ -564,7 +600,7 @@ export default function App() {
         <Presence key={space} leaving={narrow ? 'invisible translate-y-[calc(100%+1rem)] opacity-0' : 'invisible translate-x-[calc(100%+1rem)] opacity-0'}>
         {view === 'explore' ? null : (
           <section aria-label={panelTitle[view]} aria-hidden={slid || undefined} inert={slid}
-            className={`glass absolute z-10 flex flex-col rounded-3xl ${resizing ? '' : 'transition-[translate,opacity,visibility,width] duration-300 ease-panel motion-reduce:transition-none'} ${appeared.current ? 'starting:opacity-0 max-sm:starting:translate-y-8 sm:starting:translate-x-[calc(100%+1rem)]' : ''} ${slid ? 'invisible translate-x-[calc(100%+1rem)] opacity-0' : ''} short:!bg-slate-900/95 max-sm:inset-x-2 max-sm:bottom-2 sm:right-3 sm:top-16 ${folded ? '' : `short:!bottom-2 short:!top-2 sm:bottom-20 ${docked ? 'max-sm:top-1/2' : 'max-sm:top-[38%]'} ${wide ? 'sm:w-[min(640px,calc(100%-1.5rem))]' : 'sm:w-[var(--panel)]'}`}`}>
+            className={`glass absolute z-10 flex flex-col rounded-3xl ${resizing ? '' : 'transition-[translate,opacity,visibility,width] duration-300 ease-panel motion-reduce:transition-none'} ${appeared.current ? 'starting:opacity-0 max-sm:starting:translate-y-8 sm:starting:translate-x-[calc(100%+1rem)]' : ''} ${slid ? 'invisible translate-x-[calc(100%+1rem)] opacity-0' : ''} short:!bg-slate-900/95 max-sm:left-[calc(0.5rem+var(--sal))] max-sm:right-[calc(0.5rem+var(--sar))] max-sm:bottom-[calc(0.5rem+var(--sab))] sm:right-[calc(0.75rem+var(--sar))] sm:top-16 ${folded ? '' : `short:!bottom-[calc(0.5rem+var(--sab))] short:!top-2 sm:bottom-[calc(5rem+var(--sab))] ${docked ? 'max-sm:top-1/2' : 'max-sm:top-[38%]'} ${wide ? 'sm:w-[min(640px,calc(100%-1.5rem))]' : 'sm:w-[var(--panel)]'}`}`}>
             <header className={`flex items-center justify-between gap-2 px-4 py-3 short:py-1 ${folded ? '' : 'border-b border-white/10'}`}>
               <h2 className="min-w-0 flex-1 truncate font-serif text-lg font-semibold">{showEditor ? t('New card', 'Thiệp mới') : panelTitle[view]}</h2>
               {docked && (
@@ -595,7 +631,7 @@ export default function App() {
         )}
         </Presence>
         {view !== 'explore' && slid && (
-          <button type="button" autoFocus className="btn glass absolute right-0 top-24 z-10 !rounded-r-none !px-2 duration-300 starting:opacity-0 active:scale-95 motion-reduce:transition-none" onClick={() => setCollapsed(false)} aria-label={showLabel} title={showLabel}>
+          <button type="button" autoFocus className="btn glass absolute right-[var(--sar)] top-24 z-10 !rounded-r-none !px-2 duration-300 starting:opacity-0 active:scale-95 motion-reduce:transition-none" onClick={() => setCollapsed(false)} aria-label={showLabel} title={showLabel}>
             <span aria-hidden>«</span>
           </button>
         )}

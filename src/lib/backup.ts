@@ -1,10 +1,12 @@
 /**
  * JSON backups of everything this browser holds about trees. The file is built field by field from the
- * trees and the opened-card state, so settings, storage keys and `.env` values can never end up in it.
+ * trees, the opened-card state and the live links' edit keys, so settings, API keys and `.env` values can
+ * never end up in it.
  */
 import type { Lang, Progress, Role, Rsvp, Tree } from '../types';
 import type { TreeRecord } from '../services/treeStorageService';
 import { fingerprint, sanitizeTree } from './share';
+import { liveStateOf, type LiveState } from './liveKeys';
 import { blankSlot, progressKey, type Slot, type Workspace } from './workspace';
 
 const BACKUP_VERSION = 1;
@@ -18,6 +20,8 @@ export interface Backup {
   trees: TreeRecord[];
   drafts: Partial<Record<Role, TreeRecord>>;
   progress: AllProgress;
+  /** Edit keys of live links, and which gifts follow one. Absent when there are none. */
+  live?: LiveState;
 }
 export type RestoreMode = 'merge' | 'replace';
 
@@ -29,14 +33,15 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 const content = (t: Tree) => JSON.stringify(sanitizeTree(t));
 const newestFirst = (a: TreeRecord, b: TreeRecord) => b.savedAt.localeCompare(a.savedAt);
 
-export function createBackup(library: TreeRecord[], ws: Workspace, progress: AllProgress): Backup {
+export function createBackup(library: TreeRecord[], ws: Workspace, progress: AllProgress, live?: LiveState): Backup {
   const drafts: Backup['drafts'] = {};
   const savedAt = new Date().toISOString();
   // an untouched sample or placeholder is not the user's data
   for (const [role, slot] of [['mine', ws.mine], ['received', ws.partner]] as const) {
     if (slot && !slot.pristine) drafts[role] = { tree: slot.tree, role, savedAt };
   }
-  return { app: 'merryconnect', kind: 'backup', version: BACKUP_VERSION, exportedAt: savedAt, trees: library, drafts, progress };
+  const linked = live && (Object.keys(live.own).length || Object.keys(live.in).length);
+  return { app: 'merryconnect', kind: 'backup', version: BACKUP_VERSION, exportedAt: savedAt, trees: library, drafts, progress, ...(linked && { live }) };
 }
 
 function recordOf(v: unknown, forced?: Role): TreeRecord {
@@ -85,6 +90,7 @@ export function parseBackup(text: string): Backup {
     trees: v.trees.map((r) => recordOf(r)),
     drafts,
     progress: progressOf(v.progress),
+    ...(v.live !== undefined && { live: liveStateOf(v.live) }),
   };
 }
 

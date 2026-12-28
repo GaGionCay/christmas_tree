@@ -15,7 +15,8 @@ import { followDrag } from '../lib/drag';
 import { lowPower, reducedMotion } from '../lib/motion';
 import { occasionLook } from '../lib/occasion';
 import { buildBackdrop } from './backdrop';
-import { homeDistance, refitCamera } from './camera';
+import { homeDistance, homeFov, refitCamera } from './camera';
+import { watchContext } from '../lib/webgl';
 
 export interface Hover { id: string | 'topper'; x: number; y: number }
 export interface CameraCommand { type: 'in' | 'out' | 'reset'; n: number }
@@ -177,6 +178,9 @@ function Content(props: SceneProps) {
     if (last?.composer === composer && last.width === width && last.height === height) return;
     fitted.current = { composer, width, height };
     composer.setSize(width, height);
+    const lens = camera as THREE.PerspectiveCamera;
+    lens.fov = homeFov(width, height);
+    lens.updateProjectionMatrix();
     const home = homeDistance(width, height);
     refitCamera(camera, TARGET, lastHome.current, home, HOME_Y);
     lastHome.current = home;
@@ -310,7 +314,7 @@ export default function TreeScene(props: SceneProps) {
       dpr={[1, matchMedia('(pointer: coarse)').matches ? 1.5 : 1.75]}
       camera={{ fov: 36, position: [0, HOME_Y, 12] }}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
-      onCreated={({ gl }) => gl.domElement.addEventListener('webglcontextlost', props.onLost, { once: true })}
+      onCreated={({ gl }) => watchContext(gl.domElement, props.onLost)}
       aria-label="3D Christmas tree"
     >
       <Content {...props} />

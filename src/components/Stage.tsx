@@ -1,8 +1,9 @@
-import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import TreeFlat from './Tree2D';
 import type { Hover, SceneProps } from '../three/TreeScene';
 import { useStore } from '../store';
 import { boxWords } from '../lib/gifts';
+import { probeWebgl } from '../lib/webgl';
 
 const TreeScene = lazy(() => import('../three/TreeScene'));
 
@@ -15,13 +16,25 @@ class Boundary extends Component<{ fallback: ReactNode; children: ReactNode }, {
 
 export const webglAvailable = (() => {
   if (new URLSearchParams(location.search).has('2d')) return false;
-  try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
+  return probeWebgl();
 })();
 
 export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope'>) {
   const { t, role, progress } = useStore();
   const [hover, setHover] = useState<Hover | null>(null);
   const [lost, setLost] = useState(false);
+  // the 3D view gets another go when the page is next looked at, but not for ever
+  const retries = useRef(2);
+  useEffect(() => {
+    if (!lost) return;
+    const back = () => {
+      if (document.hidden || retries.current <= 0) return;
+      retries.current--;
+      setLost(false);
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [lost]);
   const { tree, view } = props;
   const full: SceneProps = { ...props, openedGifts: progress.gifts ?? [], scope: `${role}:${props.tree.id}`, view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };
   const flat = <TreeFlat {...full} />;

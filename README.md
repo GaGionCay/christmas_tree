@@ -101,8 +101,36 @@ The optional REST adapter below covers the first one.
 - The tree on screen and your saved trees are in **IndexedDB**, so photos keep their quality. A small listing index, opened/RSVP state and the language are in `localStorage`.
 - Uploads: up to 25 MB per file. Photos keep the original file unless it is over 8 MB, over 3000 px, or not JPG/PNG/WebP/GIF.
 - Everything stays in that one browser. Clearing site data deletes it, and Safari can clear sites that have not been visited for a while, so keep JSON backups (*Settings → Backup & Reset*).
-- A backup holds trees and opened-card state, not settings or keys. Adding one never changes an existing tree: a different version arrives as a copy marked *(backup)*. A single-tree JSON file can be restored the same way. A damaged file is rejected as a whole. Restore and reset do not touch the cloud backend.
+- A backup holds trees, opened-card state and the edit keys of your live links (so keep it private), not settings or API keys. Adding one never changes an existing tree: a different version arrives as a copy marked *(backup)*. A single-tree JSON file can be restored the same way. A damaged file is rejected as a whole. Restore and reset do not touch the cloud backend.
 - A tree from the previous version of the app is migrated automatically; the old copy is left in place.
+
+### Live share links (optional, Supabase)
+
+A `#tree=` link is a snapshot: it never changes. With a free Supabase project, *Create & Share Tree* also offers a **live link** (`#live=<id>`) that stays the same while the tree behind it changes.
+
+**Set up**
+1. Create a project at supabase.com (the free plan is enough; pick the region closest to your readers).
+2. Paste [`supabase/live-share.sql`](supabase/live-share.sql) into its SQL Editor and run it.
+3. Set these in `.env.local`, and in the host's environment variables, then rebuild or redeploy. Use the **publishable** key only, never a secret or `service_role` key.
+
+The URL is the project's address alone, with no `/rest/v1` after it (the app strips one if pasted).
+
+```
+VITE_SUPABASE_URL=https://<project>.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+```
+
+**How it behaves**
+- Once a tree has a live link, its changes are sent by themselves about a second after you stop making them; 💾 Save sends at once. The tree's header says whether the link is up to date. Text still in the card form is not sent until you hang or save the card.
+- The other `#tree=` link in the Share window is a snapshot and never updates.
+- A recipient gets the change at once through Realtime, and otherwise on returning to the tab or within a minute. Opened cards stay opened.
+- Anyone with the link can read the tree. Changing or removing it needs the edit key, which stays in your browser and in your full backups, never in a link or a single-tree JSON file.
+- Uploaded photos are shrunk (at most 1280 px) before upload; one tree may take up to about 4.5 MB.
+- *Stop sharing* removes the online copy. People who opened it keep their last one. Deleting a tree or resetting the app does **not** stop its link, so stop sharing first.
+
+**Limits to know**
+- A free project is paused after about a week of little activity; live links then stop working until you resume it in the dashboard. A scheduled daily request can help keep it awake.
+- Anyone who can open your site can create shares, so the free database (500 MB) can be filled by others.
 
 ### Optional cloud backend
 

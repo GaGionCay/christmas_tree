@@ -4,6 +4,8 @@ import { COMFORTABLE_LINK, MAX_LINK_DATA, encodeTree } from '../lib/share';
 import { remote, treeStorage } from '../services/treeStorageService';
 import { Choices, Modal } from './ui';
 import { downloadTree } from './LibraryPanel';
+import LiveLink from './LiveLink';
+import { liveEnabled } from '../services/liveShare';
 
 export default function ShareModal({ onClose }: { onClose: () => void }) {
   const { t, tree, setTree, saveToLibrary } = useStore();
@@ -44,9 +46,10 @@ export default function ShareModal({ onClose }: { onClose: () => void }) {
         </label>
         {drafts > 0 && <p className="text-sm text-amber-200">⚠️ {t(`${drafts} sample card(s) are still unedited.`, `Còn ${drafts} thiệp gợi ý chưa sửa.`)}</p>}
         {(!link || stale) && <p className="animate-pulse text-sm text-slate-400">{t('Preparing the link…', 'Đang chuẩn bị link…')}</p>}
+        {liveEnabled() && <LiveLink />}
         {link && !tooBig && (
           <div className="space-y-2">
-            <label className="block"><span className="label">{t('Link', 'Link')}</span>
+            <label className="block"><span className="label">{liveEnabled() ? t('Snapshot link (never updates)', 'Link bản chụp (không tự cập nhật)') : t('Link', 'Link')}</span>
               <input readOnly className="input" aria-label="Link" value={link.url} onFocus={(e) => e.target.select()} /></label>
             <div className="flex gap-2">
               <button className="btn btn-gold flex-1" disabled={stale} onClick={() => void copy(link.url)}>🔗 {t('Copy link', 'Chép link')}</button>
@@ -76,7 +79,9 @@ export default function ShareModal({ onClose }: { onClose: () => void }) {
         <div className="grid grid-cols-2 gap-2">
           <button className="btn" onClick={() => downloadTree(tree)}>⬇ {t('JSON (everything)', 'File JSON (đầy đủ)')}</button>
           <button className="btn" onClick={() => void saveToLibrary().then(
-            () => setStatus(t('Saved to My Trees.', 'Đã lưu vào Cây đã lưu.')),
+            ({ live }) => setStatus(live === 'failed'
+              ? t('Saved to My Trees, but the live link was not updated.', 'Đã lưu vào Cây đã lưu, nhưng link trực tiếp chưa cập nhật.')
+              : t('Saved to My Trees.', 'Đã lưu vào Cây đã lưu.')),
             () => setStatus(t('Could not save: storage is full or blocked.', 'Không lưu được: bộ nhớ đầy hoặc bị chặn.')))}>💾 {t('Save to My Trees', 'Lưu vào Cây đã lưu')}</button>
         </div>
         <p role="status" className="text-sm text-amber-200">{status}</p>

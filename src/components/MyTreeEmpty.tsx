@@ -4,7 +4,7 @@ import { useStore } from '../store';
 export default function MyTreeEmpty({ onNew, onTemplates }: { onNew: () => void; onTemplates: () => void }) {
   const { t } = useStore();
   return (
-    <div className="absolute inset-0 flex overflow-y-auto p-4">
+    <div className="absolute inset-0 flex overflow-y-auto pb-[calc(1rem+var(--sab))] pl-[calc(1rem+var(--sal))] pr-[calc(1rem+var(--sar))] pt-4">
       <div className="glass pop m-auto w-full max-w-md space-y-4 rounded-3xl !border-amber-300/40 p-6 text-center">
         <div aria-hidden className="text-6xl">🎄</div>
         <h2 className="font-serif text-2xl font-bold text-amber-200">{t('No tree of your own yet', 'Bạn chưa có cây của mình')}</h2>
