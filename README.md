@@ -47,7 +47,7 @@ The app has two spaces, switched with the tabs at the top. The sidebar keeps a s
 
 **Scenery:** behind the 3D tree stands a town packed onto snowy terraces, with a clock tower and sky lanterns, at Noel, and a lantern-hung courtyard town of curved tiled roofs below misty mountains at Tết and New Year, with distant fireworks now and then at both. It holds still when the device asks for reduced motion or has two cores or 2 GB of memory at most.
 
-**Side panel:** on tablets and computers, drag the inner edge of *Build Tree* or *Edit Cards* to set its width (320 px to 45% of the window; remembered), or put it away with » (also Esc, or \ to toggle). On phones it is a sheet at the bottom.
+**Side panel:** on tablets and computers, drag the inner edge of *Build Tree* or *Edit Cards* to set its width (320 px to 45% of the window; remembered), or put it away with » (also Esc, or \ to toggle). The panel slides, and the tree reframes with it frame by frame (instantly with reduced motion); a reload keeps the panel as it was. On phones it is a sheet at the bottom.
 
 **Tết:** the boxes under the tree become **lì xì** envelopes, each opening with a lucky wish plus your voucher and note. Cards hang as mini lì xì (gift and envelope shapes) or **thẻ lộc** (the others), and baubles become lucky coins; the cards themselves are not changed, so another occasion shows their own shapes again. The *Tết blossom* tree kind has yellow apricot (mai) or pink peach (đào) blossom and red lanterns. The AI generator recognises the occasion from the model or from words such as *Tết*, *lì xì*, *hoa mai*, *giao thừa* or *countdown*; a theme that names no holiday leaves the tree's occasion as it is.
 

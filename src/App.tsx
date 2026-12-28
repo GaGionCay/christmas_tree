@@ -35,7 +35,8 @@ import RenderDialog from './components/RenderDialog';
 import { Modal } from './components/ui';
 import UnsavedDialog from './components/UnsavedDialog';
 import ResizeHandle from './components/ResizeHandle';
-import { clampPanel, loadPanelWidth, savePanelWidth } from './lib/panel';
+import { clampPanel, loadPanelWidth, savePanelWidth, loadPanelState, savePanelState } from './lib/panel';
+import Presence from './components/Presence';
 import { skyLaunches, stageRules, type StageMode } from './lib/interaction';
 
 const NARROW = '(max-width: 639px)';
@@ -58,7 +59,9 @@ export default function App() {
   const audioError = useSyncExternalStore(audioEngine.subscribe, () => audioEngine.getSnapshot().error);
   const video = useSyncExternalStore(audioEngine.subscribe, () => videoShown(audioEngine.getSnapshot()));
   const fireworks = useRef<FireworksHandle>(null);
-  const [view, setView] = useState<View>('explore');
+  // a reload comes back with the editing panel as it was, from the very first paint
+  const [restored] = useState(() => (canEdit && !fresh ? loadPanelState() : null));
+  const [view, setView] = useState<View>(restored?.view ?? 'explore');
   const [openMode, setOpenMode] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -71,7 +74,7 @@ export default function App() {
   const [drawer, setDrawer] = useState(false);
   const [stageMode, setStageMode] = useState<StageMode>('open');
   // the editing panel folded down to its title bar, to give the tree the whole screen
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(restored?.collapsed ?? false);
   // on a phone the panel is a sheet from the bottom; wider screens have it at the side, at a width of one's own
   const narrow = useSyncExternalStore(watchNarrow, isNarrow);
   const viewport = useSyncExternalStore(watchViewport, () => innerWidth);
@@ -113,7 +116,11 @@ export default function App() {
 
   // set when a gift arrives, so its tab starts in Open Cards mode
   const openOnArrival = useRef(false);
+  const shownSpace = useRef(space);
   useEffect(() => {
+    // not on arrival, which would unfold a panel restored folded
+    if (shownSpace.current === space) return;
+    shownSpace.current = space;
     setActiveId(null);
     setReveal(null);
     setGiftSlot(null);
@@ -135,6 +142,13 @@ export default function App() {
     setFinale(false);
     setRendering(false);
   }, [empty, fresh]);
+
+  useEffect(() => {
+    savePanelState(view === 'build' || view === 'cards' ? { view, collapsed } : null);
+  }, [view, collapsed]);
+  // true from the second render on: what is there from the start does not slide in
+  const appeared = useRef(false);
+  useEffect(() => { appeared.current = true; }, []);
 
   const flash = (code: string, ms = 3000) => {
     setNotice(code);
@@ -386,7 +400,7 @@ export default function App() {
     <div className="flex h-dvh pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       <Backdrop />
       {drawer && <div className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={() => setDrawer(false)} />}
-      <aside className={`glass ${gift ? '!border-rose-400/40' : '!border-amber-300/30'} fixed inset-y-0 left-0 z-40 w-[calc(300px+env(safe-area-inset-left))] max-w-[85vw] shrink-0 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] transition-transform lg:visible lg:static lg:w-[300px] lg:translate-x-0 lg:pl-0 ${drawer ? 'translate-x-0' : 'invisible -translate-x-full'}`}>
+      <aside className={`glass ${gift ? '!border-rose-400/40' : '!border-amber-300/30'} fixed inset-y-0 left-0 z-40 w-[calc(300px+env(safe-area-inset-left))] max-w-[85vw] shrink-0 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] transition-[translate,visibility] duration-300 ease-panel motion-reduce:transition-none lg:visible lg:static lg:w-[300px] lg:translate-x-0 lg:pl-0 ${drawer ? 'translate-x-0' : 'invisible -translate-x-full'}`}>
         <Sidebar view={view} onView={goto} onNewTree={() => void newTree()} onOpenCard={openCard}
           autoRotate={autoRotate} onRotate={() => setAutoRotate((v) => !v)} onZoom={zoom} />
       </aside>
@@ -398,15 +412,15 @@ export default function App() {
           <button className="btn glass shrink-0" onClick={() => setSettings(true)} aria-haspopup="dialog" aria-label={t('Settings', 'Cài đặt')}>⚙️ <span className="max-md:hidden">{t('Settings', 'Cài đặt')}</span></button>
         </div>
         {linkError && <LinkErrorBanner error={linkError} onImport={(next) => void receive(next, true)} onDismiss={() => { setLinkError(null); switchTab('mine'); }} />}
-        <div role="tabpanel" className="relative min-h-0 flex-1 overflow-hidden" style={{ '--panel': `${width}px` } as CSSProperties}>
+        <div role="tabpanel" className="relative min-h-0 flex-1 overflow-clip" style={{ '--panel': `${width}px` } as CSSProperties}>
         {/* the occasion's sky, behind everything; a video backdrop takes its place */}
         {!empty && !fresh && !video && <div aria-hidden className="absolute inset-0" style={{ background: skyGradient(tree.occasion) }} />}
         {empty ? <PartnerEmpty onImport={(next) => void receive(next)} /> : fresh ? <MyTreeEmpty onNew={() => void newTree()} onTemplates={() => setBrowsing(true)} /> : (
         <>
         {/* side panels shrink the stage so the tree and its gift boxes stay visible and tappable while editing */}
-        <div data-testid="stage" className={`absolute inset-0 ${resizing ? '' : 'transition-[right,bottom] duration-300 motion-reduce:transition-none'} ${!docked ? '' : collapsed ? 'max-sm:bottom-16 max-sm:top-14' : 'max-sm:bottom-1/2 max-sm:top-14 sm:right-[calc(var(--panel)+12px)]'}`}>
+        <div data-testid="stage" className={`absolute inset-0 ${resizing ? '' : 'transition-[right,bottom] duration-300 ease-panel motion-reduce:transition-none'} ${!docked ? '' : collapsed ? 'max-sm:bottom-16 max-sm:top-14' : 'max-sm:bottom-1/2 max-sm:top-14 sm:right-[calc(var(--panel)+12px)]'}`}>
         {/* the edge toward the panel fades into the sky behind, so the narrowed scene has no hard border */}
-        <div className={`absolute inset-0 ${docked && !collapsed ? 'sm:[mask-image:linear-gradient(to_left,transparent,#000_56px)]' : ''}`}>
+        <div className={`stage-edge absolute inset-0 ${docked && !collapsed ? 'stage-edge-soft' : ''}`}>
           <Stage tree={stageTree} locked={!unlocked} autoRotate={autoRotate} command={command}
             view={{ opened: new Set(progress.opened), openMode, focusId: view === 'cards' ? focusId ?? selectedId : focusId, hoverId: null }}
             onDrag={rules.drag ? (id, pos) => { pickCard(id); placeCard(id, pos); } : undefined}
@@ -511,13 +525,14 @@ export default function App() {
           )}
         </div>
 
-        {view !== 'explore' && (
+        <Presence key={space} leaving={narrow ? 'invisible translate-y-[calc(100%+1rem)] opacity-0' : 'invisible translate-x-[calc(100%+1rem)] opacity-0'}>
+        {view === 'explore' ? null : (
           <section aria-label={panelTitle[view]} aria-hidden={slid || undefined} inert={slid}
-            className={`glass pop absolute z-10 flex flex-col rounded-3xl ${resizing ? '' : 'transition-[translate,visibility] duration-300 motion-reduce:transition-none'} ${slid ? 'invisible translate-x-[calc(100%+1rem)]' : ''} short:!bg-slate-900/95 max-sm:inset-x-2 max-sm:bottom-2 sm:right-3 sm:top-16 ${folded ? '' : `short:!bottom-2 short:!top-2 sm:bottom-20 ${docked ? 'max-sm:top-1/2' : 'max-sm:top-[38%]'} ${wide ? 'sm:w-[min(640px,calc(100%-1.5rem))]' : 'sm:w-[var(--panel)]'}`}`}>
+            className={`glass absolute z-10 flex flex-col rounded-3xl ${resizing ? '' : 'transition-[translate,opacity,visibility,width] duration-300 ease-panel motion-reduce:transition-none'} ${appeared.current ? 'starting:opacity-0 max-sm:starting:translate-y-8 sm:starting:translate-x-[calc(100%+1rem)]' : ''} ${slid ? 'invisible translate-x-[calc(100%+1rem)] opacity-0' : ''} short:!bg-slate-900/95 max-sm:inset-x-2 max-sm:bottom-2 sm:right-3 sm:top-16 ${folded ? '' : `short:!bottom-2 short:!top-2 sm:bottom-20 ${docked ? 'max-sm:top-1/2' : 'max-sm:top-[38%]'} ${wide ? 'sm:w-[min(640px,calc(100%-1.5rem))]' : 'sm:w-[var(--panel)]'}`}`}>
             <header className={`flex items-center justify-between gap-2 px-4 py-3 short:py-1 ${folded ? '' : 'border-b border-white/10'}`}>
               <h2 className="min-w-0 flex-1 truncate font-serif text-lg font-semibold">{showEditor ? t('New card', 'Thiệp mới') : panelTitle[view]}</h2>
               {docked && (
-                <button className="btn h-8 w-8 !p-0" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed} aria-controls="side-panel-body"
+                <button className="btn h-8 w-8 !p-0 active:scale-90" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed} aria-controls="side-panel-body"
                   aria-label={collapsed ? showLabel : hideLabel} title={collapsed ? showLabel : hideLabel}>
                   <span aria-hidden>{narrow ? (collapsed ? '▴' : '▾') : '»'}</span>
                 </button>
@@ -542,8 +557,9 @@ export default function App() {
             </div>
           </section>
         )}
+        </Presence>
         {view !== 'explore' && slid && (
-          <button type="button" autoFocus className="btn glass absolute right-0 top-24 z-10 !rounded-r-none !px-2" onClick={() => setCollapsed(false)} aria-label={showLabel} title={showLabel}>
+          <button type="button" autoFocus className="btn glass absolute right-0 top-24 z-10 !rounded-r-none !px-2 duration-300 starting:opacity-0 active:scale-95 motion-reduce:transition-none" onClick={() => setCollapsed(false)} aria-label={showLabel} title={showLabel}>
             <span aria-hidden>«</span>
           </button>
         )}

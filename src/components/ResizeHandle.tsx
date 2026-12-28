@@ -57,7 +57,7 @@ export default function ResizeHandle({ width, onWidth, onDone, onDragging }: {
     <div role="separator" tabIndex={0} aria-orientation="vertical" aria-label={t('Panel width', 'Độ rộng bảng điều khiển')}
       aria-valuenow={width} aria-valuemin={PANEL.min} aria-valuemax={maxPanel(innerWidth)}
       title={t('Drag to resize; double-click to reset', 'Kéo để đổi độ rộng; bấm đúp để về mặc định')}
-      className="group absolute -left-2 bottom-6 top-6 z-10 flex w-4 cursor-col-resize touch-none items-center justify-center max-sm:hidden pointer-coarse:-left-4 pointer-coarse:w-8"
+      className="group absolute -left-2 bottom-6 top-6 z-10 flex w-4 cursor-col-resize touch-none items-center justify-center rounded-full transition-colors hover:bg-amber-300/10 active:bg-amber-300/20 motion-reduce:transition-none max-sm:hidden pointer-coarse:-left-4 pointer-coarse:w-8"
       onPointerDown={start} onDoubleClick={() => set(PANEL.start)}
       onKeyDown={(e) => {
         const next = { ArrowLeft: width + PANEL.step, ArrowRight: width - PANEL.step, Home: PANEL.min, End: maxPanel(innerWidth) }[e.key];

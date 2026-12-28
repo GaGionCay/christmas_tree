@@ -54,6 +54,7 @@ function giftSlotOf(o: THREE.Object3D | null): number | undefined {
 function Content(props: SceneProps) {
   const { tree, view, locked, autoRotate, command } = props;
   const { gl, scene, camera, size } = useThree();
+  const get = useThree((s) => s.get);
 
   const balls = ornamentColors(tree), bulbs = lightColors(tree), foliage = tree.colors?.foliage;
   const shape = silhouetteOf(tree);
@@ -110,7 +111,6 @@ function Content(props: SceneProps) {
   }), [gl, scene, camera]);
 
   const controls = useMemo(() => new OrbitControls(camera, gl.domElement), [camera, gl]);
-  const homeDist = homeDistance(size.width, size.height);
   const lastHome = useRef<number>(undefined);
   const azimuthGoal = useRef<number | null>(null);
   useEffect(() => {
@@ -128,16 +128,10 @@ function Content(props: SceneProps) {
   }, [controls]);
 
   useEffect(() => {
-    refitCamera(camera, TARGET, lastHome.current, homeDist, HOME_Y);
-    lastHome.current = homeDist;
-    controls.update();
-  }, [camera, controls, homeDist]);
-
-  useEffect(() => {
     if (!command) return;
     if (command.type === 'reset') {
       azimuthGoal.current = null;
-      camera.position.set(0, HOME_Y, homeDist);
+      camera.position.set(0, HOME_Y, lastHome.current ?? homeDistance(size.width, size.height));
     } else {
       const off = camera.position.clone().sub(TARGET).multiplyScalar(command.type === 'in' ? 0.8 : 1.25);
       off.setLength(THREE.MathUtils.clamp(off.length(), 4.5, 20));
@@ -157,10 +151,29 @@ function Content(props: SceneProps) {
   const stillMotion = useMemo(reducedMotion, []);
 
   const composer = useMemo(() => createComposer(gl, scene, camera, size.width, size.height), [gl, scene, camera]);
-  useEffect(() => { composer.setPixelRatio(gl.getPixelRatio()); composer.setSize(size.width, size.height); }, [composer, gl, size]);
+  useEffect(() => { composer.setPixelRatio(gl.getPixelRatio()); }, [composer, gl, size]);
   useEffect(() => () => { composer.passes.forEach((p) => p.dispose()); composer.dispose(); }, [composer]);
 
+  // R3F hears of a new stage size only after React has rendered, a frame or more behind a sliding panel.
+  // Reading it here keeps canvas, bloom and camera in step with the very frame about to be drawn.
+  const fitted = useRef<{ composer: typeof composer; width: number; height: number }>(undefined);
+  const fit = () => {
+    const box = gl.domElement.parentElement;
+    const width = box?.clientWidth, height = box?.clientHeight;
+    if (!width || !height) return;
+    const now = get().size;
+    if (now.width !== width || now.height !== height) get().setSize(width, height, now.top, now.left);
+    const last = fitted.current;
+    if (last?.composer === composer && last.width === width && last.height === height) return;
+    fitted.current = { composer, width, height };
+    composer.setSize(width, height);
+    const home = homeDistance(width, height);
+    refitCamera(camera, TARGET, lastHome.current, home, HOME_Y);
+    lastHome.current = home;
+  };
+
   useFrame(({ clock }, delta) => {
+    fit();
     const time = clock.elapsedTime;
     const goal = azimuthGoal.current;
     if (goal !== null) {

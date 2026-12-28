@@ -260,7 +260,8 @@ describe('gift gallery', () => {
     expect(leaks()).toEqual([]);
     fireEvent.click(within(gallery()).getByRole('button', { name: /Mở thiệp/ }));
     expect(screen.queryByRole('region', { name: 'Kho quà tặng' })).toBeNull();
-    expect(screen.getByText('Đã mở 0 / 9 thiệp')).toBeTruthy(); // Open Cards panel
+    // the Open Cards panel, once the gallery has slid out of the way
+    await waitFor(() => expect(screen.getByText('Đã mở 0 / 9 thiệp')).toBeTruthy());
   });
 
   it('adds a card as soon as it is opened on the tree, counts it, and keeps it after a reload', async () => {
@@ -1679,6 +1680,46 @@ describe('the resizable side panel', () => {
     expect(width()).toBe(344);
     fireEvent.doubleClick(handle());
     expect(width()).toBe(380);
+  });
+
+  it('keeps a closed panel on screen, out of reach, only while it slides out', async () => {
+    await open();
+    click('Đóng bảng');
+    const leaving = document.querySelector('section')!;
+    expect(leaving.hasAttribute('inert')).toBe(true);
+    expect(leaving.className).toContain('translate-x-');
+    expect(region()).toBeNull();
+    await waitFor(() => expect(document.querySelector('section')).toBeNull());
+  });
+
+  it('closes at once when reduced motion is asked for', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), addEventListener() {}, removeEventListener() {} }));
+    try {
+      await open();
+      click('Đóng bảng');
+      expect(document.querySelector('section')).toBeNull();
+    } finally {
+      cleanup();
+      vi.unstubAllGlobals();
+      vi.stubGlobal('Blob', NodeBlob);
+    }
+  });
+
+  it('comes back after a reload as it was, folded or open, and not at all once closed', async () => {
+    await open();
+    click('Thu gọn bảng điều khiển');
+    cleanup();
+    await visit();
+    expect(screen.getByRole('button', { name: 'Mở rộng bảng điều khiển' })).toBeTruthy();
+    expect(region()).toBeNull();
+    click('Mở rộng bảng điều khiển');
+    cleanup();
+    await visit();
+    expect(region()).toBeTruthy();
+    click('Đóng bảng');
+    cleanup();
+    await visit();
+    expect(region()).toBeNull();
   });
 
   it('narrows with the window without forgetting the chosen width', async () => {

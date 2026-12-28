@@ -3,6 +3,9 @@
 /* phones held sideways */
 @custom-variant short (@media (max-height: 500px));
 
+/* the side panel and the stage beside it: quick off the mark, soft to land */
+@theme { --ease-panel: cubic-bezier(0.22, 1, 0.36, 1); }
+
 :root { color-scheme: dark; }
 html, body, #root { height: 100%; }
 /* no pull-to-refresh or rubber-banding behind the app */
@@ -15,6 +18,14 @@ body {
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   overflow: hidden;
 }
+
+/* the stage's edge beside the panel is soft; it turns solid only once a leaving panel has gone, so no hard line sweeps the scene */
+@property --edge { syntax: '<number>'; inherits: false; initial-value: 1; }
+@media (width >= 40rem) {
+  .stage-edge { mask-image: linear-gradient(to left, rgb(0 0 0 / var(--edge)), #000 56px); transition: --edge 150ms linear 280ms; }
+  .stage-edge-soft { --edge: 0; transition: none; }
+}
+@media (prefers-reduced-motion: reduce) { .stage-edge { transition: none; } }
 
 @layer components {
   .glass { @apply border border-white/10 bg-slate-900/70 shadow-2xl shadow-black/40 backdrop-blur-xl; }
