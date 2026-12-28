@@ -1,6 +1,6 @@
 import type { Card, CardType, Category, Lang, Shape, Tree, TreeColors } from '../types.js';
 import { freeSpot } from '../lib/layout.js';
-import { silhouetteOf } from '../lib/archetypes.js';
+import { PEACH_PINK, silhouetteOf } from '../lib/archetypes.js';
 import { uid } from '../lib/id.js';
 import { saveType } from '../lib/cardTypes.js';
 import { placeGifts, type NewGift } from '../lib/gifts.js';
@@ -191,6 +191,38 @@ export const TEMPLATES: Template[] = [
       card('wish', 'star', ['My wish for your new year', 'Lời chúc năm mới'], ['What do you hope the new year brings them?', 'Mình mong năm mới mang đến cho người ấy điều gì?']),
       card('wish', 'envelope', ['One thing to do together', 'Một điều mình làm cùng nhau'], ['A promise for the two of you…', 'Một lời hẹn cho hai đứa…']),
       date(['Count down with me?', 'Cùng đếm ngược với mình nha?'], ['Ten, nine, eight… right next to you.', 'Mười, chín, tám… ngay bên cạnh bạn.'], ['New Year’s Eve', 'Đêm giao thừa'], ['New Year’s Day', 'Ngày đầu năm']),
+    ],
+  },
+  {
+    id: 'tet-mai',
+    name: ['Tết: Apricot Blossom', 'Tết mai vàng'],
+    blurb: ['Golden mai, red lanterns, lì xì', 'Mai vàng, đèn lồng đỏ, lì xì'],
+    look: { archetype: 'blossom_tet', style: 'pine', palette: 'champagne', lights: 'warm', topper: 'star', decor: ['baubles', 'ribbons', 'gifts'], occasion: 'tet' },
+    colors: { foliage: '#f2b707', ornaments: '#c8202e' },
+    memoryShape: 'polaroid',
+    // asking for a box puts lì xì under the tree even when the cards are kept; a plain one changes none
+    giftBoxes: [{ surprise: 'heart' }],
+    starters: [
+      card('wish', 'envelope', ['A wish for the new year', 'Lời chúc đầu năm'], ['Health, luck, love: what do you wish them first?', 'Sức khỏe, tài lộc, tình duyên: mình chúc người ấy điều gì trước?']),
+      card('memory', 'polaroid', ['Under the apricot blossoms', 'Dưới cành mai'], ['Add the photo of you two among the flowers…', 'Thêm tấm hình hai đứa bên hoa…']),
+      card('wish', 'star', ['This year, together', 'Năm mới bên nhau'], ['One thing you hope the year brings the two of you…', 'Một điều mình mong năm mới mang đến cho hai đứa…']),
+      date(['Come for bánh tét?', 'Qua nhà mình ăn bánh tét nha?'], ['Bring your appetite.', 'Nhớ để bụng đói nha.'], ['1st day of Tết', 'Mùng 1 Tết'], ['2nd day of Tết', 'Mùng 2 Tết']),
+    ],
+  },
+  {
+    id: 'tet-dao',
+    name: ['Tết: Peach Blossom', 'Tết đào hồng'],
+    blurb: ['Pink đào, red lanterns, lì xì', 'Đào phai, đèn lồng đỏ, lì xì'],
+    look: { archetype: 'blossom_tet', style: 'pine', palette: 'rose', lights: 'rose', topper: 'heart', decor: ['baubles', 'ribbons', 'gifts'], occasion: 'tet' },
+    colors: { foliage: PEACH_PINK, ornaments: '#c8202e' },
+    memoryShape: 'polaroid',
+    // asking for a box puts lì xì under the tree even when the cards are kept; a plain one changes none
+    giftBoxes: [{ surprise: 'heart' }],
+    starters: [
+      card('wish', 'envelope', ['A wish for the new year', 'Lời chúc đầu năm'], ['Health, luck, love: what do you wish them first?', 'Sức khỏe, tài lộc, tình duyên: mình chúc người ấy điều gì trước?']),
+      card('memory', 'polaroid', ['Under the peach blossoms', 'Dưới cành đào'], ['Add the photo of you two among the flowers…', 'Thêm tấm hình hai đứa bên hoa…']),
+      card('wish', 'star', ['This year, together', 'Năm mới bên nhau'], ['One thing you hope the year brings the two of you…', 'Một điều mình mong năm mới mang đến cho hai đứa…']),
+      date(['Come for bánh chưng?', 'Qua nhà mình ăn bánh chưng nha?'], ['Bring your appetite.', 'Nhớ để bụng đói nha.'], ['1st day of Tết', 'Mùng 1 Tết'], ['2nd day of Tết', 'Mùng 2 Tết']),
     ],
   },
   {

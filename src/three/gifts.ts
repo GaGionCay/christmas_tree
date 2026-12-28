@@ -6,13 +6,50 @@ export type GiftPaint = ({ color?: string; ribbon?: string } | undefined)[];
 
 type Lit = THREE.Material & { color: THREE.Color; emissiveIntensity?: number };
 
-export function createGiftSet() {
+/** A lì xì standing upright: a red envelope whose pointed flap, named `lid`, swings up on its top edge. */
+function envelope(size: number, paint: GiftPaint[number]) {
+  const w = size * 0.95, h = size * 1.4, d = size * 0.14;
+  const item = new THREE.Group();
+  const red = new THREE.MeshStandardMaterial({ color: paint?.color ?? '#c8102e', roughness: 0.55 });
+  const tie = paint?.ribbon ?? '#e9b949';
+  const gold = new THREE.MeshStandardMaterial({ color: tie, roughness: 0.35, metalness: 0.5, emissive: tie, emissiveIntensity: 0.2, side: THREE.DoubleSide });
+  const add = (parent: THREE.Object3D, geo: THREE.BufferGeometry, material: THREE.Material, y: number, z = 0) => {
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.position.set(0, y, z);
+    parent.add(mesh);
+    return mesh;
+  };
+  add(item, new THREE.BoxGeometry(w, h, d), red, h / 2);
+  add(item, new THREE.BoxGeometry(w * 1.03, h * 0.04, d * 1.05), gold, h * 0.08);
+  add(item, new THREE.CircleGeometry(w * 0.2, 24), gold, h * 0.42, d / 2 + 0.004);
+  const flap = new THREE.Group();
+  flap.name = 'lid';
+  flap.position.set(0, h, d / 2 + 0.008);
+  const point = new THREE.Shape();
+  point.moveTo(-w / 2, 0);
+  point.lineTo(w / 2, 0);
+  point.lineTo(0, -h * 0.34);
+  add(flap, new THREE.ShapeGeometry(point), gold, 0);
+  item.add(flap);
+  item.userData.hinge = true;
+  return item;
+}
+
+/** With `envelopes` (their chosen colours), every box is a lì xì instead. */
+export function createGiftSet(envelopes?: GiftPaint) {
   const group = new THREE.Group();
   const boxes: { slot: number; item: THREE.Object3D; lid: THREE.Object3D; lidY: number; size: number; lift: number; mats: { m: Lit; color: THREE.Color; emissive?: number }[] }[] = [];
   const coarse = globalThis.matchMedia?.('(pointer: coarse)').matches;
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 
-  const add = (slot: number, item: THREE.Object3D, size: number) => {
+  const add = (slot: number, box: THREE.Object3D, size: number) => {
+    let item = box;
+    if (envelopes) {
+      // stands where the box would, facing out and leaning back a little
+      item = envelope(size, envelopes[slot]);
+      item.position.copy(box.position);
+      item.rotation.set(-0.12, Math.atan2(box.position.x, box.position.z) * 0.5, 0, 'YXZ');
+    }
     // own materials: the body of the tree may share them, and is lit differently
     const own = new Map<THREE.Material, Lit>();
     item.traverse((o) => {
@@ -42,8 +79,11 @@ export function createGiftSet() {
       const goal = open ? 1 : 0;
       // the first frame shows the saved state, without replaying the opening
       b.lift = still || b.lift < 0 ? goal : b.lift + (goal - b.lift) * 0.08;
-      b.lid.position.y = b.lidY + b.size * b.lift * 0.45;
-      b.lid.rotation.z = b.lift * 0.45;
+      if (b.item.userData.hinge) b.lid.rotation.x = -b.lift * 2.4;
+      else {
+        b.lid.position.y = b.lidY + b.size * b.lift * 0.45;
+        b.lid.rotation.z = b.lift * 0.45;
+      }
       const k = dim && open ? 0.42 : 1;
       for (const { m, color, emissive } of b.mats) {
         m.color.copy(color).multiplyScalar(k);

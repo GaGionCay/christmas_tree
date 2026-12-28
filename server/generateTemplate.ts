@@ -16,13 +16,14 @@ export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const TIMEOUT_MS = 25_000;
 const MAX_BODY = 4000;
 
-const systemPrompt = (lang: 'en' | 'vi') => `You design Christmas tree templates for a gift app two people use for each other.
+const systemPrompt = (lang: 'en' | 'vi') => `You design holiday tree templates (Christmas, New Year or Tết) for a gift app two people use for each other.
 Reply with one JSON object and nothing else:
 {"name": string (max 40 chars), "description": string (max 120 chars, the theme's subtitle), "treeTitle": string (max 60 chars, the title shown on the tree),
+"occasion": "noel" | "newyear" | "tet", only when the theme names a holiday: Christmas is noel, the solar New Year or a countdown is newyear, Lunar New Year (Tết, lì xì, hoa mai, hoa đào) is tet,
 "archetype": exactly one of ${ARCHETYPE_IDS.join(' | ')},
 "silhouette": one of ${SILHOUETTES.join(' | ')} (only used by classic_pine),
 "lighting": one of ${LIGHTING.join(' | ')},
-"foliageColor": "#rrggbb" (the body: needles, metal, sponge, sugar, leaves, crystal, snow, the globe's base, gingerbread, blossoms or wrapping paper), "lightColor": "#rrggbb", "accentColor": "#rrggbb" (ornaments),
+"foliageColor": "#rrggbb" (the body: needles, metal, sponge, sugar, leaves, crystal, snow, the globe's base, gingerbread, blossoms or wrapping paper; for blossom_tet yellow is mai and pink is đào), "lightColor": "#rrggbb", "accentColor": "#rrggbb" (ornaments),
 "topper": one of ${TOPPER_IDS.join(' | ')},
 "starterCards": 2 to ${MAX_STARTERS} items of {"category": memory | wish | invite, "shape": one of ${SHAPES.join(' | ')}, "title": string, "message": string (a short writing prompt), "slots": up to 4 time suggestions, invite only},
 "customCardTypes": up to ${MAX_THEMED_TYPES} items of {"id": short unique string, "label": string (max 24 chars), "emoji": one emoji, "color": "#rrggbb"},
@@ -32,7 +33,7 @@ Reply with one JSON object and nothing else:
 - Honour every number exactly. "3 card types from 3 random champions" means exactly 3 customCardTypes, one per champion, each a different real champion of that game, and at least one card for each. "5 wishes" means exactly 5 cards with typeId "wish" and no custom types.
 - Use the names the theme gives for categories. When it asks for random picks, vary them.
 - A card from a character is written in that character's voice, with the character in "from".
-"giftBoxes" are boxes under the tree that open with a pop-up surprise: heart, star, snowflake, or sparkle (fireworks, glitter). Include them only when the theme asks for gift boxes, presents under the tree or a pop-up surprise, one item per box asked for. A box is not a card: do not add a card for it.
+"giftBoxes" are boxes under the tree that open with a pop-up surprise: heart, star, snowflake, or sparkle (fireworks, glitter). Include them only when the theme asks for gift boxes, presents under the tree or a pop-up surprise, one item per box asked for. A box is not a card: do not add a card for it. On a tet tree the boxes are lì xì red envelopes.
 Match every other thing the theme names: tree shape, topper, body, ornament and light colours, and mood. For example League of Legends calls for Hextech blue (#0ac8b9) and gold (#c89b3c) on a dark navy body.
 A tree kind the theme names wins over its mood: "cây thông" or "pine tree" is classic_pine, however futuristic the style, unless those words ask for a shape below ("cây thông bằng bánh răng"). A shape named outright always wins over "cây"/"pine": "cây thông với kiểu người tuyết" is snowman, "kiểu nhà bánh gừng" is gingerbread_house. Otherwise pick the archetype whose shape fits the theme, and classic_pine only when none does:
 ${ARCHETYPE_IDS.map((id) => `- ${id}: ${ARCHETYPES[id].brief}`).join('\n')}

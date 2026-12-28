@@ -110,3 +110,14 @@ describe('gift boxes in 3D', () => {
     expect(buildScenery('pine', ['#ff0000'], []).gifts.group.children).toHaveLength(0);
   });
 });
+
+describe('lì xì envelopes', () => {
+  it.each(['pine', ...ARCHETYPE_IDS.filter((id) => id !== 'classic_pine')] as const)('stand under a %s tree and swing the flap of an opened one only', (kind) => {
+    const { gifts } = buildScenery(kind, ['#c8102e'], ['gifts'], undefined, [], true);
+    gifts.update([1], false, true);
+    const lids = gifts.group.children.map((item) => item.getObjectByName('lid')!);
+    expect(lids).toHaveLength(6);
+    expect(gifts.group.children.every((item) => item.userData.hinge)).toBe(true);
+    expect(lids.map((lid) => lid.rotation.x < 0)).toEqual([false, true, false, false, false, false]);
+  });
+});

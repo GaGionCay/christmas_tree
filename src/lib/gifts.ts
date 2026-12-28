@@ -1,5 +1,5 @@
 /** The six gift boxes under the tree: what is inside each, and the builder's changes to it. */
-import type { GiftBox, Surprise, Tree } from '../types';
+import type { GiftBox, Occasion, Surprise, Tree } from '../types';
 
 export const GIFT_SLOTS = 6;
 export const MAX_GIFT_LABEL = 30;
@@ -25,6 +25,22 @@ export const SURPRISES: Record<Surprise, { icon: string; color: string; name: [s
   },
 };
 export const SURPRISE_IDS = Object.keys(SURPRISES) as Surprise[];
+
+/** What the things under the tree are called: at Tết they are lì xì. Names are [English, Vietnamese]. */
+export const boxWords = (occasion?: Occasion): { icon: string; one: [string, string]; many: [string, string] } =>
+  occasion === 'tet'
+    ? { icon: '🧧', one: ['Red envelope', 'Lì xì'], many: ['red envelopes', 'lì xì'] }
+    : { icon: '🎁', one: ['Gift box', 'Hộp quà'], many: ['gift boxes', 'hộp quà'] };
+
+/** The wish inside each lì xì, by place under the tree; the builder's voucher and note come with it. */
+export const LUCKY_WISHES: { title: [string, string]; message: [string, string] }[] = [
+  { title: ['Wealth and good fortune', 'Phát tài phát lộc'], message: ['May luck knock on your door all year.', 'Chúc bạn cả năm lộc đến đầy nhà.'] },
+  { title: ['Peace and prosperity', 'An khang thịnh vượng'], message: ['A calm home and a year that grows.', 'Chúc gia đình bình an, năm mới sung túc.'] },
+  { title: ['Plenty of health', 'Sức khỏe dồi dào'], message: ['Eat well, sleep well, and stay strong.', 'Chúc bạn ăn ngon, ngủ yên, luôn khỏe mạnh.'] },
+  { title: ['All your wishes', 'Vạn sự như ý'], message: ['May everything turn out the way you hope.', 'Chúc mọi điều đều như bạn mong.'] },
+  { title: ['A happy heart', 'Tình duyên viên mãn'], message: ['May love stay close to you this year.', 'Chúc năm nay yêu thương luôn ở bên bạn.'] },
+  { title: ['Money flowing in', 'Tiền vô như nước'], message: ['And may it flow out ever so slowly.', 'Tiền ra nhỏ giọt, tiền vô ào ào nha.'] },
+];
 
 const defaultSurprise = (slot: number) => SURPRISE_IDS[slot % SURPRISE_IDS.length];
 

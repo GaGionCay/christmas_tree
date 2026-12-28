@@ -6,7 +6,7 @@ import { typeOf } from '../lib/cardTypes';
 import { TOPPERS } from '../lib/toppers';
 import { silhouetteOf } from '../lib/archetypes';
 import { flatShapes, flatTones, hasPot, isPine } from '../lib/flat';
-import { GIFT_SLOTS, giftAt } from '../lib/gifts';
+import { GIFT_SLOTS, boxWords, giftAt } from '../lib/gifts';
 import TopperIcon from './TopperIcon';
 import { useStore } from '../store';
 import { watchTaps } from '../lib/tap';
@@ -59,13 +59,15 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
         </button>
         {tree.decor.includes('gifts') && Array.from({ length: GIFT_SLOTS }, (_, slot) => {
           const open = openedGifts.includes(slot);
-          const label = open ? t(`Gift box ${slot + 1}, opened`, `Hộp quà ${slot + 1}, đã mở`) : t(`Open gift box ${slot + 1}`, `Mở hộp quà ${slot + 1}`);
+          const lixi = tree.occasion === 'tet';
+          const { one: [en, vi] } = boxWords(tree.occasion);
+          const label = open ? t(`${en} ${slot + 1}, opened`, `${vi} ${slot + 1}, đã mở`) : t(`Open ${en.toLowerCase()} ${slot + 1}`, `Mở ${vi.toLowerCase()} ${slot + 1}`);
           const x = (slot < 3 ? -2.15 + slot * 0.62 : 0.91 + (slot - 3) * 0.62);
           const box = giftAt(tree, slot);
           return (
             <button key={`gift-${slot}`} onClick={() => onGift(slot)} title={label} aria-label={label} data-state={open ? 'opened' : 'unopened'}
-              className="gift-box absolute h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-pointer pointer-coarse:h-11 pointer-coarse:w-11"
-              style={{ left: `${(px(x) / W) * 100}%`, top: `${(py(0.28) / H) * 100}%`, '--wrap': box.color ?? balls[slot % balls.length], '--tie': box.ribbon } as CSSProperties}>
+              className={`gift-box ${lixi ? 'lixi' : ''} absolute h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-pointer pointer-coarse:h-11 pointer-coarse:w-11`}
+              style={{ left: `${(px(x) / W) * 100}%`, top: `${(py(0.28) / H) * 100}%`, '--wrap': box.color ?? (lixi ? '#c8102e' : balls[slot % balls.length]), '--tie': box.ribbon } as CSSProperties}>
               <span aria-hidden className="gift-lid" />
               <span aria-hidden className="gift-body" />
             </button>

@@ -1,5 +1,5 @@
 /** The holiday a tree celebrates. Sky, falling particles and fireworks all follow from it. */
-import type { Occasion } from '../types';
+import type { Occasion } from '../types.js';
 
 export type OccasionId = Occasion | 'noel';
 
@@ -41,3 +41,35 @@ export const skyGradient = (occasion?: Occasion) => {
   const [top, middle, bottom] = occasionLook(occasion).sky;
   return `linear-gradient(180deg, ${top}, ${middle} 65%, ${bottom})`;
 };
+
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
+
+const LUNAR = ['tết', 'tet', 'lì xì', 'hoa mai', 'hoa đào', 'cây mai', 'cây đào', 'cành đào', 'mai vàng', 'lunar new year', 'chinese new year', 'apricot blossom', 'peach blossom'];
+const SOLAR = ['tết tây', 'tết dương lịch'];
+const NEW_YEAR = ['giao thừa', 'countdown', 'new year', "new year's", 'new years'];
+const CHRISTMAS = ['noel', 'giáng sinh', 'christmas', 'xmas'];
+/** Festivals that are called Tết but are neither new year. */
+const OTHER_TET = /(?<!\p{L})t[ếe]t (trung thu|thi[ếe]u nhi|đoan ng[ọo]|doan ngo)/gu;
+
+/**
+ * The holiday of a generated theme. Words for Tết outrank the model; then a new year the model names; then
+ * what the description says. Undefined when nothing names a holiday, so applying it changes none.
+ */
+export function resolveOccasion(fromModel: unknown, prompt = ''): OccasionId | undefined {
+  const model = OCCASION_IDS.find((id) => id === (typeof fromModel === 'string' ? fromModel.trim().toLowerCase() : ''));
+  let s = prompt.normalize('NFC').toLowerCase().replace(OTHER_TET, ' ');
+  // as for tree kinds: accents are only ignored in text typed without any
+  const unaccented = plain(s) === s;
+  const pattern = (word: string) => new RegExp(`(?<!\\p{L})${unaccented ? plain(word) : word}(?!\\p{L})`, 'gu');
+  const named = (words: string[]) => words.some((w) => pattern(w).test(s));
+
+  const solar = named(SOLAR);
+  for (const word of SOLAR) s = s.replace(pattern(word), ' ');
+  if (named(LUNAR)) return 'tet';
+  if (model === 'newyear' || model === 'tet') return model;
+  if (solar) return 'newyear';
+  if (named(CHRISTMAS)) return 'noel';
+  if (named(NEW_YEAR)) return 'newyear';
+  // a saved template is read again without its description
+  return model === 'noel' && !prompt ? 'noel' : undefined;
+}

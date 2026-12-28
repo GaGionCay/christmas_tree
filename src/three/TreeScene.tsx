@@ -53,10 +53,11 @@ function Content(props: SceneProps) {
 
   const balls = ornamentColors(tree), bulbs = lightColors(tree), foliage = tree.colors?.foliage;
   const shape = silhouetteOf(tree);
+  const lixi = tree.occasion === 'tet';
   // keyed by value, so dragging a colour slider rebuilds only the part it changes
   const paint: { color?: string; ribbon?: string }[] = [];
   for (const g of tree.gifts ?? []) paint[g.slot] = { color: g.color, ribbon: g.ribbon };
-  const scenery = useMemo(() => buildScenery(shape, balls, tree.decor, foliage, paint), [props.scope, shape, balls.join(), tree.decor, foliage, JSON.stringify(paint)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const scenery = useMemo(() => buildScenery(shape, balls, tree.decor, foliage, paint, lixi), [props.scope, shape, balls.join(), tree.decor, foliage, JSON.stringify(paint), lixi]); // eslint-disable-line react-hooks/exhaustive-deps
   const lights = useMemo(() => buildLights(shape, bulbs), [shape, bulbs.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const hanging = useMemo(() => buildHanging(shape, tree.cards, typeColors(tree)), [shape, tree.cards, tree.cardTypes]); // eslint-disable-line react-hooks/exhaustive-deps
   const topper = useMemo(() => buildTopper(tree.topper, locked), [tree.topper, locked]);

@@ -72,7 +72,7 @@ export default function TemplateGallery({ onApply, onCreate }: { onApply: (tpl: 
               )}
               <button type="button" className="btn h-7 w-7 !p-0" aria-label={t('Deselect', 'Bỏ chọn')} onClick={() => setSelectedId('')}>✕</button>
             </div>
-            <TemplateActions key={selected.id} gifts={selected.giftBoxes?.length} cards={selected.starters.length} adds={selected.addsCards ? selected.starters.length : 0} onApply={(replace) => onApply(selected, replace)} onCreate={() => onCreate(selected)} />
+            <TemplateActions key={selected.id} occasion={selected.look.occasion} gifts={selected.giftBoxes?.length} cards={selected.starters.length} adds={selected.addsCards ? selected.starters.length : 0} onApply={(replace) => onApply(selected, replace)} onCreate={() => onCreate(selected)} />
           </div>
         )}
       </div>

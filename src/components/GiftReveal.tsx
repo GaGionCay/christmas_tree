@@ -1,7 +1,7 @@
 import { useEffect, type CSSProperties } from 'react';
 import { useStore } from '../store';
 import { audioEngine } from '../services/audioEngine';
-import { SURPRISES, giftAt } from '../lib/gifts';
+import { LUCKY_WISHES, SURPRISES, boxWords, giftAt } from '../lib/gifts';
 import type { Surprise } from '../types';
 import { Modal, tint, tintText } from './ui';
 
@@ -24,14 +24,18 @@ export default function GiftReveal({ slot, preview, onClose }: { slot: number; p
   const { t, tree, openGift } = useStore();
   const box = giftAt(tree, slot);
   const s = SURPRISES[box.surprise];
+  const lixi = tree.occasion === 'tet';
+  const { one: [en, vi] } = boxWords(tree.occasion);
+  // a lì xì holds a lucky wish; the burst stays the one chosen for its place
+  const words = lixi ? LUCKY_WISHES[slot] : s;
   useEffect(() => {
     if (!preview) openGift(slot);
     audioEngine.chime(box.surprise === 'sparkle'); // silent when muted or not playing
   }, [slot]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Modal label={t(`Gift box ${slot + 1}`, `Hộp quà ${slot + 1}`)} onClose={onClose}>
+    <Modal label={t(`${en} ${slot + 1}`, `${vi} ${slot + 1}`)} onClose={onClose}>
       <div className="space-y-3 text-center" data-surprise={box.surprise}>
-        <div aria-hidden className={`reveal reveal-${box.surprise}`} style={{ '--wrap': box.color ?? s.color, '--tie': box.ribbon } as CSSProperties}>
+        <div aria-hidden className={`reveal reveal-${box.surprise} ${lixi ? 'lixi' : ''}`} style={{ '--wrap': box.color ?? (lixi ? '#c8102e' : s.color), '--tie': box.ribbon } as CSSProperties}>
           <span className="reveal-glow" />
           <span className="reveal-body" />
           <span className="reveal-lid" />
@@ -40,8 +44,8 @@ export default function GiftReveal({ slot, preview, onClose }: { slot: number; p
             <span key={i} className="reveal-bit" style={{ '--x': `${p.x}px`, '--y': `${p.y}px`, animationDelay: `${0.45 + p.delay}s` } as CSSProperties}>{s.icon}</span>
           ))}
         </div>
-        <h2 className="reveal-text font-serif text-2xl font-bold" style={tintText(s.color)}>{t(...s.title)}</h2>
-        <p className="reveal-text text-sm text-slate-300">{t(...s.message)}</p>
+        <h2 className="reveal-text font-serif text-2xl font-bold" style={tintText(s.color)}>{t(...words.title)}</h2>
+        <p className="reveal-text text-sm text-slate-300">{t(...words.message)}</p>
         {box.label && <p className="reveal-text inline-block rounded-full border border-amber-300/60 bg-amber-300/15 px-4 py-1 text-sm font-semibold text-amber-200">🎟️ {box.label}</p>}
         {box.note && <p className="reveal-text whitespace-pre-wrap rounded-2xl border p-4 font-serif leading-relaxed" style={tint(s.color)}>{box.note}</p>}
       </div>

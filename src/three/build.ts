@@ -94,8 +94,8 @@ export function addEnvironment(scene: THREE.Scene) {
 }
 
 /** Trunk, foliage (or wooden slats), pot, snow ground and palette ornaments; other archetypes have their own. */
-export function buildScenery(style: Silhouette, colors: string[], decor: Decor[], foliageTone?: string, paint: GiftPaint = []) {
-  if (!isPine(style)) return buildArchetype(style, colors, decor, foliageTone, rng(42), paint);
+export function buildScenery(style: Silhouette, colors: string[], decor: Decor[], foliageTone?: string, paint: GiftPaint = [], envelopes = false) {
+  if (!isPine(style)) return buildArchetype(style, colors, decor, foliageTone, rng(42), paint, envelopes);
   const group = new THREE.Group();
   const r = rng(42);
   const dimmable: { m: THREE.MeshStandardMaterial; base: THREE.Color }[] = [];
@@ -204,7 +204,7 @@ export function buildScenery(style: Silhouette, colors: string[], decor: Decor[]
     }
   }
 
-  const gifts = createGiftSet();
+  const gifts = createGiftSet(envelopes ? paint : undefined);
   if (decor.includes('gifts')) {
     for (let i = 0; i < GIFT_SLOTS; i++) {
       const a = -1.15 + i * 0.47 + (i > 2 ? 0.2 : -0.2);

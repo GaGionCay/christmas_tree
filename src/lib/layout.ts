@@ -65,7 +65,8 @@ export function radiusAt(shape: Silhouette, h: number, a = 0): number {
       const z = roof ? HOUSE.eaveZ : HOUSE.wallZ;
       return Math.min(x / Math.abs(Math.sin(a)), z / Math.abs(Math.cos(a))) + 0.08;
     }
-    case 'sakura_lantern': {
+    case 'sakura_lantern':
+    case 'blossom_tet': {
       const i = Math.max(1, CANOPY.findIndex(([at]) => at >= t));
       const [h0, r0] = CANOPY[i - 1], [h1, r1] = CANOPY[i];
       return r0 + ((r1 - r0) * (t - h0)) / (h1 - h0);
@@ -86,7 +87,7 @@ export function radiusAt(shape: Silhouette, h: number, a = 0): number {
 }
 /** Smooth [bottom, top] radii of a cone inside each archetype. */
 const HULLS = { mechanical_gear: [1.55, 0.55], pastry_cake: [1.65, 0.55], candy_spiral: [1.57, 0.12], minimal_bonsai: [0.9, 0.3], aurora_crystal: [1.1, 0.15],
-  snowman: [0.95, 0.4], snow_globe: [1.3, 0.6], gingerbread_house: [0.9, 0.12], sakura_lantern: [0.4, 0.25], gift_tower: [0.9, 0.4],
+  snowman: [0.95, 0.4], snow_globe: [1.3, 0.6], gingerbread_house: [0.9, 0.12], sakura_lantern: [0.4, 0.25], gift_tower: [0.9, 0.4], blossom_tet: [0.4, 0.25],
 };
 /** Smooth cone that stays inside the foliage: the click and drag surface. */
 export const hullRadius = (shape: Silhouette, h: number) => {
@@ -112,7 +113,8 @@ export function hidesFeature(shape: Silhouette, { h, a }: TreePos): boolean {
     case 'snowman': return h > 0.64 && Math.cos(a) > 0.6;
     case 'snow_globe': return h > 0.18 && h < 0.85 && Math.cos(a) > 0.5;
     case 'gingerbread_house': return h < 0.36 && Math.cos(a) > 0.85;
-    case 'sakura_lantern': return h < 0.22;
+    case 'sakura_lantern':
+    case 'blossom_tet': return h < 0.22;
     default: return false;
   }
 }

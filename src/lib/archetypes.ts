@@ -23,8 +23,11 @@ interface Info {
 
 export const ARCHETYPE_IDS: readonly Archetype[] = [
   'classic_pine', 'mechanical_gear', 'pastry_cake', 'candy_spiral', 'minimal_bonsai', 'aurora_crystal',
-  'snowman', 'snow_globe', 'gingerbread_house', 'sakura_lantern', 'gift_tower',
+  'snowman', 'snow_globe', 'gingerbread_house', 'sakura_lantern', 'gift_tower', 'blossom_tet',
 ];
+
+/** Peach blossom; a Tết tree without a chosen colour is yellow apricot blossom (mai). */
+export const PEACH_PINK = '#e8789c';
 
 export const ARCHETYPES: Record<Archetype, Info> = {
   classic_pine: {
@@ -82,6 +85,11 @@ export const ARCHETYPES: Record<Archetype, Info> = {
     colors: { foliage: '#b8324a', lights: '#ffd28a', ornaments: '#2f9e8f' },
     starters: { en: ['One gift for every reason', 'The best present was you', 'Unwrap a day with me?'], vi: ['Mỗi món quà một lý do', 'Món quà tuyệt nhất là bạn', 'Cùng mở một ngày vui nha?'] },
   },
+  blossom_tet: {
+    en: 'Tết blossom', vi: 'Mai & đào Tết', icon: '🌼', brief: 'a Tết blossom tree in a glazed pot with red lanterns, yellow apricot blossom (hoa mai) or pink peach blossom (hoa đào), for Lunar New Year', topper: 'star', lighting: 'warm',
+    colors: { foliage: '#f2b707', lights: '#ffd28a', ornaments: '#c8202e' },
+    starters: { en: ['May your year bloom', 'Our Tết together', 'Visit my family this Tết?'], vi: ['Chúc năm mới nở hoa', 'Cái Tết của tụi mình', 'Tết này qua nhà mình nha?'] },
+  },
 };
 
 const KEYWORDS: [Archetype, string[]][] = [
@@ -96,13 +104,14 @@ const KEYWORDS: [Archetype, string[]][] = [
   ['sakura_lantern', ['hoa anh đào', 'sakura', 'cherry blossom', 'đèn lồng', 'lantern']],
   // “tặng chồng hộp quà” is a present for a husband, not a stack of them
   ['gift_tower', ['tháp quà', '(?<!(?:tặng|cho) )chồng hộp quà', 'gift tower', 'tower of gifts']],
+  ['blossom_tet', ['hoa mai', 'hoa đào', 'cây mai', 'cây đào', 'cành đào', 'nhành mai', 'mai vàng', 'đào phai', 'apricot blossom', 'peach blossom']],
 ];
 
 /** Words for a mood rather than a shape: they count only when no shape is named. */
 const MOODS: typeof KEYWORDS = [['minimal_bonsai', ['tối giản', 'minimal', 'minimalist', 'minimalism', 'zen']]];
 
 /** Shapes that are concrete objects: naming one outweighs whatever the model picked. */
-const OBJECTS: readonly Archetype[] = ['snowman', 'snow_globe', 'gingerbread_house', 'sakura_lantern', 'gift_tower'];
+const OBJECTS: readonly Archetype[] = ['snowman', 'snow_globe', 'gingerbread_house', 'sakura_lantern', 'gift_tower', 'blossom_tet'];
 
 /** Removes Vietnamese accents. */
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
@@ -136,8 +145,17 @@ const namesPine = (text: string) => {
  * An object the description names (snowman, gift tower…) wins. Otherwise a specific archetype from the model
  * does, and a missing, unknown or generic one gives way to the description.
  * A named pine stays a pine unless the description also names another shape.
+ * A Tết theme that asks for no tree in particular gets the blossom tree.
  */
-export function resolveArchetype(fromModel: unknown, prompt = ''): Archetype {
+export function resolveArchetype(fromModel: unknown, prompt = '', tet = false): Archetype {
+  const found = pickArchetype(fromModel, prompt);
+  if (!tet || !prompt || namesPine(prompt)) return found;
+  // lanterns alone point to the sakura, but at Tết they hang on mai and đào
+  const sakura = /anh đào|anh dao|sakura|cherry/i.test(prompt.normalize('NFC'));
+  return found === 'classic_pine' || (found === 'sakura_lantern' && !sakura) ? 'blossom_tet' : found;
+}
+
+function pickArchetype(fromModel: unknown, prompt: string): Archetype {
   const value = typeof fromModel === 'string' ? fromModel.trim().toLowerCase() : '';
   const known = ARCHETYPE_IDS.find((x) => x === value);
   const named = matchArchetype(prompt);

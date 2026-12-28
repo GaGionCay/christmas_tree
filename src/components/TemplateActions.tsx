@@ -1,8 +1,9 @@
 import { useId, useState } from 'react';
 import { useStore } from '../store';
+import type { Occasion } from '../types';
 
 /** The two things a template can do, spelled out. */
-export default function TemplateActions({ onApply, onCreate, cards = 0, adds = 0, gifts = 0 }: {
+export default function TemplateActions({ onApply, onCreate, cards = 0, adds = 0, gifts = 0, occasion }: {
   /** `replace`: the cards on the tree are to give way to the template's. */
   onApply: (replace: boolean) => void;
   onCreate: () => void;
@@ -12,6 +13,8 @@ export default function TemplateActions({ onApply, onCreate, cards = 0, adds = 0
   adds?: number;
   /** How many gift boxes it puts under the tree. */
   gifts?: number;
+  /** The template's: at Tết the boxes are lì xì. */
+  occasion?: Occasion;
 }) {
   const { t, tree } = useStore();
   const name = useId();
@@ -54,7 +57,9 @@ export default function TemplateActions({ onApply, onCreate, cards = 0, adds = 0
         {adds
           ? t('A new tree starts with the themed cards.', 'Cây mới bắt đầu với các thiệp này.')
           : t('A new tree starts with the sample cards.', 'Cây mới bắt đầu với thiệp gợi ý.')}
-        {gifts > 0 && ` ${t(`Gift boxes go under the tree; boxes you customised stay as they are.`, `Hộp quà được đặt dưới cây; hộp bạn đã tự chỉnh vẫn giữ nguyên.`)}`}
+        {gifts > 0 && ` ${occasion === 'tet'
+          ? t('Lì xì go under the tree; ones you customised stay as they are.', 'Lì xì được đặt dưới cây; bao bạn đã tự chỉnh vẫn giữ nguyên.')
+          : t('Gift boxes go under the tree; boxes you customised stay as they are.', 'Hộp quà được đặt dưới cây; hộp bạn đã tự chỉnh vẫn giữ nguyên.')}`}
       </p>
     </div>
   );

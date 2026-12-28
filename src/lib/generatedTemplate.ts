@@ -2,8 +2,9 @@
  * Schema guard for AI-generated tree templates, shared by the serverless function and the UI.
  * Its only runtime imports are the equally plain archetype and gift lists: the function runs all of them in Node.
  */
-import type { Archetype, CardType, LightColor, Shape, Surprise, Topper, TreeStyle } from '../types.js';
-import { ARCHETYPES, resolveArchetype } from './archetypes.js';
+import type { Archetype, CardType, LightColor, Occasion, Shape, Surprise, Topper, TreeStyle } from '../types.js';
+import { ARCHETYPES, PEACH_PINK, resolveArchetype } from './archetypes.js';
+import { resolveOccasion, type OccasionId } from './occasion.js';
 import { GIFT_SLOTS, MAX_GIFT_LABEL, MAX_GIFT_NOTE, SURPRISE_IDS } from './gifts.js';
 import type { Template } from '../data/templates.js';
 
@@ -43,6 +44,8 @@ export interface GeneratedTemplate {
   /** Title for the tree itself. */
   treeTitle?: string;
   description: string;
+  /** The holiday, when the theme names one. */
+  occasion?: OccasionId;
   archetype: Archetype;
   /** Variant of a classic pine. */
   silhouette: TreeStyle;
@@ -160,7 +163,7 @@ function themedCards(list: unknown, types: CardType[], refs: Map<string, string>
   return cards;
 }
 
-const GIFT_MENTION = /hộp quà|hop qua|quà dưới|gift[\s-]?box|surprise box|\b(present|gift)s? (under|beneath|below)\b|\bpop(s|ping)?[\s-]?up/;
+const GIFT_MENTION = /lì xì|li xi|red envelope|lucky money|hộp quà|hop qua|quà dưới|gift[\s-]?box|surprise box|\b(present|gift)s? (under|beneath|below)\b|\bpop(s|ping)?[\s-]?up/;
 const OPENING = /mở|bật|bên trong|\bopen|\bpop|\binside/;
 const TOPPER_PHRASE = /(ngôi sao|bông tuyết|trái tim|trái tym) (trên |ở )?đỉnh|\b(star|heart|snowflake)( topper| on( the)? top)/g;
 const SURPRISE_WORDS: Record<Surprise, RegExp> = {
@@ -197,13 +200,14 @@ function giftBoxesOf(v: unknown, prompt: string): GeneratedGift[] {
   return (boxes.length ? boxes : asked.map((surpriseType) => ({ surpriseType }))).slice(0, GIFT_SLOTS);
 }
 
-const fallbackStarters = (archetype: Archetype, lang: 'en' | 'vi'): StarterCard[] =>
-  ARCHETYPES[archetype].starters[lang].map((title) => ({
-    category: 'wish',
-    shape: 'envelope',
-    title,
-    message: lang === 'vi' ? 'Viết điều bạn muốn người ấy nghe trong mùa Giáng sinh này…' : 'Write what you want them to hear this Christmas…',
-  }));
+const STARTER_MESSAGE: Record<OccasionId, Record<'en' | 'vi', string>> = {
+  noel: { en: 'Write what you want them to hear this Christmas…', vi: 'Viết điều bạn muốn người ấy nghe trong mùa Giáng sinh này…' },
+  newyear: { en: 'Write what you wish them for the new year…', vi: 'Viết điều bạn chúc người ấy trong năm mới…' },
+  tet: { en: 'Write your Tết wish for them…', vi: 'Viết lời chúc Tết dành cho người ấy…' },
+};
+
+const fallbackStarters = (archetype: Archetype, lang: 'en' | 'vi', occasion: OccasionId = 'noel'): StarterCard[] =>
+  ARCHETYPES[archetype].starters[lang].map((title) => ({ category: 'wish', shape: 'envelope', title, message: STARTER_MESSAGE[occasion][lang] }));
 
 /**
  * Turns anything into a usable template: unknown fields are dropped, bad values get safe defaults.
@@ -226,8 +230,12 @@ export function sanitizeGeneratedTemplate(input: unknown, lang: 'en' | 'vi' = 'v
     starterCards.push(card);
     if (starterCards.length >= MAX_STARTERS) break;
   }
-  const archetype = resolveArchetype(t.archetype, prompt);
+  const occasion = resolveOccasion(t.occasion, prompt);
+  const archetype = resolveArchetype(t.archetype, prompt, occasion === 'tet');
   const look = ARCHETYPES[archetype];
+  // đào is the same tree as mai in another colour
+  const peach = archetype === 'blossom_tet' && /hoa đào|cây đào|cành đào|đào phai|hoa dao|cay dao|canh dao|peach/i.test(prompt.normalize('NFC'))
+    && !/hoa mai|cây mai|mai vàng|cay mai|apricot/i.test(prompt.normalize('NFC'));
   // the model designed a different tree: its body colour and default star would hide the theme
   const overridden = archetype !== 'classic_pine' && oneOf(t.archetype, [archetype], 'classic_pine') !== archetype;
   const topper = oneOf(t.topper, TOPPER_IDS, look.topper);
@@ -238,14 +246,15 @@ export function sanitizeGeneratedTemplate(input: unknown, lang: 'en' | 'vi' = 'v
     ...(treeTitle && { treeTitle }),
     name: text(t.name, 40, lang === 'vi' ? 'Mẫu mới' : 'New template'),
     description: text(t.description, 120),
+    ...(occasion && { occasion }),
     archetype,
     silhouette: oneOf(t.silhouette, SILHOUETTES, 'pine'),
-    foliageColor: hex(overridden ? undefined : t.foliageColor, look.colors.foliage),
+    foliageColor: hex(overridden ? undefined : t.foliageColor, peach ? PEACH_PINK : look.colors.foliage),
     lightColor: hex(t.lightColor, look.colors.lights),
     accentColor: hex(t.accentColor, look.colors.ornaments),
     lighting,
     topper: overridden && topper === 'star' ? look.topper : topper,
-    starterCards: cards.length || starterCards.length ? starterCards : fallbackStarters(archetype, lang),
+    starterCards: cards.length || starterCards.length ? starterCards : fallbackStarters(archetype, lang, occasion),
     ...(types.length && { customCardTypes: types }),
     ...(cards.length && { cards }),
     ...(giftBoxes.length && { giftBoxes }),
@@ -255,14 +264,15 @@ export function sanitizeGeneratedTemplate(input: unknown, lang: 'en' | 'vi' = 'v
 /** The app's own template shape. Generated text is in one language, so both slots carry it. */
 export function toTemplate(g: GeneratedTemplate, id: string): Template {
   const pair = (s: string): [string, string] => [s, s];
+  const occasion: Occasion | undefined = g.occasion === 'noel' ? undefined : g.occasion;
   return {
     id,
     name: pair(g.name),
     blurb: pair(g.description),
-    look: { archetype: g.archetype, style: g.silhouette, palette: 'classic', lights: g.lighting, topper: g.topper, decor: ['baubles', 'gifts'] },
+    look: { archetype: g.archetype, style: g.silhouette, palette: 'classic', lights: g.lighting, topper: g.topper, decor: ['baubles', 'gifts'], ...(occasion && { occasion }) },
     colors: { foliage: g.foliageColor, lights: g.lightColor, ornaments: g.accentColor },
     memoryShape: 'polaroid',
-    keepsOccasion: true,
+    keepsOccasion: !g.occasion,
     title: g.treeTitle,
     cardTypes: g.customCardTypes,
     addsCards: !!g.cards,

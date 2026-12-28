@@ -9,6 +9,7 @@ import TreePreview from './TreePreview';
 import TemplateActions from './TemplateActions';
 import { ARCHETYPES } from '../lib/archetypes';
 import { SURPRISES } from '../lib/gifts';
+import { OCCASIONS } from '../lib/occasion';
 
 const ERRORS: Record<GenerateError, [en: string, vi: string]> = {
   no_keys: ['AI is not set up: add OPENROUTER_API_KEY or GEMINI_API_KEY on the server (see README).', 'Chưa cấu hình AI: hãy thêm OPENROUTER_API_KEY hoặc GEMINI_API_KEY ở máy chủ (xem README).'],
@@ -43,6 +44,7 @@ export default function AiTemplate({ onApply, onCreate, onSave }: {
     else { setResult(out); setSaved(null); }
   };
   const tpl = result && toTemplate(result.template, 'ai-preview');
+  const boxesName = result?.template.occasion === 'tet' ? 'Lì xì' : t('Gift boxes', 'Hộp quà');
 
   return (
     <section className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
@@ -64,6 +66,7 @@ export default function AiTemplate({ onApply, onCreate, onSave }: {
               <p className="text-sm font-semibold">{result.template.name}</p>
               <p className="text-slate-400">{result.template.description}</p>
               <p className="mt-1 text-amber-200">{t('Tree kind', 'Kiểu cây')}: {ARCHETYPES[result.template.archetype].icon} {t(ARCHETYPES[result.template.archetype].en, ARCHETYPES[result.template.archetype].vi)}</p>
+              {result.template.occasion && <p>{t('Occasion', 'Dịp lễ')}: {OCCASIONS[result.template.occasion].icon} {t(OCCASIONS[result.template.occasion].en, OCCASIONS[result.template.occasion].vi)}</p>}
               {result.template.treeTitle && <p>{t('Tree title', 'Tên cây')}: {result.template.treeTitle}</p>}
               <p className="mt-1 text-slate-500">{t('Made by', 'Tạo bởi')} {{ openrouter: 'OpenRouter', gemini: 'Gemini', mock: 'mock' }[result.provider]}</p>
             </div>
@@ -88,8 +91,8 @@ export default function AiTemplate({ onApply, onCreate, onSave }: {
           </div>
           {tpl.giftBoxes && (
             <div className="text-xs">
-              <p className="label">{t('Gift boxes', 'Hộp quà')} ({tpl.giftBoxes.length})</p>
-              <ul aria-label={t('Gift boxes', 'Hộp quà')} className="flex flex-wrap gap-1">
+              <p className="label">{boxesName} ({tpl.giftBoxes.length})</p>
+              <ul aria-label={boxesName} className="flex flex-wrap gap-1">
                 {tpl.giftBoxes.map((b, i) => (
                   <li key={i} className="rounded-full border px-2 py-0.5" style={tint(b.color ?? SURPRISES[b.surprise].color)}>
                     {SURPRISES[b.surprise].icon} {t(...SURPRISES[b.surprise].name)}{b.label && ` · ${b.label}`}
@@ -98,7 +101,7 @@ export default function AiTemplate({ onApply, onCreate, onSave }: {
               </ul>
             </div>
           )}
-          <TemplateActions gifts={tpl.giftBoxes?.length} cards={tpl.starters.length} adds={tpl.addsCards ? tpl.starters.length : 0} onApply={(replace) => onApply(tpl, replace)} onCreate={() => onCreate(tpl)} />
+          <TemplateActions occasion={tpl.look.occasion} gifts={tpl.giftBoxes?.length} cards={tpl.starters.length} adds={tpl.addsCards ? tpl.starters.length : 0} onApply={(replace) => onApply(tpl, replace)} onCreate={() => onCreate(tpl)} />
           <button type="button" className="btn w-full" disabled={saved === true} onClick={() => setSaved(onSave(result.template))}>
             {saved ? t('✓ Saved to my templates', '✓ Đã lưu vào mẫu của tôi') : t('💾 Save to my templates', '💾 Lưu vào mẫu của tôi')}
           </button>

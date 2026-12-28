@@ -1,16 +1,17 @@
 import { useStore } from '../store';
-import { GIFT_SLOTS, MAX_GIFT_LABEL, MAX_GIFT_NOTE, SURPRISES, SURPRISE_IDS, giftAt, setGift } from '../lib/gifts';
+import { GIFT_SLOTS, MAX_GIFT_LABEL, MAX_GIFT_NOTE, SURPRISES, SURPRISE_IDS, boxWords, giftAt, setGift } from '../lib/gifts';
 import type { GiftBox } from '../types';
 import { Choices } from './ui';
 
 /** Build Tree: what is inside each box under the tree. */
 export default function GiftEditor({ slot, onSlot, onPreview }: { slot: number; onSlot: (slot: number) => void; onPreview: (slot: number) => void }) {
   const { t, tree, setTree, progress, closeGifts } = useStore();
+  const { icon, one, many: [manyEn, manyVi] } = boxWords(tree.occasion);
   if (!tree.decor.includes('gifts')) {
     return (
       <div className="space-y-2">
-        <p className="text-xs text-slate-300">{t('There are no gift boxes under this tree yet.', 'Dưới gốc cây này chưa có hộp quà.')}</p>
-        <button type="button" className="btn w-full" onClick={() => setTree((x) => ({ ...x, decor: [...x.decor, 'gifts'] }))}>🎁 {t('Put gift boxes under the tree', 'Đặt hộp quà dưới cây')}</button>
+        <p className="text-xs text-slate-300">{t(`There are no ${manyEn} under this tree yet.`, `Dưới gốc cây này chưa có ${manyVi}.`)}</p>
+        <button type="button" className="btn w-full" onClick={() => setTree((x) => ({ ...x, decor: [...x.decor, 'gifts'] }))}>{icon} {t(`Put ${manyEn} under the tree`, `Đặt ${manyVi} dưới cây`)}</button>
       </div>
     );
   }
@@ -22,7 +23,7 @@ export default function GiftEditor({ slot, onSlot, onPreview }: { slot: number; 
   };
   return (
     <>
-      <Choices label={t('Gift box', 'Hộp quà')} value={String(slot)} onChange={(v) => onSlot(Number(v))}
+      <Choices label={t(...one)} value={String(slot)} onChange={(v) => onSlot(Number(v))}
         options={Array.from({ length: GIFT_SLOTS }, (_, i) => ({ value: String(i), label: `${SURPRISES[giftAt(tree, i).surprise].icon} ${i + 1}` }))} />
       <Choices label={t('Surprise inside', 'Bất ngờ bên trong')} value={box.surprise} onChange={(surprise) => patch({ surprise })}
         options={SURPRISE_IDS.map((id) => ({ value: id, label: `${SURPRISES[id].icon} ${t(...SURPRISES[id].name)}` }))} />
@@ -37,7 +38,7 @@ export default function GiftEditor({ slot, onSlot, onPreview }: { slot: number; 
       )}
       <button type="button" className="btn w-full" onClick={() => onPreview(slot)}>▶ {t('Preview the surprise', 'Xem thử bất ngờ')}</button>
       {opened.length > 0 && (
-        <button type="button" className="btn w-full" onClick={() => closeGifts()}>↺ {t(`Close all gift boxes (${opened.length} opened)`, `Đóng lại tất cả hộp quà (${opened.length} đã mở)`)}</button>
+        <button type="button" className="btn w-full" onClick={() => closeGifts()}>↺ {t(`Close all ${manyEn} (${opened.length} opened)`, `Đóng lại tất cả ${manyVi} (${opened.length} đã mở)`)}</button>
       )}
     </>
   );

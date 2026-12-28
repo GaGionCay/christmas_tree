@@ -9,7 +9,7 @@ export const flatTones = (body: string, accent: string): Record<FlatShape['fill'
   ({ body, accent, trim: '#fff4ea', metal: '#8a6a52', leaf: '#2f7d55', glass: 'rgba(170,205,240,0.3)', glow: '#ffcf7a' });
 
 /** Whether the shared red pot is drawn under it; the newer shapes stand on their own. */
-export const hasPot = (s: Silhouette) => !['snowman', 'snow_globe', 'gingerbread_house', 'sakura_lantern', 'gift_tower'].includes(s);
+export const hasPot = (s: Silhouette) => !['snowman', 'snow_globe', 'gingerbread_house', 'sakura_lantern', 'gift_tower', 'blossom_tet'].includes(s);
 
 const PINES: readonly TreeStyle[] = ['pine', 'frosted', 'wood', 'slim', 'tiered'];
 export const isPine = (s: Silhouette): s is TreeStyle => (PINES as readonly string[]).includes(s);
@@ -88,14 +88,20 @@ export function flatShapes(silhouette: Exclude<Silhouette, TreeStyle>, px: Map2D
     for (const x of [-0.7, 0.7]) poly('glow', [[x - 0.25, 1.15], [x + 0.25, 1.15], [x + 0.25, 1.7], [x - 0.25, 1.7]]);
     oval('glow', 0, 3.05, 0.3, 0.3);
     for (let x = -1; x <= 1; x += 0.25) oval('trim', x, eave - 0.2, 0.1, 0.14, 10);
-  } else if (silhouette === 'sakura_lantern') {
+  } else if (silhouette === 'sakura_lantern' || silhouette === 'blossom_tet') {
+    const tet = silhouette === 'blossom_tet';
     poly('metal', [[-0.3, 0], [0.3, 0], [-0.15, 1.4], [0.22, 2.6], [0.08, 4.2], [-0.1, 4.2], [-0.02, 2.6], [-0.42, 1.4]]);
     for (const [x, y, r] of [[-0.85, 2.7, 0.62], [0.8, 2.85, 0.68], [0, 3.35, 0.8], [-0.6, 3.75, 0.56], [0.55, 3.9, 0.58], [0, 4.5, 0.46]]) oval('body', x, y, r, r * 0.8);
-    for (let i = 0; i < 22; i++) oval('trim', Math.sin(i * 2.4) * 1.1 * (1 - i / 34), 2.5 + (i / 22) * 2.2, 0.06, 0.06, 8);
+    for (let i = 0; i < 22; i++) oval(tet ? 'glow' : 'trim', Math.sin(i * 2.4) * 1.1 * (1 - i / 34), 2.5 + (i / 22) * 2.2, tet ? 0.09 : 0.06, tet ? 0.09 : 0.06, tet ? 5 : 8);
     for (const [x, y] of [[-1.15, 1.75], [0.95, 1.9], [-0.4, 2]]) {
       box2(x, 0.012, y, y + 0.7, 'metal');
       oval('accent', x, y, 0.2, 0.25);
       oval('glow', x, y, 0.1, 0.16);
+    }
+    // the glazed pot of a Tết tree
+    if (tet) {
+      poly('accent', [[-0.5, 0], [0.5, 0], [0.66, 0.55], [-0.66, 0.55]]);
+      box('glow', 0.64, 0.42, 0.52);
     }
   } else if (silhouette === 'gift_tower') {
     TOWER.forEach((b, i) => {

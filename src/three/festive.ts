@@ -8,7 +8,7 @@ import type { Decor } from '../types';
 import { GLOBE, HOUSE, SNOWBALLS, TOWER, TOP_Y, pointOnTree, radiusAt, yAt } from '../lib/layout';
 import { ARCHETYPES } from '../lib/archetypes';
 
-export type Festive = 'snowman' | 'snow_globe' | 'gingerbread_house' | 'sakura_lantern' | 'gift_tower';
+export type Festive = 'snowman' | 'snow_globe' | 'gingerbread_house' | 'sakura_lantern' | 'gift_tower' | 'blossom_tet';
 type Mat = THREE.MeshStandardMaterial;
 
 /** The helpers of `buildArchetype`. */
@@ -265,23 +265,38 @@ export function buildFestive(kind: Festive, kit: Kit) {
     if (decor.includes('snowflakes')) drift(50, '#dbe8ff', 0.035, 0.1, TOP_Y + 0.4, () => 2.2);
     // on the doorstep, either side of the path
     presents((i) => [(i < 3 ? -1 : 1) * (0.5 + (i < 3 ? 2 - i : i - 3) * 0.46), 1.62 - (i % 3 === 1 ? 0 : 0.14)]);
-  } else if (kind === 'sakura_lantern') {
+  } else if (kind === 'sakura_lantern' || kind === 'blossom_tet') {
+    const tet = kind === 'blossom_tet';
     const bark = matte('#5f4033');
-    const blossoms = [0, -0.07, 0.06].map((l) => mat(softened(`#${body.clone().offsetHSL(0, 0, l).getHexString()}`, 0.78), { roughness: 0.9, flatShading: true }));
+    const blossoms = [0, -0.07, 0.06].map((l) => mat(softened(`#${body.clone().offsetHSL(0, 0, l).getHexString()}`, 0.78), { roughness: 0.9, flatShading: true, side: THREE.DoubleSide }));
     const gold = mat('#c89b3c', { roughness: 0.4, metalness: 0.7 });
-    ground('#6d6a74');
-    add(new THREE.CylinderGeometry(0.62, 0.48, 0.4, 32), mat('#3d4560', { roughness: 0.6 }), 0, 0.2);
+    ground(tet ? '#7d4a42' : '#6d6a74');
+    add(new THREE.CylinderGeometry(0.62, 0.48, 0.4, 32), mat(tet ? '#9c1f28' : '#3d4560', { roughness: tet ? 0.3 : 0.6 }), 0, 0.2);
     flat(add(new THREE.TorusGeometry(0.62, 0.04, 8, 48), gold, 0, 0.4));
     const trunk = new THREE.CatmullRomCurve3([[0, 0.35, 0], [-0.32, 1.35, 0.04], [0.08, 2.45, -0.06], [0.16, 3.4, 0.02], [0, 4.45, 0]].map((p) => new THREE.Vector3(...p)));
     add(new THREE.TubeGeometry(trunk, 60, 0.14, 10), bark);
-    const flower = new THREE.IcosahedronGeometry(1, 0);
+    // mai and đào open five petals; the sakura is seen as soft clumps
+    const petals = new THREE.Shape();
+    for (let i = 0; i <= 40; i++) {
+      const a = (i / 40) * Math.PI * 2, r = 0.55 + 0.75 * Math.abs(Math.sin(a * 2.5));
+      petals[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+    }
+    const flower = tet ? new THREE.ShapeGeometry(petals) : new THREE.IcosahedronGeometry(1, 0);
+    const heart = tet ? { geo: new THREE.SphereGeometry(1, 8, 6), mat: mat('#c2560c', { roughness: 0.7 }) } : null;
     const cluster = (centre: THREE.Vector3, r: number) => {
       const puff = new THREE.Group();
       puff.name = 'tier';
       for (let k = 0; k < 48; k++) {
         const y = 1 - ((k + 0.5) / 48) * 2, ring = Math.sqrt(1 - y * y), a = k * 2.39996;
         const d = r * (0.55 + rand() * 0.4);
-        add(flower, blossoms[k % 3], centre.x + Math.sin(a) * ring * d, centre.y + y * d * 0.6, centre.z + Math.cos(a) * ring * d, puff).scale.setScalar(r * (0.11 + rand() * 0.08));
+        const bloom = add(flower, blossoms[k % 3], centre.x + Math.sin(a) * ring * d, centre.y + y * d * 0.6, centre.z + Math.cos(a) * ring * d, puff);
+        bloom.scale.setScalar(r * (0.11 + rand() * 0.08));
+        if (heart) {
+          // each blossom faces out of its cluster
+          const out = bloom.position.clone().sub(centre).normalize();
+          bloom.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), out);
+          add(heart.geo, heart.mat, bloom.position.x + out.x * 0.01, bloom.position.y + out.y * 0.01, bloom.position.z + out.z * 0.01, puff).scale.setScalar(bloom.scale.x * 0.28);
+        }
       }
       group.add(puff);
     };
@@ -299,7 +314,7 @@ export function buildFestive(kind: Festive, kit: Kit) {
       const lantern = new THREE.Group();
       lantern.position.set(Math.sin(a) * d, y + 0.55, Math.cos(a) * d);
       add(new THREE.CylinderGeometry(0.006, 0.006, 0.36, 4), bark, 0, -0.18, 0, lantern);
-      add(new THREE.SphereGeometry(0.17, 18, 14), lamp(accent(i % 2), 0.55), 0, -0.55, 0, lantern).scale.y = 1.2;
+      add(new THREE.SphereGeometry(tet ? 0.19 : 0.17, 18, 14), lamp(accent(tet ? 0 : i % 2), 0.55), 0, -0.55, 0, lantern).scale.y = tet ? 1 : 1.2;
       for (const s of [-1, 1]) add(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 14), gold, 0, -0.55 + s * 0.21, 0, lantern);
       add(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 5), gold, 0, -0.85, 0, lantern);
       group.add(lantern);
@@ -321,8 +336,12 @@ export function buildFestive(kind: Festive, kit: Kit) {
         tag.rotation.set(0, a, Math.sin(i) * 0.2, 'YXZ');
       }
     }
-    if (decor.includes('snowflakes')) drift(55, '#ffd9e4', 0.038, 0.08, 4.2, () => 2);
-    presents();
+    if (decor.includes('snowflakes')) drift(55, tet ? `#${body.getHexString()}` : '#ffd9e4', 0.038, 0.08, 4.2, () => 2);
+    // lì xì stand as close in as under a pine, so the front ones are not lost behind the footer
+    presents(tet ? (i) => {
+      const a = -1.15 + i * 0.47 + (i > 2 ? 0.2 : -0.2);
+      return [Math.sin(a) * 1.35, Math.cos(a) * 1.35];
+    } : undefined);
   } else {
     ground('#80596f');
     const paper = [body, softened(accent(0)), softened(accent(1)), softened(accent(2))];

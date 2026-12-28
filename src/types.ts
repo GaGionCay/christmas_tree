@@ -9,7 +9,7 @@ export type TreeStyle = 'pine' | 'frosted' | 'wood' | 'slim' | 'tiered';
 export type Palette = 'classic' | 'champagne' | 'pastel' | 'frost' | 'amber' | 'rose';
 /** The kind of tree. `style` picks the silhouette of a classic pine. */
 export type Archetype = 'classic_pine' | 'mechanical_gear' | 'pastry_cake' | 'candy_spiral' | 'minimal_bonsai' | 'aurora_crystal'
-  | 'snowman' | 'snow_globe' | 'gingerbread_house' | 'sakura_lantern' | 'gift_tower';
+  | 'snowman' | 'snow_globe' | 'gingerbread_house' | 'sakura_lantern' | 'gift_tower' | 'blossom_tet';
 export type LightColor = 'warm' | 'multi' | 'ice' | 'rose' | 'amber' | 'tealrose';
 export type Topper = 'star' | 'heart' | 'snowflake' | 'angel' | 'bow' | 'moon' | 'bell' | 'gear' | 'cherry' | 'crystal';
 export type Decor = 'baubles' | 'ribbons' | 'gifts' | 'snowflakes';

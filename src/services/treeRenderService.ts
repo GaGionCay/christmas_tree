@@ -66,7 +66,7 @@ export async function renderLocalSnapshot(tree: Tree, opts: SnapshotOptions): Pr
   const scene = new THREE.Scene();
   scene.background = skyTexture(tree.occasion);
   addEnvironment(scene);
-  const scenery = buildScenery(silhouetteOf(tree), ornamentColors(tree), tree.decor, tree.colors?.foliage);
+  const scenery = buildScenery(silhouetteOf(tree), ornamentColors(tree), tree.decor, tree.colors?.foliage, [], tree.occasion === 'tet');
   const lights = buildLights(silhouetteOf(tree), lightColors(tree));
   const hanging = buildHanging(silhouetteOf(tree), tree.cards, typeColors(tree), opts.photos !== false);
   await hanging.ready;
@@ -180,7 +180,7 @@ export interface TreeRenderAdapter {
 /** Card titles, messages, names and photos are deliberately left out of the request. */
 export function buildRenderRequest(tree: Tree, snapshot: Blob): TreeRenderRequest {
   const styles = { pine: 'lush pine', frosted: 'snow-frosted pine', wood: 'minimalist wooden branch', slim: 'slim elegant pine', tiered: 'layered tiered pine' };
-  const kind = tree.archetype === 'classic_pine' ? `${styles[tree.style]} Christmas tree` : `Christmas tree shaped as ${ARCHETYPES[tree.archetype].brief}, decorated`;
+  const kind = tree.archetype === 'blossom_tet' ? ARCHETYPES.blossom_tet.brief : tree.archetype === 'classic_pine' ? `${styles[tree.style]} Christmas tree` : `Christmas tree shaped as ${ARCHETYPES[tree.archetype].brief}, decorated`;
   return {
     snapshot,
     prompt: `A cozy photorealistic 3D render of a ${kind} with ${tree.colors?.ornaments ?? tree.palette} ornaments, ${tree.colors?.lights ?? tree.lights} fairy lights${tree.colors?.foliage ? `, ${tree.colors.foliage} foliage` : ''} and a ${tree.topper} topper, hung with small glowing keepsakes, on a starry navy winter night, warm golden bokeh, cinematic lighting. Keep the composition of the reference image.`,

@@ -1556,3 +1556,35 @@ describe('occasions and fireworks', () => {
     expect(boom).not.toHaveBeenCalled();
   });
 });
+
+describe('Tết', () => {
+  const click = (name: RegExp | string) => fireEvent.click(screen.getByRole('button', { name }));
+  const save = () => new Promise((r) => setTimeout(r, 350));
+
+  it('turns the gift boxes into lì xì with a lucky wish and the builder’s voucher', async () => {
+    await treeStorage.saveDraft({ ...seedTree('vi'), decor: ['gifts'], gifts: [{ slot: 0, surprise: 'heart', label: 'Một chầu phở' }] }, 'mine');
+    await visit();
+    click(/Trang trí cây/);
+    click('🧧 Tết');
+    expect(screen.queryByRole('button', { name: /hộp quà \d/i })).toBeNull();
+    click('Mở lì xì 1');
+    const reveal = within(screen.getByRole('dialog', { name: 'Lì xì 1' }));
+    expect(reveal.getByRole('heading', { name: 'Phát tài phát lộc' })).toBeTruthy();
+    expect(reveal.getByText(/Một chầu phở/)).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Lì xì 1, đã mở' })).toBeTruthy();
+  });
+
+  it('offers mai or đào on the blossom tree', async () => {
+    await visit();
+    click(/Trang trí cây/);
+    fireEvent.click(screen.getByText('🎨 Cây đèn & trang trí'));
+    click('🌼 Mai & đào Tết');
+    click('🌸 Hoa đào');
+    await save();
+    expect((await treeStorage.loadDraft('mine'))!.tree).toMatchObject({ archetype: 'blossom_tet', colors: { foliage: '#e8789c' } });
+    click('🌼 Hoa mai');
+    await save();
+    expect((await treeStorage.loadDraft('mine'))!.tree.colors?.foliage).toBeUndefined();
+  });
+});

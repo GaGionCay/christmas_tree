@@ -13,7 +13,7 @@ import ColorControl from './ColorControl';
 import TopperIcon from './TopperIcon';
 import TemplateGallery from './TemplateGallery';
 import GiftEditor from './GiftEditor';
-import { ARCHETYPES, ARCHETYPE_IDS } from '../lib/archetypes';
+import { ARCHETYPES, ARCHETYPE_IDS, PEACH_PINK } from '../lib/archetypes';
 
 function Section({ title, children, open }: { title: ReactNode; children: ReactNode; open?: boolean }) {
   const [isOpen, setOpen] = useState(!!open);
@@ -70,7 +70,7 @@ export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, onShar
   const decorLabel: Record<Decor, string> = {
     baubles: t('🔮 Baubles', '🔮 Quả châu'),
     ribbons: t('🎀 Ribbons', '🎀 Ruy băng'),
-    gifts: t('🎁 Presents', '🎁 Hộp quà'),
+    gifts: tree.occasion === 'tet' ? t('🧧 Red envelopes', '🧧 Lì xì') : t('🎁 Presents', '🎁 Hộp quà'),
     snowflakes: t('❄️ Snowflakes', '❄️ Bông tuyết'),
   };
 
@@ -101,6 +101,10 @@ export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, onShar
       <Section title={t('🎨 Lights & decorations', '🎨 Cây đèn & trang trí')}>
         <Choices label={t('Tree kind', 'Kiểu cây')} value={tree.archetype} onChange={(archetype) => { if (archetype === tree.archetype) return; patch({ archetype }); closeGifts(); }}
           options={ARCHETYPE_IDS.map((id) => ({ value: id, label: `${ARCHETYPES[id].icon} ${t(ARCHETYPES[id].en, ARCHETYPES[id].vi)}` }))} />
+        {tree.archetype === 'blossom_tet' && (
+          <Choices label={t('Blossom', 'Loài hoa')} value={!custom.foliage ? 'mai' : custom.foliage === PEACH_PINK ? 'dao' : ''} onChange={(v) => (v === 'dao' ? setColor('foliage')(PEACH_PINK) : preset('foliage'))}
+            options={[{ value: 'mai', label: t('🌼 Apricot (mai)', '🌼 Hoa mai') }, { value: 'dao', label: t('🌸 Peach (đào)', '🌸 Hoa đào') }]} />
+        )}
         {tree.archetype === 'classic_pine' && (
           <Choices label={t('Silhouette', 'Dáng cây')} value={tree.style} onChange={(style) => patch({ style })}
             options={[{ value: 'pine', label: t('Pine', 'Thông') }, { value: 'frosted', label: t('Frosted', 'Phủ tuyết') }, { value: 'wood', label: t('Wood branch', 'Cành gỗ') }, { value: 'slim', label: t('Slim', 'Thon') }, { value: 'tiered', label: t('Tiered', 'Nhiều tầng') }]} />
@@ -150,7 +154,7 @@ export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, onShar
         </fieldset>
       </Section>
 
-      <Section open={giftSlot !== null} title={t('🎁 Gift box surprises', '🎁 Bất ngờ trong hộp quà')}>
+      <Section open={giftSlot !== null} title={tree.occasion === 'tet' ? t('🧧 Lì xì surprises', '🧧 Bất ngờ trong lì xì') : t('🎁 Gift box surprises', '🎁 Bất ngờ trong hộp quà')}>
         <GiftEditor slot={giftSlot ?? 0} onSlot={onGiftSlot} onPreview={onGiftPreview} />
       </Section>
 
