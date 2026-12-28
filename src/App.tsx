@@ -451,7 +451,7 @@ export default function App() {
               <button className="btn glass pointer-events-auto !bg-slate-900/55" onClick={() => setSharing(true)} aria-label={t('Share or export', 'Chia sẻ hoặc xuất')}>🔗 <span className="max-md:hidden">{t('Share', 'Chia sẻ')}</span></button>
             </>
           )}
-          <button className={`btn glass pointer-events-auto ${openMode ? 'btn-on' : ''}`} aria-pressed={openMode} onClick={() => toggleOpenMode(!openMode)}>
+          <button className={`btn glass pointer-events-auto ${openMode ? 'btn-on' : '!bg-slate-900/55'}`} aria-pressed={openMode} onClick={() => toggleOpenMode(!openMode)}>
             💌 <span className="max-sm:sr-only">{t('Open Cards', 'Mở thiệp')}</span>
           </button>
         </header>
