@@ -1395,6 +1395,65 @@ describe('the tree stays interactive beside Build Tree and Edit Cards', () => {
     expect(expanded()).toBe('false');
   });
 
+  // jsdom lays nothing out, so the flat drawing is given a size: 500 by 620, as drawn
+  const flatDrag = (to: [number, number], finish: 'drop' | 'escape' = 'drop') => {
+    const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return (this.tagName === 'BUTTON' ? { left: 0, top: 0, width: 0, height: 0 } : { left: 0, top: 0, width: 500, height: 620 }) as DOMRect;
+    });
+    const at = { pointerId: 5, button: 0, isPrimary: true };
+    fireEvent.pointerDown(tag(), { ...at, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(window, { ...at, clientX: to[0], clientY: to[1] });
+    if (finish === 'escape') escape();
+    fireEvent.pointerUp(window, { ...at, clientX: to[0], clientY: to[1] });
+    fireEvent.click(tag(), { detail: 1 });
+    box.mockRestore();
+  };
+  const where = async (c = card) => { await save(); return (await mine()).cards.find((x) => x.id === c.id)!.pos; };
+
+  it('drags a card on the flat tree in Arrange, and undoes it', async () => {
+    await start('Sửa thiệp');
+    click(/Sắp xếp/);
+    expect(screen.queryByRole('button', { name: /Hoàn tác/ })).toBeNull();
+    flatDrag([290, 250]);
+    const moved = await where();
+    expect(moved).not.toEqual(card.pos);
+    expect(moved.h).toBeCloseTo((3.3 - 0.75) / 4.15, 2);
+    expect(expanded()).toBe('true');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    click(/Hoàn tác di chuyển/);
+    expect(await where()).toEqual(card.pos);
+    expect(screen.queryByRole('button', { name: /Hoàn tác/ })).toBeNull();
+  });
+
+  it('puts the card back on Escape, leaving the panel open', async () => {
+    await start('Sửa thiệp');
+    click(/Sắp xếp/);
+    flatDrag([290, 250], 'escape');
+    expect(await where()).toEqual(card.pos);
+    expect(panel()).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Hoàn tác/ })).toBeNull();
+  });
+
+  it('does not drag outside Arrange, where the tag still just picks the card', async () => {
+    await start('Sửa thiệp');
+    flatDrag([290, 250]);
+    expect(await where()).toEqual(card.pos);
+    expect(expanded()).toBe('true');
+  });
+
+  it('undoes a whole run of a slider at once, also from the keyboard', async () => {
+    await start('Sửa thiệp');
+    fireEvent.click(row());
+    const height = screen.getByLabelText('Độ cao');
+    fireEvent.change(height, { target: { value: '0.5' } });
+    fireEvent.change(height, { target: { value: '0.6' } });
+    expect((await where()).h).toBe(0.6);
+    fireEvent.keyDown(title(), { key: 'z', ctrlKey: true }); // the field's own undo
+    expect((await where()).h).toBe(0.6);
+    fireEvent.keyDown(height, { key: 'z', ctrlKey: true });
+    expect(await where()).toEqual(card.pos);
+  });
+
   it('has no reorder or edit buttons on the card rows', async () => {
     await start('Sửa thiệp');
     const list = within(panel()).getByRole('list', { name: 'Thiệp trên cây' });

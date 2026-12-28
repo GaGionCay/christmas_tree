@@ -11,6 +11,7 @@ import { lightColors, ornamentColors } from '../lib/colors';
 import { typeColors } from '../lib/cardTypes';
 import { silhouetteOf } from '../lib/archetypes';
 import { watchTaps } from '../lib/tap';
+import { followDrag } from '../lib/drag';
 import { lowPower, reducedMotion } from '../lib/motion';
 import { occasionLook } from '../lib/occasion';
 import { buildBackdrop } from './backdrop';
@@ -32,7 +33,6 @@ export interface SceneProps {
   /** Which tree of which tab is shown: another one gets boxes of its own, never a lid caught mid-swing. */
   scope: string;
   onGift: (slot: number) => void;
-  onSurface?: (pos: TreePos) => void;
   /** Present while taps on the empty sky do something; in CSS pixels of the stage. */
   onSky?: (x: number, y: number) => void;
   /** Present in Build mode: cards can be dragged across the tree. */
@@ -110,10 +110,18 @@ function Content(props: SceneProps) {
     if (!ray.intersectObjects(scene.children, true).some((hit) => !(hit.object as THREE.Points).isPoints)) sky.current(x, y);
   }), [gl, scene, camera]);
 
-  const controls = useMemo(() => new OrbitControls(camera, gl.domElement), [camera, gl]);
+  // Attached in an effect, not on construction: a memo may run twice (StrictMode), and a spare that had
+  // attached itself would go on orbiting, deaf to being switched off while a card is dragged.
+  const controls = useMemo(() => new OrbitControls(camera), [camera]);
+  /** The card being dragged, if any; and the one just dropped, which the view does not turn to. */
+  const dragged = useRef<string | null>(null);
+  const dropped = useRef<string | null>(null);
+  const abandonDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => abandonDrag.current?.(), []);
   const lastHome = useRef<number>(undefined);
   const azimuthGoal = useRef<number | null>(null);
   useEffect(() => {
+    controls.connect(gl.domElement);
     controls.target.copy(TARGET);
     controls.enablePan = false;
     controls.enableDamping = true;
@@ -125,7 +133,7 @@ function Content(props: SceneProps) {
     const cancel = () => { azimuthGoal.current = null; };
     controls.addEventListener('start', cancel);
     return () => { controls.removeEventListener('start', cancel); controls.dispose(); };
-  }, [controls]);
+  }, [controls, gl]);
 
   useEffect(() => {
     if (!command) return;
@@ -144,9 +152,11 @@ function Content(props: SceneProps) {
   // turn the tree so the card being browsed faces the viewer
   useEffect(() => {
     const card = tree.cards.find((c) => c.id === view.focusId);
-    azimuthGoal.current = card ? card.pos.a : null;
+    azimuthGoal.current = card && card.id !== dropped.current ? card.pos.a : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.focusId]);
+  // only the render that follows a drop is excused
+  useEffect(() => { dropped.current = null; });
 
   const stillMotion = useMemo(reducedMotion, []);
 
@@ -184,7 +194,7 @@ function Content(props: SceneProps) {
       camera.position.setFromSpherical(s).add(TARGET);
       if (Math.abs(d) < 0.01) azimuthGoal.current = null;
     }
-    controls.autoRotate = autoRotate && goal === null && !view.hoverId;
+    controls.autoRotate = autoRotate && goal === null && !view.hoverId && !dragged.current;
     controls.update(delta);
     scenery.setDim(view.openMode ? 0.42 : 1);
     if (!stillMotion && !lite && !video) backdrop.update(time);
@@ -204,40 +214,46 @@ function Content(props: SceneProps) {
   const startDrag = (e: ThreeEvent<PointerEvent>) => {
     const id = cardIdOf(e.object);
     const commit = props.onDrag;
-    if (!id || !commit || e.nativeEvent.button !== 0) return;
+    const press = e.nativeEvent;
+    // a second finger neither takes over a drag nor starts its own
+    if (!id || !commit || press.button !== 0 || !press.isPrimary || abandonDrag.current) return;
     e.stopPropagation();
     controls.enabled = false;
-    const start = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
+    azimuthGoal.current = null;
+    const from = tree.cards.find((c) => c.id === id)!.pos;
     const ray = new THREE.Raycaster();
     let pos: TreePos | null = null;
-    const move = (ev: PointerEvent) => {
-      if (!pos && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 8) return;
-      const rect = gl.domElement.getBoundingClientRect();
-      ray.setFromCamera(new THREE.Vector2(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1), camera);
-      let point = hull.current && ray.intersectObject(hull.current)[0]?.point;
-      if (!point) {
-        // off the silhouette: use where the pointer ray passes closest to the trunk
-        const { origin: o, direction: d } = ray.ray;
-        point = ray.ray.at(-(o.x * d.x + o.z * d.z) / (d.x * d.x + d.z * d.z), new THREE.Vector3());
-      }
-      pos = posFromPoint(point.x, point.y, point.z);
-      hanging.move(id, pos);
-      props.onHover(null);
-    };
-    const end = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', end);
-      window.removeEventListener('pointercancel', end);
-      controls.enabled = true;
-      if (pos) commit(id, pos);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
+    abandonDrag.current = followDrag(press, {
+      move: (ev) => {
+        const rect = gl.domElement.getBoundingClientRect();
+        ray.setFromCamera(new THREE.Vector2(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1), camera);
+        let point = hull.current && ray.intersectObject(hull.current)[0]?.point;
+        if (!point) {
+          // off the silhouette: use where the pointer ray passes closest to the trunk
+          const { origin: o, direction: d } = ray.ray;
+          point = ray.ray.at(-(o.x * d.x + o.z * d.z) / (d.x * d.x + d.z * d.z), new THREE.Vector3());
+        }
+        pos = posFromPoint(point.x, point.y, point.z);
+        dragged.current = id;
+        hanging.move(id, pos);
+        props.onHover(null);
+      },
+      drop: () => {
+        dropped.current = id;
+        if (pos) commit(id, pos);
+      },
+      cancel: () => hanging.move(id, from),
+      end: () => {
+        controls.enabled = true;
+        dragged.current = null;
+        abandonDrag.current = null;
+      },
+    });
   };
 
   const hover = (e: ThreeEvent<PointerEvent>, id: string | undefined) => {
     e.stopPropagation();
+    if (dragged.current) return;
     // a finger has no hover: the tooltip would stick after the tap and stop the auto-rotation
     if (!id || e.nativeEvent.pointerType === 'touch') return;
     gl.domElement.style.cursor = 'pointer';
@@ -245,7 +261,8 @@ function Content(props: SceneProps) {
     props.onHover({ id, x: e.nativeEvent.clientX - rect.left, y: e.nativeEvent.clientY - rect.top });
   };
   const leave = () => { gl.domElement.style.cursor = ''; props.onHover(null); };
-  const isClick = (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); return e.delta < 8; };
+  // while a card is held, another finger's tap opens nothing
+  const isClick = (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); return e.delta < 8 && !dragged.current; };
 
   const bodyH = TOP_Y - BOTTOM_Y;
   return (
@@ -272,11 +289,11 @@ function Content(props: SceneProps) {
         onPointerMove={(e: ThreeEvent<PointerEvent>) => hover(e, 'topper')}
         onPointerOut={leave}
       />
-      {/* invisible hull: blocks clicks on cards behind the tree and receives card placement */}
+      {/* invisible hull: blocks clicks on cards behind the tree, and is what a dragged card slides over */}
       <mesh
         ref={hull}
         position={[0, BOTTOM_Y + bodyH / 2, 0]}
-        onClick={(e) => { if (isClick(e)) props.onSurface?.(posFromPoint(e.point.x, e.point.y, e.point.z)); }}
+        onClick={(e) => e.stopPropagation()}
         onPointerMove={(e) => e.stopPropagation()}
       >
         <cylinderGeometry args={[hullRadius(shape, 1), hullRadius(shape, 0), bodyH, 24, 1, true]} />

@@ -1,6 +1,7 @@
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from './store';
-import type { Category, Role, Tree } from './types';
+import type { Category, Role, Tree, TreePos } from './types';
+import { recordMove, undoable, type Move } from './lib/moves';
 import { mergeTrees } from './lib/share';
 import { readShareHash, type LinkError } from './lib/link';
 import { sameTree, treeStorage } from './services/treeStorageService';
@@ -94,6 +95,7 @@ export default function App() {
   const [giftBack, setGiftBack] = useState(false);
   // the type of the card being written; null when the form is not open for a new card
   const [composing, setComposing] = useState<Category | null>(null);
+  const [moves, setMoves] = useState<Move[]>([]);
   const draftDirty = useRef(false);
   const [askNew, setAskNew] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -128,6 +130,7 @@ export default function App() {
     setSelectedId(null);
     setComposing(null);
     setAskNew(false);
+    setMoves([]);
     setStageMode('open');
     setCollapsed(false);
     backToFinale.current = false;
@@ -255,7 +258,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', key);
   }, [view]);
 
-  const rules = stageRules({ view, canEdit, mode: stageMode, selectedId });
+  const rules = stageRules({ view, canEdit, mode: stageMode });
   /** Something typed in a card form is never dropped by moving elsewhere in the panel. */
   const unsaved = () => {
     if (!draftDirty.current) return false;
@@ -277,8 +280,36 @@ export default function App() {
     if (rules.pickGift) { setGiftSlot(slot); setCollapsed(false); }
     else { setDrawer(false); setReveal({ slot }); }
   };
-  const placeCard = (id: string, pos: Tree['cards'][number]['pos']) =>
+  const placeCard = (id: string, pos: TreePos) =>
     setTree((x) => ({ ...x, cards: x.cards.map((c) => (c.id === id ? { ...c, pos } : c)) }));
+  /** Every move of a card goes through here, so that it can be undone. */
+  const moveCard = (id: string, pos: TreePos, via: Move['via']) => {
+    const from = tree.cards.find((c) => c.id === id)?.pos;
+    if (!from) return;
+    setMoves((m) => recordMove(undoable(m, tree.cards), { id, from, to: pos, via, at: Date.now() }));
+    placeCard(id, pos);
+  };
+  const undoList = undoable(moves, tree.cards);
+  const undoMove = () => {
+    const last = undoList.at(-1);
+    if (!last) return;
+    setMoves(undoList.slice(0, -1));
+    placeCard(last.id, last.from);
+  };
+  const canUndo = view === 'cards' && canEdit && undoList.length > 0;
+
+  // Ctrl or ⌘ Z undoes a move, but leaves typing to the field's own undo
+  useEffect(() => {
+    if (!canUndo) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'z' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"]') || (e.target as Element).closest?.('input:not([type=range]), textarea, select')) return;
+      e.preventDefault();
+      undoMove();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
   /** Picking a card in the panel's list is a wish to edit it, so the tree starts taking moves. */
   const selectFromPanel = (id: string | null) => {
     if (unsaved()) return;
@@ -423,9 +454,8 @@ export default function App() {
         <div className={`stage-edge absolute inset-0 ${docked && !collapsed ? 'stage-edge-soft' : ''}`}>
           <Stage tree={stageTree} locked={!unlocked} autoRotate={autoRotate} command={command}
             view={{ opened: new Set(progress.opened), openMode, focusId: view === 'cards' ? focusId ?? selectedId : focusId, hoverId: null }}
-            onDrag={rules.drag ? (id, pos) => { pickCard(id); placeCard(id, pos); } : undefined}
+            onDrag={rules.drag ? (id, pos) => { pickCard(id); moveCard(id, pos, 'drag'); } : undefined}
             onCard={onCard} onTopper={onTopper} onGift={onGift}
-            onSurface={rules.place ? (pos) => placeCard(selectedId!, pos) : undefined}
             onSky={skyLaunches({ occasion: tree.occasion, view, canEdit, mode: stageMode }) ? (x, y) => fireworks.current?.launch(x, y) : undefined} />
         </div>
         {tree.occasion && (
@@ -450,6 +480,12 @@ export default function App() {
               </button>
             ))}
           </div>
+        )}
+        {canUndo && (
+          // under the mode switch, clear of the tree and the panel
+          <button type="button" className="btn glass absolute left-2 top-14 z-10 !py-1 text-xs !bg-slate-900/55 sm:top-[7.75rem] short:top-[6.5rem]" onClick={undoMove}>
+            ↶ {t('Undo move', 'Hoàn tác di chuyển')}
+          </button>
         )}
         </div>
         <Particles occasion={tree.occasion} />
@@ -547,7 +583,7 @@ export default function App() {
               ) : view === 'build' && canEdit ? (
                 <BuildPanel giftSlot={giftSlot} onGiftSlot={setGiftSlot} onGiftPreview={(slot) => setReveal({ slot, preview: true })} onShare={() => setSharing(true)} />
               ) : view === 'cards' && canEdit ? (
-                <CardsPanel tab={cardsTab} onTab={changeCardsTab} selectedId={selectedId} onSelect={selectFromPanel} onAdd={addCard}
+                <CardsPanel tab={cardsTab} onTab={changeCardsTab} selectedId={selectedId} onSelect={selectFromPanel} onAdd={addCard} onMove={(id, pos) => moveCard(id, pos, 'slider')}
                   editor={selected && <CardEditor key={selected.id} dirty={draftDirty} card={selected} onSaved={() => setSelectedId(null)} onCancel={() => setSelectedId(null)} />} />
               ) : view === 'library' ? (
                 <LibraryPanel onImport={gift ? (next) => void receive(next) : setIncoming} onOpened={() => goto('explore')} onNew={() => void newTree()} />

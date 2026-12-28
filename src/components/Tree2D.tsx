@@ -1,6 +1,8 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import type { Card, TreePos } from '../types';
+import { followDrag } from '../lib/drag';
 import type { SceneProps } from '../three/TreeScene';
-import { BOTTOM_Y, TOP_Y, pointOnTree } from '../lib/layout';
+import { BOTTOM_Y, TOP_Y, pointOnTree, posFromFlat } from '../lib/layout';
 import { foliageColor, lightColors, ornamentColors } from '../lib/colors';
 import { typeOf } from '../lib/cardTypes';
 import { TOPPERS } from '../lib/toppers';
@@ -13,7 +15,7 @@ import { tetHang } from '../lib/hanging';
 import { watchTaps } from '../lib/tap';
 
 /** Fallback for browsers without WebGL: same card positions, projected flat. */
-export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopper, onGift, onSky }: SceneProps) {
+export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopper, onGift, onSky, onDrag }: SceneProps) {
   const { t, lang, role, progress } = useStore();
   const W = 500, H = 620;
   const px = (x: number) => W / 2 + x * 100;
@@ -26,6 +28,34 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
   const root = useRef<HTMLDivElement>(null);
   const sky = useRef(onSky);
   sky.current = onSky;
+  // the card in hand and where it has got to
+  const [held, setHeld] = useState<{ id: string; pos: TreePos } | null>(null);
+  const drawing = useRef<HTMLDivElement>(null);
+  const abandonDrag = useRef<(() => void) | null>(null);
+  // the click the browser sends when a drag lets go must not count as one
+  const wasDrag = useRef(false);
+  useEffect(() => () => abandonDrag.current?.(), []);
+  const startDrag = (e: React.PointerEvent<HTMLButtonElement>, card: Card) => {
+    wasDrag.current = false;
+    if (!onDrag || e.button !== 0 || !e.isPrimary || abandonDrag.current) return;
+    const at = e.currentTarget.getBoundingClientRect();
+    // where on the card it was taken hold of, so that it does not jump to the pointer
+    const gripX = e.clientX - (at.left + at.width / 2), gripY = e.clientY - (at.top + at.height / 2);
+    let pos: TreePos | null = null;
+    abandonDrag.current = followDrag(e, {
+      move: (ev) => {
+        const box = drawing.current!.getBoundingClientRect();
+        if (!box.width || !box.height) return;
+        const X = ((ev.clientX - gripX - box.left) / box.width) * W, Y = ((ev.clientY - gripY - box.top) / box.height) * H;
+        pos = posFromFlat(shape, (X - W / 2) / 100, (H - 40 - Y) / 100, card.pos);
+        wasDrag.current = true;
+        setHeld({ id: card.id, pos });
+      },
+      drop: () => { if (pos) onDrag(card.id, pos); },
+      cancel: () => setHeld(null),
+      end: () => { setHeld(null); abandonDrag.current = null; },
+    });
+  };
   // only the bare background is sky: the drawing and the buttons on it are not
   useEffect(() => watchTaps(root.current!, (e) => {
     if (!sky.current || !(e.target as Element).hasAttribute('data-sky')) return;
@@ -34,7 +64,7 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
   }), []);
   return (
     <div ref={root} data-sky className="flex h-full items-center justify-center p-4">
-      <div data-sky className="relative h-full max-h-[620px]" style={{ aspectRatio: `${W}/${H}`, maxWidth: '100%' }}>
+      <div ref={drawing} data-sky className="relative h-full max-h-[620px]" style={{ aspectRatio: `${W}/${H}`, maxWidth: '100%' }}>
         <svg data-sky viewBox={`0 0 ${W} ${H}`} className="h-full w-full">
           {isPine(shape) ? [0, 1, 2, 3].map((i) => (
             <polygon key={i} fill={fill} opacity={view.openMode ? 0.4 : 0.92}
@@ -76,14 +106,16 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
           );
         })}
         {tree.cards.map((c) => {
-          const [x, y] = pointOnTree(shape, c.pos);
+          const [x, y] = pointOnTree(shape, held?.id === c.id ? held.pos : c.pos);
           const type = typeOf(tree, c.category, lang);
           const hang = tetHang(c.shape, tree.occasion);
           const label = role === 'received' && !progress.opened.includes(c.id) ? t(`A surprise from ${c.from || '♥'}`, `Bất ngờ từ ${c.from || '♥'}`) : c.title;
           return (
-            <button key={c.id} onClick={() => onCard(c.id)} title={label} aria-label={label}
+            <button key={c.id} onPointerDown={(e) => startDrag(e, c)} title={label}
+              // keyboard clicks (detail 0) always count
+              onClick={(e) => { if (!wasDrag.current || e.detail === 0) onCard(c.id); }} aria-label={label}
               data-state={view.opened.has(c.id) ? 'opened' : 'unopened'} data-hang={hang ?? c.shape}
-              className={`absolute flex ${hang ? `hang hang-${hang}` : 'h-9 w-9 rounded-full border-2 bg-slate-900 pointer-coarse:h-11 pointer-coarse:w-11'} -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center ${view.opened.has(c.id) ? 'card-opened' : `card-unopened ${view.openMode ? 'sway' : ''}`}`}
+              className={`absolute flex ${hang ? `hang hang-${hang}` : 'h-9 w-9 rounded-full border-2 bg-slate-900 pointer-coarse:h-11 pointer-coarse:w-11'} -translate-x-1/2 -translate-y-1/2 items-center justify-center ${onDrag ? 'cursor-grab touch-none select-none' : 'cursor-pointer'} ${held?.id === c.id ? 'z-10 cursor-grabbing' : ''} ${view.opened.has(c.id) ? 'card-opened' : `card-unopened ${view.openMode ? 'sway' : ''}`}`}
               style={{ left: `${(px(x) / W) * 100}%`, top: `${(py(Math.max(BOTTOM_Y, y)) / H) * 100}%`, borderColor: hang ? undefined : type.color, '--glow': type.color, ...(view.opened.has(c.id) ? { boxShadow: `0 0 ${view.focusId === c.id ? 8 : 2}px ${type.color}` } : {}) } as CSSProperties}>
               {type.icon}
             </button>

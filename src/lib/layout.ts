@@ -107,6 +107,22 @@ export function posFromPoint(x: number, y: number, z: number): TreePos {
   return { h: clamp((y - BOTTOM_Y) / (TOP_Y - BOTTOM_Y), 0.02, 0.86), a: Math.atan2(x, z) };
 }
 
+/**
+ * The place on the tree under a point of the flat drawing, which shows only height and left to right.
+ * A card stays on the side of the tree it was on.
+ */
+export function posFromFlat(shape: Silhouette, x: number, y: number, was: TreePos, out = 0.16): TreePos {
+  const h = clamp((y - BOTTOM_Y) / (TOP_Y - BOTTOM_Y), 0.02, 0.86);
+  const back = Math.cos(was.a) < 0;
+  let a = back ? Math.PI : 0;
+  // some shapes are wider in one direction than another, so the angle is refined against its own radius
+  for (let i = 0; i < 4; i++) {
+    const s = Math.asin(clamp(x / (radiusAt(shape, h, a) + out), -1, 1));
+    a = back ? Math.PI - s : s;
+  }
+  return { h, a: Math.atan2(Math.sin(a), Math.cos(a)) };
+}
+
 /** Where a new card would hide what makes the shape: a face, a door, the scene in the globe, a bare trunk. */
 export function hidesFeature(shape: Silhouette, { h, a }: TreePos): boolean {
   switch (shape) {
