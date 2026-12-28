@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { OCCASIONS } from '../lib/occasion';
+import { OCCASIONS, skyGradient } from '../lib/occasion';
+import { particleCounts } from '../lib/motion';
 import { addEnvironment } from './build';
 import { buildBackdrop } from './backdrop';
 import { homeDistance, refitCamera } from './camera';
@@ -20,14 +21,54 @@ describe('scenery behind the tree', () => {
     scene.dispose();
   });
 
-  it('is rooftops, mountains and paper lanterns at Tết and New Year', () => {
-    for (const occasion of ['tet', 'newyear'] as const) {
+  it('is rooftops, mountains and paper lanterns at New Year', () => {
+    for (const occasion of ['newyear'] as const) {
       const scene = buildBackdrop(occasion);
       expect(scene.group.userData.style).toBe('festival');
       expect(scene.group.userData.assets).toEqual(expect.arrayContaining(['rooftops', 'mountains', 'red-lanterns', 'paper-lanterns']));
       expect(scene.group.userData.assets).not.toContain('polar-bear');
       scene.dispose();
     }
+  });
+
+  it('is a traditional village with rising lanterns at Tết', () => {
+    const scene = buildBackdrop('tet');
+    expect(scene.group.userData.assets).toEqual(expect.arrayContaining(['village-houses', 'curved-roofs', 'paper-windows', 'red-lanterns', 'misty-hills', 'paper-lanterns']));
+    const lanterns = scene.group.getObjectByName('sky-lanterns') as THREE.InstancedMesh;
+    const height = () => lanterns.instanceMatrix.array[13];
+    const before = height();
+    scene.update(2);
+    expect(height()).not.toBe(before);
+    scene.dispose();
+  });
+
+  it('shades the village smoothly and keeps it behind the tree and its pedestal', () => {
+    const scene = buildBackdrop('tet');
+    for (const mesh of meshes(scene.group)) {
+      const material = mesh.material as THREE.MeshStandardMaterial;
+      expect(material.flatShading ?? false).toBe(false);
+      // see-through things must not hide what is drawn after them
+      expect(material.depthTest).toBe(true);
+      if (material.transparent) expect(material.depthWrite).toBe(false);
+      mesh.geometry.computeBoundingBox();
+      // whatever stands above the ground stands well outside the pedestal and the furthest zoom
+      const at = mesh.geometry.attributes.position;
+      if (!(mesh as THREE.InstancedMesh).isInstancedMesh) for (let i = 0; i < at.count; i++) if (at.getY(i) > 0.5) expect(Math.hypot(at.getX(i), at.getZ(i))).toBeGreaterThan(19);
+    }
+    scene.dispose();
+  });
+
+  it('turns from indigo overhead to apricot at the horizon', () => {
+    const { sky } = OCCASIONS.tet;
+    const [top, horizon] = [sky[0], sky.at(-1)!].map((c) => new THREE.Color(c));
+    expect(top.b).toBeGreaterThan(top.r);
+    expect(horizon.r).toBeGreaterThan(horizon.b);
+    expect(skyGradient('tet')).toContain(`${sky.at(-1)} 43%`);
+  });
+
+  it('drifts about 500 things at Tết on a computer and 250 on a phone', () => {
+    const total = (coarse: boolean) => Object.values(particleCounts('tet', coarse)).reduce((a, b) => a + b);
+    expect([total(false), total(true)]).toEqual([500, 250]);
   });
 
   it('lights and colours each occasion its own way', () => {
@@ -47,7 +88,7 @@ describe('scenery behind the tree', () => {
       const full = buildBackdrop(occasion), lite = buildBackdrop(occasion, true);
       const triangles = (g: THREE.Group) => meshes(g).reduce((n, m) => n + (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3, 0);
       expect(triangles(lite.group)).toBeLessThan(triangles(full.group));
-      expect(triangles(full.group)).toBeLessThan(35_000);
+      expect(triangles(full.group)).toBeLessThan(40_000);
       expect(meshes(full.group).length).toBeLessThan(45);
       const lanterns = meshes(full.group).filter((m) => (m as THREE.InstancedMesh).isInstancedMesh).at(-1) as THREE.InstancedMesh;
       const before = lanterns.instanceMatrix.array.slice();

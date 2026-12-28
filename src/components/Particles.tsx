@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Occasion } from '../types';
 import { occasionLook } from '../lib/occasion';
-import { stillBackground } from '../lib/motion';
+import { particleCounts, stillBackground } from '../lib/motion';
 
 /** What drifts down over the tree: snow, gold confetti or blossom petals. */
 export default function Particles({ occasion }: { occasion?: Occasion }) {
@@ -12,8 +12,10 @@ export default function Particles({ occasion }: { occasion?: Occasion }) {
     if (!ctx || stillBackground()) return;
     const { particles, falling } = occasionLook(occasion);
     const snow = particles === 'snow';
-    const bits = Array.from({ length: snow ? 130 : 70 }, (_, i) => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.8 + 0.4, v: Math.random() * 0.05 + 0.02, p: Math.random() * 6, c: falling[i % falling.length] }));
-    const sparkles = Array.from({ length: 26 }, () => ({ x: Math.random(), y: Math.random() * 0.85, r: Math.random() * 2.4 + 1.6, p: Math.random() * 6, v: Math.random() * 0.012 + 0.004 }));
+    const count = particleCounts(occasion, !!matchMedia('(pointer: coarse)').matches);
+    const bits = Array.from({ length: count.falling }, (_, i) => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.8 + 0.4, v: Math.random() * 0.05 + 0.02, p: Math.random() * 6, c: falling[i % falling.length] }));
+    // most glints are fine dust; the first few are large enough to show their four points
+    const sparkles = Array.from({ length: count.glints }, (_, i) => ({ x: Math.random(), y: Math.random() * 0.85, r: i < 26 ? Math.random() * 2.4 + 1.6 : Math.random() * 0.9 + 0.6, p: Math.random() * 6, v: Math.random() * 0.012 + 0.004 }));
     let raf = 0;
     let last = performance.now();
     const draw = (now: number) => {
@@ -27,8 +29,10 @@ export default function Particles({ occasion }: { occasion?: Occasion }) {
       for (const f of bits) {
         f.y = (f.y + f.v * dt) % 1;
         f.x = (f.x + wind * f.r * 0.5 * dt + 1) % 1;
-        const x = f.x * w + Math.sin(now / 1500 + f.p) * 14, y = f.y * h;
-        ctx.globalAlpha = 0.25 + f.r * 0.22;
+        // petals swirl in small loops, and fade in from the top and out near the ground
+        const loop = particles === 'petals' ? 1 : 0;
+        const x = f.x * w + Math.sin(now / 1500 + f.p) * 14 + loop * Math.cos(now / 900 + f.p * 2) * 16, y = f.y * h + loop * Math.sin(now / 900 + f.p * 2) * 10;
+        ctx.globalAlpha = (0.25 + f.r * 0.22) * (loop ? Math.min(1, f.y * 8, (1 - f.y) * 4) : 1);
         ctx.fillStyle = f.c;
         ctx.beginPath();
         if (snow) ctx.arc(x, y, f.r, 0, Math.PI * 2);
@@ -53,8 +57,10 @@ export default function Particles({ occasion }: { occasion?: Occasion }) {
         s.y = (s.y - s.v * dt + 0.85) % 0.85;
         const shine = Math.max(0, Math.sin(now / 620 + s.p * 3));
         if (shine < 0.05) continue;
-        const x = s.x * w, y = s.y * h, long = s.r * (0.6 + shine), short = long * 0.22;
+        const x = s.x * w, y = s.y * h;
         ctx.globalAlpha = shine * 0.85;
+        if (s.r < 1.6) { ctx.fillRect(x, y, s.r * 1.6, s.r * 1.6); continue; }
+        const long = s.r * (0.6 + shine), short = long * 0.22;
         ctx.beginPath();
         ctx.moveTo(x, y - long);
         ctx.lineTo(x + short, y - short);

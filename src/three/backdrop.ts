@@ -7,17 +7,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Occasion } from '../types';
 import { occasionLook } from '../lib/occasion';
-
-const UP = new THREE.Vector3(0, 1, 0);
-/** The same village every visit. */
-const random = (seed: number) => () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-
-/** Flat near the tree, rolling into hills further out. */
-const groundAt = (x: number, z: number) => {
-  const r = Math.hypot(x, z), a = Math.atan2(x, z);
-  const rise = Math.max(0, r - 14) / 30;
-  return -0.14 + rise * (0.8 + Math.sin(a * 5 + r * 0.12) * 0.6 + Math.sin(a * 11 - r * 0.2) * 0.25);
-};
+import { collector, finished, groundAt, halo, place, random } from './scenery';
+import { buildVillage } from './village';
 
 /** A rolling ridge all round, the far edge of the land. */
 function ridge(radius: number, base: number, swing: number, phase: number) {
@@ -31,22 +22,8 @@ function ridge(radius: number, base: number, swing: number, phase: number) {
   return geo;
 }
 
-/** A soft round light, for the halo about a lantern. Undefined where nothing can be drawn. */
-function halo() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const ctx = c.getContext('2d');
-  if (!ctx) return undefined;
-  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, 'rgba(255,255,255,0.9)');
-  g.addColorStop(0.35, 'rgba(255,255,255,0.3)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
-}
-
 export function buildBackdrop(occasion?: Occasion, lite = false) {
+  if (occasion === 'tet') return buildVillage(lite);
   const { scenery } = occasionLook(occasion);
   const tet = scenery.style === 'festival';
   const rand = random(7);
@@ -54,20 +31,10 @@ export function buildBackdrop(occasion?: Occasion, lite = false) {
   const assets: string[] = [];
   const updates: ((time: number) => void)[] = [];
 
-  /** Geometry collected per material, then merged into one mesh each. */
-  const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const { put, into } = collector();
   // a little of its own colour, so the far side of things stays pastel instead of going black
   const solid = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.22, roughness: 0.95, flatShading: true, ...extra });
   const light = (color: string) => new THREE.MeshBasicMaterial({ color });
-  const put = (mat: THREE.Material, geo: THREE.BufferGeometry, at: THREE.Matrix4) => {
-    const flat = geo.index ? geo.toNonIndexed() : geo;
-    if (flat !== geo) geo.dispose();
-    flat.applyMatrix4(at);
-    (buckets.get(mat) ?? buckets.set(mat, []).get(mat)!).push(flat);
-  };
-  const place = (x: number, y: number, z: number, turn = 0, scale = 1) =>
-    new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, turn), new THREE.Vector3(scale, scale, scale));
-
   // ground
   const ground = new THREE.RingGeometry(0.1, 52, 64, 16);
   ground.rotateX(-Math.PI / 2);
@@ -174,10 +141,7 @@ export function buildBackdrop(occasion?: Occasion, lite = false) {
     assets.push('fir-trees');
   }
 
-  for (const [mat, list] of buckets) {
-    group.add(new THREE.Mesh(mergeGeometries(list), mat));
-    for (const geo of list) geo.dispose();
-  }
+  into(group, (list) => mergeGeometries(list));
 
   const dummy = new THREE.Object3D();
   if (chimneys.length) {
@@ -215,7 +179,7 @@ export function buildBackdrop(occasion?: Occasion, lite = false) {
     const glows = new THREE.BufferGeometry();
     glows.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     glows.setAttribute('color', new THREE.BufferAttribute(new Float32Array(all.flatMap((_, i) => tones[i % tones.length].toArray())), 3));
-    const halos = new THREE.Points(glows, new THREE.PointsMaterial({ map: halo(), size: 4.2, vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    const halos = new THREE.Points(glows, new THREE.PointsMaterial({ map: halo() ?? null, size: 4.2, vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     halos.frustumCulled = false;
     const float = (time: number) => {
       all.forEach((l, i) => {
@@ -300,20 +264,5 @@ export function buildBackdrop(occasion?: Occasion, lite = false) {
     assets.push('candle-lanterns');
   }
 
-  // decoration only: a tap on it is a tap on the sky, and it must not get in a card's way
-  group.traverse((o) => { o.raycast = () => {}; });
-  group.userData = { style: scenery.style, assets };
-
-  return {
-    group,
-    update: (time: number) => { for (const u of updates) u(time); },
-    dispose() {
-      group.traverse((o) => {
-        const m = o as THREE.Mesh;
-        m.geometry?.dispose();
-        for (const mat of [m.material].flat()) { (mat as THREE.PointsMaterial | undefined)?.map?.dispose(); mat?.dispose(); }
-        if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
-      });
-    },
-  };
+  return finished(group, updates, { style: scenery.style, assets });
 }

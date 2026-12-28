@@ -277,7 +277,7 @@ export function buildFestive(kind: Festive, kit: Kit) {
     const bark = matte('#5f4033');
     const blossoms = [0, -0.07, 0.06].map((l) => mat(softened(`#${body.clone().offsetHSL(0, 0, l).getHexString()}`, 0.78), { roughness: 0.9, flatShading: true, side: THREE.DoubleSide }));
     const gold = mat('#c89b3c', { roughness: 0.4, metalness: 0.7 });
-    ground(tet ? '#7d4a42' : '#6d6a74');
+    ground(tet ? '#f0d3d6' : '#6d6a74');
     add(new THREE.CylinderGeometry(0.62, 0.48, 0.4, 32), mat(tet ? '#9c1f28' : '#3d4560', { roughness: tet ? 0.3 : 0.6 }), 0, 0.2);
     flat(add(new THREE.TorusGeometry(0.62, 0.04, 8, 48), gold, 0, 0.4));
     const trunk = new THREE.CatmullRomCurve3([[0, 0.35, 0], [-0.32, 1.35, 0.04], [0.08, 2.45, -0.06], [0.16, 3.4, 0.02], [0, 4.45, 0]].map((p) => new THREE.Vector3(...p)));

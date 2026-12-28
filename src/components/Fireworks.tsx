@@ -10,11 +10,13 @@ export interface FireworksHandle {
 }
 
 /** Drawn over the tree, so the 3D and flat views share it and the bloom cannot wash it out. */
-export default function Fireworks({ colors, ref }: { colors: string[]; ref: Ref<FireworksHandle> }) {
+export default function Fireworks({ colors, distant: far = colors, ref }: { colors: string[]; /** Colours of the far-off ones. */ distant?: string[]; ref: Ref<FireworksHandle> }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const show = useRef<FireworksHandle | null>(null);
   const palette = useRef(colors);
   palette.current = colors;
+  const farPalette = useRef(far);
+  farPalette.current = far;
   useImperativeHandle(ref, () => ({ launch: (x, y) => show.current?.launch(x, y), volley: () => show.current?.volley() }), []);
 
   useEffect(() => {
@@ -43,6 +45,15 @@ export default function Fireworks({ colors, ref }: { colors: string[]; ref: Ref<
         ctx!.beginPath();
         ctx!.arc(s.x, s.y, 2, 0, Math.PI * 2);
         ctx!.fill();
+        if (s.dim) {
+          // far-off ones trail fine rays, so they read as a starburst
+          ctx!.strokeStyle = s.color;
+          ctx!.lineWidth = 1;
+          ctx!.beginPath();
+          ctx!.moveTo(s.x, s.y);
+          ctx!.lineTo(s.x - s.vx * 0.22, s.y - s.vy * 0.22);
+          ctx!.stroke();
+        }
       }
       // nothing left alive: stop drawing until the next burst
       raf = sparks.length ? requestAnimationFrame(draw) : 0;
@@ -72,7 +83,7 @@ export default function Fireworks({ colors, ref }: { colors: string[]; ref: Ref<
     const distant = () => {
       if (ctx && !document.hidden) {
         const side = Math.random() < 0.5 ? 0.04 : 0.7;
-        sparks = addSparks(sparks, distantBurst(el.clientWidth * (side + Math.random() * 0.26), el.clientHeight * (0.1 + Math.random() * 0.22), budget.burst, palette.current), budget.total);
+        sparks = addSparks(sparks, distantBurst(el.clientWidth * (side + Math.random() * 0.26), el.clientHeight * (0.1 + Math.random() * 0.22), budget.burst, farPalette.current), budget.total);
         if (!raf) { last = performance.now(); raf = requestAnimationFrame(draw); }
       }
       ambient = window.setTimeout(distant, 3500 + Math.random() * 4500);

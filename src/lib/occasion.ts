@@ -7,12 +7,14 @@ interface Look {
   en: string;
   vi: string;
   icon: string;
-  /** The sky from the top down to the horizon. */
-  sky: [string, string, string];
+  /** The sky from the top down to the horizon, in even steps. */
+  sky: string[];
+  /** Colours of the far-off fireworks, where they differ from the near ones. */
+  distant?: string[];
   /** Light from the sky, and light bounced up from the ground. */
   light: [string, string];
   /** What stands behind the tree. Colours of the far scenery. */
-  scenery: { style: 'village' | 'festival'; ground: string; walls: string[]; roof: string; trim: string; mountains: string[]; lanterns: string[] };
+  scenery: { style: 'village' | 'festival'; ground: string; walls: string[]; roof: string; trim: string; mountains: string[]; lanterns: string[]; haze?: [string, number, number] };
   /** The soft lights low in the 3D sky, as "r,g,b". */
   bokeh: string;
   particles: 'snow' | 'confetti' | 'petals';
@@ -36,9 +38,10 @@ export const OCCASIONS: Record<OccasionId, Look> = {
     particles: 'confetti', falling: ['#ffd479', '#f4b942', '#fff1c1'], fireworks: ['#ffd479', '#fff1c1', '#8fd4ff', '#ff8fb3', '#c9a7ff'],
   },
   tet: {
-    en: 'Tết', vi: 'Tết', icon: '🧧', sky: ['#2b1846', '#71386c', '#df8e88'], bokeh: '255,196,140',
-    light: ['#ffc4d8', '#ffb050'],
-    scenery: { style: 'festival', ground: '#b47f9c', walls: ['#7d3f5c', '#6c3660', '#8e4a58'], roof: '#3c1c42', trim: '#d99a48', mountains: ['#75457a', '#98587f'], lanterns: ['#ff5a3c', '#ffb03a', '#ff7a5a'] },
+    en: 'Tết', vi: 'Tết', icon: '🧧', sky: ['#1f1a44', '#46295c', '#7a4470', '#c56f7a', '#f6b491'], bokeh: '255,200,150',
+    light: ['#ffd0dc', '#ffb46a'],
+    scenery: { style: 'festival', ground: '#d5aebd', walls: ['#9a5560', '#7e4566', '#a86454'], roof: '#44294c', trim: '#e3ae58', mountains: ['#62396a', '#80496f'], lanterns: ['#ff7a48', '#ffb03a', '#ff9a6a'], haze: ['#e09a8c', 28, 74] },
+    distant: ['#ffd98a', '#ff9d85', '#9fe3d6'],
     particles: 'petals', falling: ['#ffd23f', '#ff9ebb', '#ffc4d4'], fireworks: ['#ff5a3c', '#ffd23f', '#ff8fb3', '#fff1c1'],
   },
 };
@@ -49,8 +52,9 @@ export const occasionLook = (occasion?: Occasion) => OCCASIONS[occasion ?? 'noel
 
 /** The page behind the 3D stage, with its horizon and ground where the scene has them, so no seam shows. */
 export const skyGradient = (occasion?: Occasion) => {
-  const { sky: [top, middle, horizon], scenery } = occasionLook(occasion);
-  return `linear-gradient(180deg, ${top}, ${middle} 22%, ${horizon} 43%, ${scenery.ground} 52%)`;
+  const { sky, scenery } = occasionLook(occasion);
+  const stops = sky.map((c, i) => `${c} ${Math.round((i / (sky.length - 1)) * 43)}%`);
+  return `linear-gradient(180deg, ${stops.join(', ')}, ${scenery.ground} 52%)`;
 };
 
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');

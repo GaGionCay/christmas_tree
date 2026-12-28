@@ -92,7 +92,8 @@ function Content(props: SceneProps) {
   }, [scene, video, tree.occasion]);
   useEffect(() => {
     if (video) return;
-    scene.fog = new THREE.Fog(occasionLook(tree.occasion).sky[2], 30, 80);
+    const { sky, scenery } = occasionLook(tree.occasion);
+    scene.fog = new THREE.Fog(...(scenery.haze ?? [sky.at(-1)!, 30, 80] as const));
     return () => { scene.fog = null; };
   }, [scene, video, tree.occasion]);
 

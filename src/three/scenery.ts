@@ -1,0 +1,76 @@
+/** Shared by the scenes behind the tree. */
+import * as THREE from 'three';
+
+export const UP = new THREE.Vector3(0, 1, 0);
+/** The same village every visit. */
+export const random = (seed: number) => () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+
+/** Flat near the tree, rolling into hills further out. */
+export const groundAt = (x: number, z: number) => {
+  const r = Math.hypot(x, z), a = Math.atan2(x, z);
+  const rise = Math.max(0, r - 14) / 30;
+  return -0.14 + rise * (0.8 + Math.sin(a * 5 + r * 0.12) * 0.6 + Math.sin(a * 11 - r * 0.2) * 0.25);
+};
+
+export const place = (x: number, y: number, z: number, turn = 0, scale = 1) =>
+  new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, turn), new THREE.Vector3(scale, scale, scale));
+
+/** A picture painted on a canvas. Undefined where nothing can be drawn. */
+export function painted(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) {
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = height;
+  const ctx = c.getContext('2d');
+  if (!ctx) return undefined;
+  draw(ctx);
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** A soft round light, for halos about lanterns and windows. */
+export const halo = () => painted(64, 64, (ctx) => {
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,0.9)');
+  g.addColorStop(0.35, 'rgba(255,255,255,0.3)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+});
+
+/** Collects geometry per material, to be merged into one mesh each. */
+export function collector() {
+  const buckets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  return {
+    put(mat: THREE.Material, geo: THREE.BufferGeometry, at: THREE.Matrix4) {
+      const flat = geo.index ? geo.toNonIndexed() : geo;
+      if (flat !== geo) geo.dispose();
+      flat.applyMatrix4(at);
+      (buckets.get(mat) ?? buckets.set(mat, []).get(mat)!).push(flat);
+    },
+    into(group: THREE.Group, merge: (list: THREE.BufferGeometry[]) => THREE.BufferGeometry) {
+      for (const [mat, list] of buckets) {
+        group.add(new THREE.Mesh(merge(list), mat));
+        for (const geo of list) geo.dispose();
+      }
+    },
+  };
+}
+
+/** A finished scene: decoration only, so a tap on it is a tap on the sky and it never gets in a card's way. */
+export function finished(group: THREE.Group, updates: ((time: number) => void)[], data: { style: string; assets: string[] }) {
+  group.traverse((o) => { o.raycast = () => {}; });
+  group.userData = data;
+  return {
+    group,
+    update: (time: number) => { for (const u of updates) u(time); },
+    dispose() {
+      group.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        for (const mat of [m.material].flat()) { (mat as THREE.PointsMaterial | undefined)?.map?.dispose(); mat?.dispose(); }
+        if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
+      });
+    },
+  };
+}

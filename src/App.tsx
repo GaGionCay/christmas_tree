@@ -416,7 +416,7 @@ export default function App() {
         </div>
         {tree.occasion && (
           <>
-            <Fireworks key={space} ref={fireworks} colors={occasionLook(tree.occasion).fireworks} />
+            <Fireworks key={space} ref={fireworks} colors={occasionLook(tree.occasion).fireworks} distant={occasionLook(tree.occasion).distant} />
             {/* halfway down the side, clear of the header, the gift banner and the footer at every size */}
             <button type="button" className="btn glass absolute right-2 top-1/2 z-10 -translate-y-1/2" onClick={() => fireworks.current?.volley()} aria-label={t('Firework Show', 'Bắn pháo hoa')}>
               🎆 <span className="max-md:hidden">{t('Firework Show', 'Bắn pháo hoa')}</span>

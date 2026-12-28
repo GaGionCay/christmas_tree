@@ -52,16 +52,14 @@ export function glowTexture(): THREE.Texture {
 }
 
 export function skyTexture(occasion?: Occasion): THREE.Texture {
-  const { sky: [top, middle, bottom], bokeh } = occasionLook(occasion);
+  const { sky, bokeh } = occasionLook(occasion);
   const c = document.createElement('canvas');
   c.width = 1024; c.height = 1024;
   const g = c.getContext('2d')!;
   const grad = g.createLinearGradient(0, 0, 0, 1024);
   // the horizon sits a little above the middle of the picture; the ground covers what is below
-  grad.addColorStop(0, top);
-  grad.addColorStop(0.22, middle);
-  grad.addColorStop(0.43, bottom);
-  grad.addColorStop(1, middle);
+  sky.forEach((color, i) => grad.addColorStop((i / (sky.length - 1)) * 0.43, color));
+  grad.addColorStop(1, sky[Math.floor(sky.length / 2)]);
   g.fillStyle = grad;
   g.fillRect(0, 0, 1024, 1024);
   const r = rng(7);
