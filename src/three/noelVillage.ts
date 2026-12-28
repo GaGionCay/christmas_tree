@@ -6,8 +6,8 @@
  * view cost nothing and a slice that comes between a zoomed-out camera and the tree can be put away.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { halo, painted, place, random } from './scenery';
+import { createSlices, packRows, surface, terrace, tinted } from './townKit';
 
 export interface House {
   row: number;
@@ -24,92 +24,26 @@ export interface House {
   chimney: -1 | 0 | 1;
 }
 
-/** The terraces, nearest first: how far out, and how high. */
-export const ROWS = [{ r: 17, y: -0.14 }, { r: 22.5, y: 1.3 }, { r: 28, y: 2.8 }, { r: 34, y: 4.2 }];
-/** Beyond this the camera is outside the first row, and the houses on its side must get out of the way. */
-export const INSIDE = 14.5;
-export const SECTORS = 8;
-
-/** The height of the snow, in level terraces with short banks between them. */
-export function terrace(x: number, z: number) {
-  const r = Math.hypot(x, z);
-  let y = ROWS[0].y;
-  for (let i = 1; i < ROWS.length; i++) y += (ROWS[i].y - ROWS[i - 1].y) * THREE.MathUtils.smoothstep(r, ROWS[i].r - 3.2, ROWS[i].r - 1.6);
-  return y;
-}
-
-/**
- * Where the houses stand. Every row runs the whole way round with each house pressed into its neighbours.
- * A weak device goes without the third row.
- */
+/** Where the houses stand, and what each is like. */
 export function villagePlan(lite = false): House[] {
   const rand = random(23);
   const styles = ['timber', 'dormer', 'shop', 'bay', 'porch'] as const;
-  return ROWS.flatMap(({ r, y }, row) => {
-    if (lite && row === 2) return [];
-    const scale = [1.2, 1.2, 1.25, 1.3][row];
-    const round = Math.PI * 2 * r;
-    const houses: House[] = [];
-    let covered = 0;
-    // more than enough to go round, so they are squeezed together
-    while (covered < round * 1.07) {
-      const i = houses.length;
-      const house: House = {
-        row, y, x: 0, z: 0, turn: 0,
-        scale: scale * (0.93 + rand() * 0.14),
-        // cottages in front, with taller houses among them; townhouses behind
-        storeys: (row === 0 ? i % 3 === 1 : (i + row) % 3 !== 0) ? 2 : 1,
-        width: 2.1 + rand() * 0.9, depth: 1.7 + rand() * 0.5,
-        pitch: 0.72 + ((i + row) % 3) * 0.19 + rand() * 0.1,
-        facing: (i + row) % 2 ? 'gable' : 'eave',
-        style: styles[(i + row * 2) % styles.length],
-        wall: (i * 3 + row) % 6,
-        brick: (i + row) % 4 === 1,
-        chimney: ([1, 0, -1] as const)[(i + row) % 3],
-      };
-      houses.push(house);
-      covered += house.width * house.scale;
-    }
-    const squeeze = round / covered;
-    // begins beside the line of sight, so the seam is never straight behind the tree
-    let along = row * 0.9;
-    houses.forEach((h, k) => {
-      const span = h.width * h.scale * squeeze;
-      const a = Math.PI + (along + span / 2) / r;
-      along += span;
-      // stepped back and forth, so the row never reads as a fence
-      const out = r + (k % 2 ? 0.45 : -0.15) + rand() * 0.2;
-      h.x = Math.sin(a) * out;
-      h.z = Math.cos(a) * out;
-      h.turn = a + Math.PI + (rand() - 0.5) * 0.14;
-    });
-    return houses;
-  });
+  return packRows(rand, lite, (i, row) => ({
+    scale: [1.2, 1.2, 1.25, 1.3][row] * (0.93 + rand() * 0.14),
+    // cottages in front, with taller houses among them; townhouses behind
+    storeys: ((row === 0 ? i % 3 === 1 : (i + row) % 3 !== 0) ? 2 : 1) as 1 | 2,
+    width: 2.1 + rand() * 0.9, depth: 1.7 + rand() * 0.5,
+    pitch: 0.72 + ((i + row) % 3) * 0.19 + rand() * 0.1,
+    facing: ((i + row) % 2 ? 'gable' : 'eave') as House['facing'],
+    style: styles[(i + row * 2) % styles.length],
+    wall: (i * 3 + row) % 6,
+    brick: (i + row) % 4 === 1,
+    chimney: ([1, 0, -1] as const)[(i + row) % 3],
+  }));
 }
 
 /** Where the clock tower stands: behind the third row, to the left of the tree as the camera starts. */
 export const TOWER = { angle: Math.PI + 0.27, r: 31 };
-
-/** Pale rough plaster or brickwork, to multiply with a colour. */
-const surface = (kind: 'plaster' | 'brick') => {
-  const rand = random(kind.length * 97);
-  const t = painted(64, 64, (ctx) => {
-    ctx.fillStyle = '#f6f2f2';
-    ctx.fillRect(0, 0, 64, 64);
-    for (let i = 0; i < 360; i++) {
-      ctx.fillStyle = rand() < 0.5 ? 'rgba(90,60,70,0.1)' : 'rgba(255,255,255,0.3)';
-      ctx.fillRect(rand() * 64, rand() * 64, 2, 2);
-    }
-    if (kind === 'brick') {
-      ctx.fillStyle = 'rgba(70,35,45,0.32)';
-      for (let y = 0; y < 64; y += 8) {
-        ctx.fillRect(0, y, 64, 1.5);
-        for (let x = (y / 8) % 2 ? 8 : 0; x < 64; x += 16) ctx.fillRect(x, y, 1.5, 8);
-      }
-    }
-  });
-  return t ?? null;
-};
 
 /** Panes of lamplight in a wooden frame. */
 const panes = () => painted(64, 64, (ctx) => {
@@ -156,30 +90,14 @@ export function buildNoelTown(lite = false) {
   const plan = villagePlan(lite);
   const group = new THREE.Group();
 
-  const white = (map: THREE.Texture | null) => new THREE.MeshStandardMaterial({ vertexColors: true, map, emissive: '#7a4a66', emissiveIntensity: 0.16, roughness: 0.95 });
-  const glass = panes();
   const materials: Record<Kind, THREE.Material> = {
-    solid: white(surface('plaster')),
-    brick: white(surface('brick')),
-    glass: new THREE.MeshBasicMaterial({ vertexColors: true, map: glass }),
+    solid: tinted(surface('plaster')),
+    brick: tinted(surface('brick')),
+    glass: new THREE.MeshBasicMaterial({ vertexColors: true, map: panes() }),
     bulb: new THREE.MeshBasicMaterial({ vertexColors: true }),
   };
-  const glow = halo();
-  const sectors = Array.from({ length: SECTORS }, () => ({ parts: new Map<Kind, THREE.BufferGeometry[]>(), glows: [] as number[] }));
-  let slice = sectors[0];
-  const sectorOf = (x: number, z: number) => sectors[Math.floor(((Math.atan2(x, z) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * SECTORS) % SECTORS];
-
-  const colour = new THREE.Color();
-  const put = (kind: Kind, tone: string, geo: THREE.BufferGeometry, at: THREE.Matrix4) => {
-    const flat = geo.index ? geo.toNonIndexed() : geo;
-    if (flat !== geo) geo.dispose();
-    flat.applyMatrix4(at);
-    colour.set(tone);
-    const colors = new Float32Array(flat.attributes.position.count * 3);
-    for (let i = 0; i < colors.length; i += 3) colour.toArray(colors, i);
-    flat.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    (slice.parts.get(kind) ?? slice.parts.set(kind, []).get(kind)!).push(flat);
-  };
+  const slices = createSlices(materials, { window: { color: '#ffae52', size: 1.15, opacity: 0.3 } });
+  const { put } = slices;
 
   const SNOW = '#f7f2fd', TIMBER = '#5c3530', STONE = '#9a8796', PINE = '#4f7268';
   const WALLS = ['#f0d3b4', '#d8795f', '#e9b98c', '#c6a3bd', '#f3e2c8', '#b9695f'];
@@ -212,7 +130,7 @@ export function buildNoelTown(lite = false) {
   const first: (THREE.Vector3 | undefined)[] = [];
 
   plan.forEach((h, index) => {
-    slice = sectorOf(h.x, h.z);
+    slices.at(h.x, h.z);
     const at = place(h.x, h.y, h.z, h.turn, h.scale);
     const back = h.row === 3, fine = h.row < 2 && !lite;
     const part = (tone: string, geo: THREE.BufferGeometry, x: number, y: number, z: number, turn = 0, tilt = 0, kind: Kind = 'solid') => {
@@ -226,7 +144,7 @@ export function buildNoelTown(lite = false) {
       if (!back) box(TIMBER, w + 0.09, hh + 0.09, 0.05, x, y, z);
       part(LAMPS[Math.floor(rand() * LAMPS.length)], new THREE.PlaneGeometry(w, hh), x, y, z + 0.03, 0, 0, 'glass');
       if (fine) box(SNOW, w + 0.14, 0.06, 0.11, x, y - hh / 2 - 0.07, z + 0.05);
-      if (h.row < 2) slice.glows.push(...point(x, y, z + 0.15).toArray());
+      if (h.row < 2) slices.glow('window', point(x, y, z + 0.15));
     };
 
     const { width: w, depth: d } = h;
@@ -336,15 +254,15 @@ export function buildNoelTown(lite = false) {
       put('solid', '#43344e', new THREE.CylinderGeometry(0.045, 0.07, 1.9, 5), place(lamp.x, h.y + 0.95, lamp.z));
       put('solid', '#43344e', new THREE.ConeGeometry(0.2, 0.18, 4), place(lamp.x, h.y + 2.22, lamp.z));
       put('glass', '#ffffff', new THREE.BoxGeometry(0.22, 0.28, 0.22), place(lamp.x, h.y + 2, lamp.z));
-      slice.glows.push(lamp.x, h.y + 2, lamp.z);
+      slices.glow('window', new THREE.Vector3(lamp.x, h.y + 2, lamp.z));
     }
   });
-  tied.forEach((end, row) => { if (end && first[row]) { slice = sectorOf(end.x, end.z); string(end, first[row]!, 2); } });
+  tied.forEach((end, row) => { if (end && first[row]) { slices.at(end.x, end.z); string(end, first[row]!, 2); } });
 
   // the clock tower
   {
     const x = Math.sin(TOWER.angle) * TOWER.r, z = Math.cos(TOWER.angle) * TOWER.r, y = terrace(x, z);
-    slice = sectorOf(x, z);
+    slices.at(x, z);
     const at = place(x, y, z, TOWER.angle + Math.PI, 1.05);
     const part = (tone: string, geo: THREE.BufferGeometry, py: number, pz = 0, kind: Kind = 'solid', px = 0) => put(kind, tone, geo, at.clone().multiply(place(px, py, pz)));
     part('#c9806a', new THREE.BoxGeometry(1.7, 4.4, 1.7), 2.2, 0, 'brick');
@@ -365,36 +283,5 @@ export function buildNoelTown(lite = false) {
     group.add(clock);
   }
 
-  const slices = sectors.map(({ parts, glows }, i) => {
-    const holder = new THREE.Group();
-    holder.name = 'village-slice';
-    holder.userData.angle = ((i + 0.5) / SECTORS) * Math.PI * 2;
-    for (const [kind, list] of parts) {
-      const mesh = new THREE.Mesh(mergeGeometries(list), materials[kind]);
-      holder.add(mesh);
-      for (const geo of list) geo.dispose();
-    }
-    if (glow && glows.length) {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(glows, 3));
-      holder.add(new THREE.Points(geo, new THREE.PointsMaterial({ map: glow, color: '#ffae52', size: 1.15, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending })));
-    }
-    group.add(holder);
-    return holder;
-  });
-
-  return {
-    group,
-    chimneys,
-    plan,
-    /** Puts away the slices that stand between a zoomed-out camera and the tree. */
-    view(camera: THREE.Vector3) {
-      const outside = Math.hypot(camera.x, camera.z) > INSIDE;
-      const facing = Math.atan2(camera.x, camera.z);
-      for (const s of slices) {
-        const off = Math.atan2(Math.sin(s.userData.angle - facing), Math.cos(s.userData.angle - facing));
-        s.visible = !outside || Math.abs(off) > 0.95;
-      }
-    },
-  };
+  return { group, chimneys, plan, view: slices.finish(group) };
 }

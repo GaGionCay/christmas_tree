@@ -5,7 +5,9 @@ import { OCCASIONS, skyGradient } from '../lib/occasion';
 import { particleCounts } from '../lib/motion';
 import { addEnvironment } from './build';
 import { buildBackdrop } from './backdrop';
-import { SECTORS, terrace, villagePlan } from './noelVillage';
+import { lunarPlan } from './lunarTown';
+import { villagePlan } from './noelVillage';
+import { SECTORS, terrace } from './townKit';
 import { homeDistance, refitCamera } from './camera';
 
 const meshes = (g: THREE.Object3D) => {
@@ -22,41 +24,53 @@ describe('scenery behind the tree', () => {
     scene.dispose();
   });
 
-  it('is rooftops, mountains and paper lanterns at New Year', () => {
-    for (const occasion of ['newyear'] as const) {
+  it('is a lunar village with rising lanterns at Tết and New Year', () => {
+    for (const occasion of ['tet', 'newyear'] as const) {
       const scene = buildBackdrop(occasion);
       expect(scene.group.userData.style).toBe('festival');
-      expect(scene.group.userData.assets).toEqual(expect.arrayContaining(['rooftops', 'mountains', 'red-lanterns', 'paper-lanterns']));
+      expect(scene.group.userData.assets).toEqual(expect.arrayContaining(['village-houses', 'curved-roofs', 'paper-windows', 'balconies', 'courtyard-gates', 'towers', 'blossom-trees', 'red-lanterns', 'misty-hills', 'paper-lanterns']));
       expect(scene.group.userData.assets).not.toContain('polar-bear');
+      const lanterns = scene.group.getObjectByName('sky-lanterns') as THREE.InstancedMesh;
+      const before = lanterns.instanceMatrix.array[13];
+      scene.update(2);
+      expect(lanterns.instanceMatrix.array[13]).not.toBe(before);
       scene.dispose();
     }
   });
 
-  it('is a traditional village with rising lanterns at Tết', () => {
-    const scene = buildBackdrop('tet');
-    expect(scene.group.userData.assets).toEqual(expect.arrayContaining(['village-houses', 'curved-roofs', 'paper-windows', 'red-lanterns', 'misty-hills', 'paper-lanterns']));
-    const lanterns = scene.group.getObjectByName('sky-lanterns') as THREE.InstancedMesh;
-    const height = () => lanterns.instanceMatrix.array[13];
-    const before = height();
-    scene.update(2);
-    expect(height()).not.toBe(before);
-    scene.dispose();
+  it('keeps the courtyard clear, and sees through nothing wrongly', () => {
+    for (const occasion of ['tet', 'newyear'] as const) {
+      const scene = buildBackdrop(occasion);
+      for (const mesh of meshes(scene.group)) {
+        const material = mesh.material as THREE.MeshStandardMaterial;
+        expect(material.depthTest).toBe(true);
+        if (material.transparent) expect(material.depthWrite).toBe(false);
+        const at = mesh.geometry.attributes.position;
+        if (!(mesh as THREE.InstancedMesh).isInstancedMesh) for (let i = 0; i < at.count; i++) if (at.getY(i) > 0.5) expect(Math.hypot(at.getX(i), at.getZ(i))).toBeGreaterThan(14);
+      }
+      scene.view!(new THREE.Vector3(0, 5, 19));
+      const slices: THREE.Object3D[] = [];
+      scene.group.traverse((o) => { if (o.name === 'village-slice') slices.push(o); });
+      expect(slices.filter((s) => !s.visible).length).toBeGreaterThan(0);
+      scene.dispose();
+    }
   });
 
-  it('shades the village smoothly and keeps it behind the tree and its pedestal', () => {
-    const scene = buildBackdrop('tet');
-    for (const mesh of meshes(scene.group)) {
-      const material = mesh.material as THREE.MeshStandardMaterial;
-      expect(material.flatShading ?? false).toBe(false);
-      // see-through things must not hide what is drawn after them
-      expect(material.depthTest).toBe(true);
-      if (material.transparent) expect(material.depthWrite).toBe(false);
-      mesh.geometry.computeBoundingBox();
-      // whatever stands above the ground stands well outside the pedestal and the furthest zoom
-      const at = mesh.geometry.attributes.position;
-      if (!(mesh as THREE.InstancedMesh).isInstancedMesh) for (let i = 0; i < at.count; i++) if (at.getY(i) > 0.5) expect(Math.hypot(at.getX(i), at.getZ(i))).toBeGreaterThan(19);
+  it('packs the lunar town wall to wall, with no two neighbours alike', () => {
+    for (const lite of [false, true]) {
+      const plan = lunarPlan(lite);
+      for (const row of new Set(plan.map((h) => h.row))) {
+        const line = plan.filter((h) => h.row === row);
+        line.forEach((a, i) => {
+          const b = line[(i + 1) % line.length];
+          expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan((a.width * a.scale + b.width * b.scale) / 2 + 0.15);
+          if (i + 1 < line.length) expect([a.kind, a.storeys, a.turned, a.width]).not.toEqual([b.kind, b.storeys, b.turned, b.width]);
+        });
+        const houses = line.filter((h) => h.kind === 'house');
+        expect(new Set(houses.map((h) => h.storeys)).size).toBe(2);
+      }
+      expect(new Set(plan.map((h) => h.kind))).toEqual(new Set(['house', 'gate', 'pavilion']));
     }
-    scene.dispose();
   });
 
   it('turns from indigo overhead to apricot at the horizon', () => {
@@ -90,7 +104,7 @@ describe('scenery behind the tree', () => {
       const triangles = (g: THREE.Group) => meshes(g).reduce((n, m) => n + (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3, 0);
       expect(triangles(lite.group)).toBeLessThan(triangles(full.group));
       // the Noel town is far denser, but only the slices in view are drawn
-      expect(triangles(full.group)).toBeLessThan(occasion ? 40_000 : 140_000);
+      expect(triangles(full.group)).toBeLessThan(140_000);
       expect(meshes(full.group).length).toBeLessThan(70);
       const lanterns = meshes(full.group).filter((m) => (m as THREE.InstancedMesh).isInstancedMesh).at(-1) as THREE.InstancedMesh;
       const before = lanterns.instanceMatrix.array.slice();

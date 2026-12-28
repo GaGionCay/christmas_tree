@@ -32,9 +32,10 @@ export const OCCASIONS: Record<OccasionId, Look> = {
     particles: 'snow', falling: ['#ffffff'], fireworks: [],
   },
   newyear: {
-    en: 'New Year', vi: 'Năm mới', icon: '🎆', sky: ['#05061a', '#1d1650', '#6a3a72'], bokeh: '255,214,120',
-    light: ['#9fb0ff', '#6a3a2a'],
-    scenery: { style: 'festival', ground: '#43305e', walls: ['#3d2c5c', '#4a3468'], roof: '#1c1436', trim: '#c89a3c', mountains: ['#372a63', '#4a3270'], lanterns: ['#ffc25a', '#ff7a5a', '#ffd98a'] },
+    en: 'New Year', vi: 'Năm mới', icon: '🎆', sky: ['#0b0926', '#201650', '#442468', '#7a3d7c', '#b96a80'], bokeh: '255,214,120',
+    light: ['#c4bcff', '#ffa85c'],
+    scenery: { style: 'festival', ground: '#9c86ae', walls: ['#7a5c8c', '#4e3a70', '#8a5a6e'], roof: '#2a2448', trim: '#f0bd55', mountains: ['#2e2358', '#46306c'], lanterns: ['#ffb648', '#ffd070', '#ff8a5a'], haze: ['#80497a', 28, 74] },
+    distant: ['#ffd98a', '#ffe9b8', '#ffb46a'],
     particles: 'confetti', falling: ['#ffd479', '#f4b942', '#fff1c1'], fireworks: ['#ffd479', '#fff1c1', '#8fd4ff', '#ff8fb3', '#c9a7ff'],
   },
   tet: {
