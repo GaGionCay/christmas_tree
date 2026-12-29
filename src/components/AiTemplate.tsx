@@ -1,7 +1,9 @@
+import { createPortal } from 'react-dom';
+import { audioEngine, musicThemeOf } from '../services/audioEngine';
 import { useState, type FormEvent } from 'react';
 import { useStore } from '../store';
 import { typeOf } from '../lib/cardTypes';
-import { tint } from './ui';
+import { Modal, tint } from './ui';
 import type { Template } from '../data/templates';
 import { MAX_PROMPT, toTemplate, type GeneratedTemplate, type Provider } from '../lib/generatedTemplate';
 import { generateTemplate, type GenerateError } from '../services/templateService';
@@ -9,7 +11,7 @@ import TreePreview from './TreePreview';
 import TemplateActions from './TemplateActions';
 import { ARCHETYPES } from '../lib/archetypes';
 import { SURPRISES } from '../lib/gifts';
-import { OCCASIONS } from '../lib/occasion';
+import { OCCASIONS, occasionLook, themeMismatch, type OccasionId } from '../lib/occasion';
 
 const ERRORS: Record<GenerateError, [en: string, vi: string]> = {
   no_keys: ['AI is not set up: add OPENROUTER_API_KEY or GEMINI_API_KEY on the server (see README).', 'Chưa cấu hình AI: hãy thêm OPENROUTER_API_KEY hoặc GEMINI_API_KEY ở máy chủ (xem README).'],
@@ -26,12 +28,15 @@ export default function AiTemplate({ onApply, onCreate, onSave }: {
   /** False when the library could not be written. */
   onSave: (g: GeneratedTemplate) => boolean;
 }) {
-  const { t, lang } = useStore();
+  const { t, lang, tree, setTree } = useStore();
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<GenerateError | null>(null);
   const [result, setResult] = useState<{ template: GeneratedTemplate; provider: Provider } | null>(null);
   const [saved, setSaved] = useState<boolean | null>(null);
+  // the holiday the prompt asks for while the tree is in another; and whether the answer was to stay
+  const [ask, setAsk] = useState<OccasionId | null>(null);
+  const [stay, setStay] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -41,9 +46,24 @@ export default function AiTemplate({ onApply, onCreate, onSave }: {
     const out = await generateTemplate(prompt.trim(), lang);
     setLoading(false);
     if ('error' in out) setError(out.error);
-    else { setResult(out); setSaved(null); }
+    else {
+      setResult(out);
+      setSaved(null);
+      setStay(false);
+      setAsk(themeMismatch(prompt, tree.occasion) ?? null);
+    }
   };
-  const tpl = result && toTemplate(result.template, 'ai-preview');
+  const decline = () => { setStay(true); setAsk(null); };
+  const change = (occasion: OccasionId) => {
+    // within this tap, which is what lets the browser start the music
+    audioEngine.setTheme(musicThemeOf(occasion === 'noel' ? undefined : occasion));
+    if (!audioEngine.getSnapshot().playing) void audioEngine.toggle();
+    setTree((x) => ({ ...x, occasion: occasion === 'noel' ? undefined : occasion }));
+    setAsk(null);
+  };
+  const generated = result && toTemplate(result.template, 'ai-preview');
+  // told to stay, applying the look must not move the tree after all
+  const tpl = generated && stay ? { ...generated, keepsOccasion: true } : generated;
   const boxesName = result?.template.occasion === 'tet' && !result.template.boxStyle ? 'Lì xì' : t('Gift boxes', 'Hộp quà');
 
   return (
@@ -57,6 +77,15 @@ export default function AiTemplate({ onApply, onCreate, onSave }: {
           {loading ? t('⏳ Generating…', '⏳ Đang tạo…') : t('✨ Generate', '✨ Tạo mẫu')}
         </button>
       </form>
+      {ask && createPortal(
+        <Modal label={t('Change theme?', 'Đổi chủ đề?')} onClose={decline}>
+          <div className="space-y-3">
+            <h2 className="pr-10 font-serif text-xl font-bold">{OCCASIONS[ask].icon} {t(`Switch to ${OCCASIONS[ask].en}?`, `Chuyển sang ${OCCASIONS[ask].vi}?`)}</h2>
+            <p className="text-sm text-slate-300">{t(`Your description suits ${OCCASIONS[ask].en}, but the tree is in ${occasionLook(tree.occasion).en}. Switch the theme and play its music?`, `Mô tả của bạn hợp với ${OCCASIONS[ask].vi}, còn cây đang ở ${occasionLook(tree.occasion).vi}. Đổi chủ đề và phát nhạc theo nhé?`)}</p>
+            <button type="button" className="btn btn-gold w-full" onClick={() => change(ask)}>{t('Switch and play music', 'Đổi và phát nhạc')}</button>
+            <button type="button" className="btn w-full" onClick={decline}>{t(`Stay with ${occasionLook(tree.occasion).en}`, `Giữ ${occasionLook(tree.occasion).vi}`)}</button>
+          </div>
+        </Modal>, document.body)}
       {error && <p role="alert" className="text-xs text-rose-300">{t(...ERRORS[error])}</p>}
       {result && tpl && (
         <div role="region" aria-label={t('Generated template', 'Mẫu vừa tạo')} className="space-y-2">

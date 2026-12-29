@@ -13,9 +13,12 @@ import TopperIcon from './TopperIcon';
 import { useStore } from '../store';
 import { tetHang } from '../lib/hanging';
 import { watchTaps } from '../lib/tap';
+import type { CatState } from '../lib/cat';
+
+const CAT_FACES: Record<CatState, string> = { sit: '🐈', orbit_tree: '🐈', groom_lick: '😽', face_wash: '😺', curled_sleep: '😴', warm_loaf_rest: '😌', excited_look_up: '😻' };
 
 /** Fallback for browsers without WebGL: same card positions, projected flat. */
-export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopper, onGift, onSky, onDrag }: SceneProps) {
+export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopper, onGift, onSky, onDrag, cat, onCat }: SceneProps) {
   const { t, lang, role, progress } = useStore();
   const W = 500, H = 620;
   const px = (x: number) => W / 2 + x * 100;
@@ -26,6 +29,14 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
   const shape = silhouetteOf(tree);
   const wide = shape === 'slim' ? 0.68 : 1;
   const root = useRef<HTMLDivElement>(null);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!cat) return;
+    // no walking here, only resting, washing and looking up
+    cat.still = true;
+    const clock = setInterval(() => { cat.advance(0.25); tick((n) => n + 1); }, 250);
+    return () => clearInterval(clock);
+  }, [cat]);
   const sky = useRef(onSky);
   sky.current = onSky;
   // the card in hand and where it has got to
@@ -106,6 +117,18 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
             </button>
           );
         })}
+        {cat && (
+          <button type="button" aria-label={t('Pet the cat', 'Vuốt mèo')} data-cat={cat.state}
+            onClick={(e) => {
+              const box = root.current!.getBoundingClientRect(), at = e.currentTarget.getBoundingClientRect();
+              onCat?.(at.left + at.width / 2 - box.left, at.top - box.top + 40);
+              tick((n) => n + 1);
+            }}
+            className="absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center text-3xl"
+            style={{ left: '92%', top: `${(py(0.28) / H) * 100}%` }}>
+            <span aria-hidden>{CAT_FACES[cat.state]}</span>
+          </button>
+        )}
         {tree.cards.map((c) => {
           const [x, y] = pointOnTree(shape, held?.id === c.id ? held.pos : c.pos);
           const type = typeOf(tree, c.category, lang);

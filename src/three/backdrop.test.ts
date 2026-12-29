@@ -20,7 +20,7 @@ describe('scenery behind the tree', () => {
   it('is a snowy village with sky lanterns and two sleepers at Noel', () => {
     const scene = buildBackdrop();
     expect(scene.group.userData.style).toBe('village');
-    expect(scene.group.userData.assets).toEqual(expect.arrayContaining(['snow-hills', 'cottages', 'chimney-smoke', 'festoon-lights', 'mountains', 'candle-lanterns', 'sky-lanterns', 'polar-bear', 'kitten']));
+    expect(scene.group.userData.assets).toEqual(expect.arrayContaining(['snow-hills', 'cottages', 'chimney-smoke', 'festoon-lights', 'mountains', 'candle-lanterns', 'sky-lanterns', 'polar-bear']));
     scene.dispose();
   });
 

@@ -43,11 +43,11 @@ describe('occasion on a tree', () => {
 
 describe('keyword fallback', () => {
   it.each([
-    ['cây Tết có lì xì', 'tet'], ['cay tet co li xi', 'tet'], ['một chậu hoa mai', 'tet'], ['hoa đào ngày xuân', 'tet'],
+    ['cây Tết có lì xì', 'tet'], ['cay tet co li xi', 'tet'], ['một chậu hoa mai', 'tet'], ['hoa đào ngày xuân', 'tet'], ['cây anh đào', 'tet'],
     ['Lunar New Year party', 'tet'], ['giao thừa Tết Nguyên Đán', 'tet'],
     ['đếm ngược giao thừa', 'newyear'], ['dem nguoc giao thua', 'newyear'], ['New Year countdown', 'newyear'], ['ăn Tết Tây cùng nhau', 'newyear'],
     ['giáng sinh ấm áp', 'noel'], ['Christmas countdown', 'noel'],
-    ['rước đèn Tết Trung Thu', undefined], ['pháo hoa lấp lánh', undefined], ['hoa anh đào', undefined], ['đêm Đà Lạt', undefined],
+    ['rước đèn Tết Trung Thu', undefined], ['pháo hoa lấp lánh', undefined], ['đêm Đà Lạt', undefined],
   ])('%s → %s', (prompt, occasion) => expect(resolveOccasion(undefined, prompt)).toBe(occasion));
 
   it('trusts the model for a new year, but not against words for Tết', () => {

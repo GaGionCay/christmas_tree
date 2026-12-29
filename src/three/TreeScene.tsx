@@ -16,6 +16,8 @@ import { followDrag } from '../lib/drag';
 import { lowPower, reducedMotion } from '../lib/motion';
 import { occasionLook } from '../lib/occasion';
 import { buildBackdrop } from './backdrop';
+import { buildCat } from './cat';
+import type { CatBrain } from '../lib/cat';
 import { homeDistance, homeFov, refitCamera } from './camera';
 import { watchContext } from '../lib/webgl';
 
@@ -40,6 +42,9 @@ export interface SceneProps {
   /** Present in Build mode: cards can be dragged across the tree. */
   onDrag?: (id: string, pos: TreePos) => void;
   onLost: () => void;
+  /** The cat, unless it is switched off; and a tap on it, in CSS pixels of the stage. */
+  cat?: CatBrain;
+  onCat?: (x: number, y: number) => void;
 }
 
 const HOME_Y = 3.7;
@@ -162,6 +167,9 @@ function Content(props: SceneProps) {
   useEffect(() => { dropped.current = null; });
 
   const stillMotion = useMemo(reducedMotion, []);
+  const cat = useMemo(buildCat, []);
+  const overCat = useRef(false);
+  useEffect(() => () => dispose(cat.group), [cat]);
 
   const composer = useMemo(() => createComposer(gl, scene, camera, size.width, size.height), [gl, scene, camera]);
   useEffect(() => { composer.setPixelRatio(gl.getPixelRatio()); }, [composer, gl, size]);
@@ -209,6 +217,13 @@ function Content(props: SceneProps) {
     scenery.gifts.update(props.openedGifts, view.openMode, stillMotion);
     lights.update(time, view.openMode ? 0.3 : 1);
     hanging.update(time, view);
+    if (props.cat) {
+      // the pointer has not moved, but the cat has walked off from under it
+      if (overCat.current && props.cat.state === 'orbit_tree') { overCat.current = false; leave(); }
+      props.cat.still = stillMotion;
+      props.cat.advance(delta);
+      cat.update(props.cat, time, delta, stillMotion);
+    }
     if (!locked) {
       topper.rotation.y = Math.sin(time) * 0.35;
       topper.scale.setScalar(1 + Math.sin(time * 2.5) * 0.06);
@@ -276,6 +291,18 @@ function Content(props: SceneProps) {
       <primitive object={backdrop.group} visible={!video} />
       <primitive object={scenery.group} />
       <primitive object={lights.object} />
+      {props.cat && (
+        <primitive
+          object={cat.group}
+          onClick={(e: ThreeEvent<MouseEvent>) => {
+            if (!isClick(e)) return;
+            const rect = gl.domElement.getBoundingClientRect();
+            props.onCat?.(e.nativeEvent.clientX - rect.left, e.nativeEvent.clientY - rect.top);
+          }}
+          onPointerMove={(e: ThreeEvent<PointerEvent>) => { overCat.current = e.nativeEvent.pointerType !== 'touch'; hover(e, 'cat'); }}
+          onPointerOut={() => { overCat.current = false; leave(); }}
+        />
+      )}
       <primitive
         object={scenery.gifts.group}
         onClick={(e: ThreeEvent<MouseEvent>) => { const slot = giftSlotOf(e.object); if (isClick(e) && slot !== undefined) props.onGift(slot); }}

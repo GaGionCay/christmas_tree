@@ -143,52 +143,38 @@ export function buildBackdrop(occasion?: Occasion, lite = false) {
     assets.push('sky-lanterns');
   }
 
-  // two sleepers on the snow beside the tree
+  // a sleeper on the snow beside the tree (the cat, drawn by the scene, is the other)
   {
-    const sleeper = (kind: 'polar-bear' | 'kitten', coat: string, angle: number) => {
-      const pet = new THREE.Group();
-      pet.name = kind;
-      const fur = solid(coat, { flatShading: false }), dark = solid('#3a2c3c');
-      const ball = (mat: THREE.Material, r: number, x: number, y: number, z: number, sy = 1, sz = 1) => {
-        const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat);
-        m.position.set(x, y, z);
-        m.scale.set(1, sy, sz);
-        pet.add(m);
-        return m;
-      };
-      ball(fur, 0.28, -0.08, 0.17, 0, 0.7, 0.85);
-      ball(fur, 0.16, 0.2, 0.15, 0.12);
-      for (const s of [-1, 1]) {
-        if (kind === 'kitten') {
-          const ear = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.11, 4), fur);
-          ear.position.set(0.2 + s * 0.09, 0.3, 0.11);
-          ear.rotation.z = -s * 0.35;
-          pet.add(ear);
-        } else ball(fur, 0.05, 0.2 + s * 0.11, 0.28, 0.1);
-        // closed eyes
-        const eye = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.01), dark);
-        eye.position.set(0.2 + s * 0.06, 0.17, 0.275);
-        pet.add(eye);
-      }
-      ball(dark, 0.022, 0.2, 0.12, 0.28);
-      if (kind === 'kitten') {
-        const tail = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.045, 8, 20, Math.PI), fur);
-        tail.rotation.x = -Math.PI / 2;
-        tail.position.set(-0.12, 0.07, 0.05);
-        pet.add(tail);
-      }
-      pet.position.set(Math.sin(angle) * 2.02, 0, Math.cos(angle) * 2.02);
-      pet.rotation.y = angle * 0.4;
-      // breathing
-      updates.push((time) => { pet.scale.y = 1 + Math.sin(time * 1.3 + angle) * 0.045; });
-      group.add(pet);
-      assets.push(kind);
+    const pet = new THREE.Group();
+    pet.name = 'polar-bear';
+    const fur = solid('#ddd8ea', { flatShading: false }), dark = solid('#3a2c3c');
+    const ball = (mat: THREE.Material, r: number, x: number, y: number, z: number, sy = 1, sz = 1) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat);
+      m.position.set(x, y, z);
+      m.scale.set(1, sy, sz);
+      pet.add(m);
+      return m;
     };
-    sleeper('polar-bear', '#ddd8ea', -1.55);
-    sleeper('kitten', '#f2e3d6', 1.25);
+    ball(fur, 0.28, -0.08, 0.17, 0, 0.7, 0.85);
+    ball(fur, 0.16, 0.2, 0.15, 0.12);
+    for (const s of [-1, 1]) {
+      ball(fur, 0.05, 0.2 + s * 0.11, 0.28, 0.1);
+      // closed eyes
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.01), dark);
+      eye.position.set(0.2 + s * 0.06, 0.17, 0.275);
+      pet.add(eye);
+    }
+    ball(dark, 0.022, 0.2, 0.12, 0.28);
+    const angle = -1.55;
+    pet.position.set(Math.sin(angle) * 2.02, 0, Math.cos(angle) * 2.02);
+    pet.rotation.y = angle * 0.4;
+    // breathing
+    updates.push((time) => { pet.scale.y = 1 + Math.sin(time * 1.3 + angle) * 0.045; });
+    group.add(pet);
+    assets.push('polar-bear');
     // little candle lanterns standing on the snow
     const frame = solid('#8a5a3c'), flame = light('#ffd27a');
-    for (const angle of [-0.95, 1.8]) {
+    for (const angle of [-0.95, 2.35]) {
       const lamp = new THREE.Group();
       const piece = (mat: THREE.Material, geo: THREE.BufferGeometry, y: number) => {
         const m = new THREE.Mesh(geo, mat);

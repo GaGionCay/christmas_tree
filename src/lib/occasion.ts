@@ -62,7 +62,7 @@ const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/
 
 // a holiday called by name outranks one that is only hinted at
 const LUNAR = ['tết', 'tet', 'lunar new year', 'chinese new year'];
-const LUNAR_HINTS = ['lì xì', 'thẻ lộc', 'hoa mai', 'hoa đào', 'cây mai', 'cây đào', 'cành đào', 'mai vàng', 'apricot blossom', 'peach blossom', 'cherry blossom', 'bánh chưng', 'bánh tét'];
+const LUNAR_HINTS = ['lì xì', 'thẻ lộc', 'hoa mai', 'hoa đào', 'cây mai', 'cây đào', 'cành đào', 'mai vàng', 'apricot blossom', 'peach blossom', 'cherry blossom', 'anh đào', 'bánh chưng', 'bánh tét'];
 const CHRISTMAS_HINTS = ['người tuyết', 'snowman', 'snow man', 'santa', 'cây thông', 'pine tree', 'reindeer', 'tuần lộc'];
 const SOLAR = ['tết tây', 'tết dương lịch'];
 const NEW_YEAR = ['giao thừa', 'countdown', 'new year', "new year's", 'new years'];
@@ -95,4 +95,10 @@ export function resolveOccasion(fromModel: unknown, prompt = ''): OccasionId | u
   if (model === 'newyear' || model === 'tet') return model;
   // a saved template is read again without its description
   return model === 'noel' && !prompt ? 'noel' : undefined;
+}
+
+/** The holiday a description asks for, when it is not the one the tree is in. Keywords only, no model. */
+export function themeMismatch(prompt: string, current?: Occasion): OccasionId | undefined {
+  const asked = resolveOccasion(undefined, prompt);
+  return asked && asked !== (current ?? 'noel') ? asked : undefined;
 }

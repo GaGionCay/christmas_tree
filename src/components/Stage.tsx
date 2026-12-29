@@ -1,4 +1,8 @@
-import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { catVisibility, createCat } from '../lib/cat';
+import { catSays } from '../services/catVoice';
+import { musicThemeOf } from '../services/audioEngine';
+import { silhouetteOf } from '../lib/archetypes';
 import TreeFlat from './Tree2D';
 import type { Hover, SceneProps } from '../three/TreeScene';
 import { useStore } from '../store';
@@ -19,7 +23,7 @@ export const webglAvailable = (() => {
   return probeWebgl();
 })();
 
-export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope'>) {
+export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope' | 'cat' | 'onCat'>) {
   const { t, role, progress } = useStore();
   const [hover, setHover] = useState<Hover | null>(null);
   const [lost, setLost] = useState(false);
@@ -36,7 +40,30 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
     return () => document.removeEventListener('visibilitychange', back);
   }, [lost]);
   const { tree, view } = props;
-  const full: SceneProps = { ...props, openedGifts: progress.gifts ?? [], scope: `${role}:${props.tree.id}`, view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };
+  const [brain] = useState(createCat);
+  brain.theme = musicThemeOf(tree.occasion);
+  const catShown = useSyncExternalStore(catVisibility.subscribe, catVisibility.get);
+  const [bubble, setBubble] = useState<{ text: string; x?: number; y?: number } | null>(null);
+  useEffect(() => {
+    if (!bubble) return;
+    const gone = setTimeout(() => setBubble(null), 2600);
+    return () => clearTimeout(gone);
+  }, [bubble]);
+  // another tree, or a new look for this one: the cat is delighted
+  const look = [tree.id, silhouetteOf(tree), tree.occasion, tree.palette].join('|');
+  const seen = useRef(look);
+  useEffect(() => {
+    if (seen.current === look) return;
+    seen.current = look;
+    brain.excite();
+    if (catVisibility.get()) setBubble({ text: t('🐱 Ooh, a new tree! ✨', '🐱 Ôi, cây mới kìa! ✨') });
+  }, [look]); // eslint-disable-line react-hooks/exhaustive-deps
+  const petCat = (x: number, y: number) => {
+    const sound = brain.poke();
+    catSays(sound);
+    setBubble({ x, y, text: sound === 'meow' ? t('🐱 Meow meow! 💕', '🐱 Meo meo! 💕') : t('🐱 Purr, purr… 💤', '🐱 Gru gru… 💤') });
+  };
+  const full: SceneProps = { ...props, cat: catShown ? brain : undefined, onCat: petCat, openedGifts: progress.gifts ?? [], scope: `${role}:${props.tree.id}`, view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };
   const flat = <TreeFlat {...full} />;
 
   const card = hover && tree.cards.find((c) => c.id === hover.id);
@@ -54,6 +81,8 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   } else if (card) {
     const msg = card.message.length > 60 ? `${card.message.slice(0, 60)}…` : card.message || card.title;
     tip = `${t('From', 'Từ')} ${card.from || '♥'}: '${msg}'`;
+  } else if (hover?.id === 'cat') {
+    tip = t('Tap to pet the cat 🐾', 'Chạm để vuốt mèo 🐾');
   } else if (hover?.id === 'topper') {
     tip = !props.locked
       ? t('Unlocked! Tap for your grand finale ✨', 'Đã mở khóa! Chạm để xem điều bất ngờ ✨')
@@ -71,7 +100,13 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
           </Suspense>
         </Boundary>
       ) : flat}
-      {hover && tip && (
+      {bubble && (
+        <div role="status" className="glass pop pointer-events-none absolute z-20 w-max max-w-64 -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
+          style={bubble.x === undefined ? { left: '50%', top: '32%' } : { left: bubble.x, top: bubble.y! - 40 }}>
+          {bubble.text}
+        </div>
+      )}
+      {hover && tip && !(bubble && hover.id === 'cat') && (
         <div role="tooltip" className="glass pointer-events-none absolute z-20 max-w-64 -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
           style={{ left: hover.x, top: hover.y - 14 }}>
           {tip}

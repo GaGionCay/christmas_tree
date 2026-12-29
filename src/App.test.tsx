@@ -1805,3 +1805,49 @@ describe('music that follows the theme', () => {
     expect(audioEngine.getSnapshot().trackUrl).toBe(DEFAULT_TRACK);
   });
 });
+
+describe('a prompt for another theme, and the cat', () => {
+  const generate = async (prompt: string) => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response(JSON.stringify({ provider: 'mock' }), { status: 200 })));
+    fireEvent.change(screen.getByLabelText('Tạo mẫu bằng AI'), { target: { value: prompt } });
+    fireEvent.click(screen.getByRole('button', { name: /Tạo mẫu$/ }));
+    await screen.findByRole('region', { name: 'Mẫu vừa tạo' });
+  };
+  const open = async () => {
+    audioEngine.choose('auto');
+    await visit();
+    fireEvent.click(screen.getByRole('button', { name: /Trang trí cây/ }));
+    fireEvent.click(screen.getByText(/Kỷ niệm chuyến đi/));
+  };
+  const question = () => screen.queryByRole('dialog', { name: 'Đổi chủ đề?' });
+
+  it('asks first, then changes the tree and plays its music; a matching prompt is not asked about', async () => {
+    await open();
+    await generate('cây anh đào');
+    expect(audioEngine.getSnapshot()).toMatchObject({ playing: false, trackUrl: DEFAULT_TRACK });
+    fireEvent.click(within(question()!).getByRole('button', { name: 'Đổi và phát nhạc' }));
+    expect(question()).toBeNull();
+    expect(audioEngine.getSnapshot()).toMatchObject({ playing: true, trackUrl: TET_TRACK });
+    await generate('hoa đào nở rộ');
+    expect(question()).toBeNull();
+  });
+
+  it('stays in the theme when told to, even after applying the look', async () => {
+    await open();
+    await generate('cây anh đào');
+    fireEvent.click(within(question()!).getByRole('button', { name: 'Giữ Noel' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Mẫu vừa tạo' })).getByRole('button', { name: /Áp dụng lên cây/ }));
+    expect(screen.getByRole('button', { name: /🎄 Noel/, pressed: true })).toBeTruthy();
+    expect(audioEngine.getSnapshot()).toMatchObject({ playing: false, trackUrl: DEFAULT_TRACK });
+  });
+
+  it('has a cat to pet, which can be put away in the settings', async () => {
+    await visit();
+    fireEvent.click(screen.getByRole('button', { name: 'Vuốt mèo' }));
+    expect(screen.getByText(/Meo meo/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Cài đặt/ }));
+    fireEvent.click(screen.getByLabelText(/Mèo cạnh cây/));
+    expect(screen.queryByRole('button', { name: 'Vuốt mèo' })).toBeNull();
+    fireEvent.click(screen.getByLabelText(/Mèo cạnh cây/));
+  });
+});
