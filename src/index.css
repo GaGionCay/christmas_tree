@@ -56,6 +56,12 @@ body {
 :focus-visible { outline: 2px solid #fcd34d; outline-offset: 2px; }
 @keyframes pop { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
 .pop { animation: pop .25s ease-out both; }
+/* the welcome guide: a warmer pane that comes up gently */
+.guide { border-color: rgb(252 211 77 / .4); background: linear-gradient(165deg, rgb(127 29 45 / .95), rgb(52 20 48 / .96) 55%, rgb(15 40 36 / .96)); animation: guide-in .7s ease-out both; }
+/* Georgia, the app's serif, lacks some Vietnamese letters and draws their accents astray */
+.guide .font-serif { font-family: Cambria, 'Noto Serif', 'Times New Roman', serif; }
+@keyframes guide-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .guide { animation: none; } }
 @keyframes sway { 50% { transform: translate(-50%, -50%) rotate(8deg) scale(1.12); } }
 .sway { animation: sway 1.8s ease-in-out infinite; }
 /* cards on the flat tree: unopened ones glow and pulse, opened ones are dimmed but still clickable */

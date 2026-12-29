@@ -5,6 +5,7 @@ import { Blob as NodeBlob } from 'node:buffer';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { markGuideSeen } from './lib/guide';
 import { StoreProvider } from './store';
 import { seedTree } from './data/seed';
 import { treeStorage } from './services/treeStorageService';
@@ -75,6 +76,7 @@ const wipeDevice = async () => {
   cleanup();
   localStorage.clear();
   sessionStorage.clear();
+  markGuideSeen(); // the welcome guide has its own tests
   await new Promise<void>((resolve) => {
     const open = indexedDB.open('merryconnect');
     open.onupgradeneeded = () => { open.result.createObjectStore('trees'); open.result.createObjectStore('draft'); };

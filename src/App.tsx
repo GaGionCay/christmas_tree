@@ -10,6 +10,8 @@ import { origins } from './services/liveShare';
 import LiveStatus from './components/LiveStatus';
 import { sameTree, treeStorage } from './services/treeStorageService';
 import WelcomeGift from './components/WelcomeGift';
+import WelcomeGuide from './components/WelcomeGuide';
+import { guideSeen, markGuideSeen } from './lib/guide';
 import LinkErrorBanner from './components/LinkErrorBanner';
 import { TEMPLATES, applyTemplate, emptyTree, newTreeFrom, type Template } from './data/templates';
 import { concealPhotos, giftShell } from './lib/workspace';
@@ -94,8 +96,14 @@ export default function App() {
   const backToFinale = useRef(false);
   const [rendering, setRendering] = useState(false);
   const [welcome, setWelcome] = useState<Tree | null>(null);
+  // the welcome guide: open on a first visit, and whenever “?” is pressed
+  const [guide, setGuide] = useState(() => !guideSeen());
+  // a gift link is greeted before anything else, so the guide waits while one is being read
+  const [arriving, setArriving] = useState(() => /^#(tree|share|live)=/.test(location.hash));
   const [linkError, setLinkError] = useState<LinkError | null>(null);
   const [incoming, setIncoming] = useState<Tree | null>(null);
+  const showGuide = guide && !arriving && !welcome && !incoming;
+  const closeGuide = () => { markGuideSeen(); setGuide(false); };
   const [notice, setNotice] = useState('');
   const [sharing, setSharing] = useState(false);
   const [giftBack, setGiftBack] = useState(false);
@@ -209,9 +217,13 @@ export default function App() {
       const hash = location.hash;
       const reading = readShareHash(hash);
       // cleared before any await, so a link is handled once and a reload does not greet again
-      if (/^#(tree|share|live)=/.test(hash)) history.replaceState(null, '', location.pathname + location.search);
+      const linked = /^#(tree|share|live)=/.test(hash);
+      if (linked) history.replaceState(null, '', location.pathname + location.search);
       const result = await reading;
-      if (!result) return;
+      if (!result) {
+        if (linked) setArriving(false);
+        return;
+      }
       if ('tree' in result) await receiveRef.current(result.tree, true);
       else {
         setWelcome(null);
@@ -219,6 +231,7 @@ export default function App() {
         switchTab('mine');
         setLinkError(result.error);
       }
+      setArriving(false);
     };
     void load();
     window.addEventListener('hashchange', load);
@@ -259,7 +272,7 @@ export default function App() {
 
   // Escape leaves Open Cards mode.
   useEffect(() => {
-    if (!openMode || activeId || reveal || finale || rendering || incoming || welcome || sharing || giftBack || settings) return;
+    if (!openMode || activeId || reveal || finale || rendering || incoming || welcome || sharing || giftBack || settings || showGuide) return;
     const key = (e: KeyboardEvent) => e.key === 'Escape' && toggleOpenMode(false);
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -461,6 +474,9 @@ export default function App() {
         <div className={`glass z-20 flex items-center gap-2 border-x-0 border-t-0 pl-[calc(0.75rem+var(--sal))] pr-[calc(0.75rem+var(--sar))] pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] short:pb-1 ${gift ? '!border-b-rose-400/40' : '!border-b-amber-300/40'}`}>
           <button className="btn glass lg:hidden" onClick={() => setDrawer(true)} aria-label={t('Open menu', 'Mở menu')}>☰</button>
           <WorkspaceTabs onSwitch={switchSpace} />
+          {/* a phone's bar has no room for it, so there it hangs below, clear of Open Cards; under a gift's banner, on the other side */}
+          <button className={`btn glass shrink-0 font-bold max-sm:absolute max-sm:top-full max-sm:!rounded-full max-sm:!bg-slate-900/55 ${gift && view === 'explore' ? 'max-sm:left-[calc(0.75rem+var(--sal))] max-sm:mt-40' : 'max-sm:right-[calc(0.75rem+var(--sar))] max-sm:mt-16'} ${linkError ? 'max-sm:hidden' : ''}`}
+            onClick={() => setGuide(true)} aria-haspopup="dialog" aria-label={t('How to use', 'Hướng dẫn')} title={t('How to use', 'Hướng dẫn')}>?</button>
           <button className="btn glass shrink-0" onClick={() => setSettings(true)} aria-haspopup="dialog" aria-label={t('Settings', 'Cài đặt')}>⚙️ <span className="max-md:hidden">{t('Settings', 'Cài đặt')}</span></button>
         </div>
         {linkError && <LinkErrorBanner error={linkError} onImport={(next) => void receive(next, true)} onDismiss={() => { setLinkError(null); switchTab('mine'); }} />}
@@ -666,6 +682,7 @@ export default function App() {
       {welcome && (
         <WelcomeGift gift={welcome} onLater={() => setWelcome(null)} onOpen={() => { setWelcome(null); setOpenMode(true); }} />
       )}
+      {showGuide && <WelcomeGuide onClose={closeGuide} />}
       {incoming && (
         <Modal label={t('Import a tree', 'Nhập cây')} onClose={() => setIncoming(null)}>
           <div className="space-y-3">

@@ -229,7 +229,7 @@ function Loaded({ initial, children }: { initial: Workspace; children: ReactNode
     try { localStorage.setItem(KEY.progress, JSON.stringify(all)); } catch { setStorageError(true); }
   }, [all]);
   useEffect(() => {
-    localStorage.setItem(KEY.lang, JSON.stringify(lang));
+    try { localStorage.setItem(KEY.lang, JSON.stringify(lang)); } catch { /* kept for this visit only */ }
     document.documentElement.lang = lang;
   }, [lang]);
   useEffect(() => {

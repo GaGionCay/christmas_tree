@@ -5,6 +5,7 @@ import { Blob as NodeBlob } from 'node:buffer';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { guideSteps, markGuideSeen } from './lib/guide';
 import { seedTree } from './data/seed';
 import { readShareHash } from './lib/link';
 import { MAX_LINK_DATA, encodeTree } from './lib/share';
@@ -57,6 +58,9 @@ const clearDrafts = () => new Promise<void>((resolve) => {
   };
 });
 
+// everything but the guide's own tests is a return visit
+beforeEach(() => markGuideSeen());
+
 afterEach(async () => {
   cleanup();
   if (audioEngine.getSnapshot().playing) await audioEngine.toggle();
@@ -73,6 +77,67 @@ describe('normal visit', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('button', { name: /Trang trí cây/ })).toBeTruthy();
+  });
+});
+
+describe('the welcome guide', () => {
+  const guide = () => screen.queryByRole('dialog', { name: 'Gửi em bé của anh 🎄' });
+  const firstVisit = async (hash = '') => { localStorage.clear(); await visit(hash); };
+
+  it('greets a first visit with the message as written, and not the next', async () => {
+    await firstVisit();
+    expect(within(guide()!).getByText('Anh làm dự án này để tặng em bé của anh nhân dịp Noel. Có hơi chậm trễ, nhưng anh đã dành rất nhiều thời gian vào đây. Mong em enjoy! ❤️')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Khám phá thôi' }));
+    expect(guide()).toBeNull();
+    cleanup();
+    await visit();
+    expect(guide()).toBeNull();
+  });
+
+  it('closes on Esc and on a tap outside, and “?” brings it back', async () => {
+    await firstVisit();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(guide()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hướng dẫn' }));
+    fireEvent.pointerDown(guide()!);
+    expect(guide()).toBeTruthy();
+    fireEvent.pointerDown(guide()!.parentElement!);
+    expect(guide()).toBeNull();
+  });
+
+  it('works where browser storage is shut', async () => {
+    localStorage.clear();
+    const shut = () => { throw new Error('denied'); };
+    const spies = [vi.spyOn(Storage.prototype, 'getItem').mockImplementation(shut), vi.spyOn(Storage.prototype, 'setItem').mockImplementation(shut)];
+    try {
+      await visit();
+      fireEvent.click(screen.getByRole('button', { name: 'Khám phá thôi' }));
+      expect(guide()).toBeNull();
+    } finally {
+      spies.forEach((s) => s.mockRestore());
+    }
+  });
+
+  it('waits its turn behind a gift’s own greeting', async () => {
+    await firstVisit(await linkTo(gift()));
+    await waitFor(() => expect(greeting()).toBeTruthy());
+    expect(guide()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mở cây' }));
+    expect(guide()).toBeTruthy();
+    // one Esc puts the guide away and leaves Open Cards as it was
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(guide()).toBeNull();
+    expect(screen.getByRole('button', { name: /Mở thiệp/ }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('tells only of what is there', () => {
+    const words = (on: Parameters<typeof guideSteps>[0]) => guideSteps(on).map(([, w]) => w);
+    expect(words({ three: true, cat: true, dog: true, boxes: 'hộp quà' })).toEqual([
+      'Kéo để xoay cây 360 độ', 'Lăn chuột hoặc chụm hai ngón để phóng to', 'Chạm vào mèo và chó để vuốt ve',
+      '"Ném xương" cho chó, "Ném cuộn len" cho mèo', 'Chạm vào thiệp và hộp quà để mở',
+    ]);
+    expect(words({ three: false, cat: false, dog: false })).toEqual(['Chạm vào thiệp trên cây để đọc lời chúc']);
+    expect(words({ three: true, cat: false, dog: true })).toContain('"Ném xương" cho chó');
   });
 });
 

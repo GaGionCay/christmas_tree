@@ -5,7 +5,7 @@ import { useStore } from '../store';
 export const tint = (color: string): CSSProperties => ({ borderColor: `${color}80`, background: `${color}26` });
 export const tintText = (color: string): CSSProperties => ({ color: `color-mix(in srgb, ${color} 60%, white)` });
 
-export function Modal({ label, onClose, children, wide }: { label: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Modal({ label, onClose, children, wide, className = '' }: { label: string; onClose: () => void; children: ReactNode; wide?: boolean; className?: string }) {
   const { t } = useStore();
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -20,7 +20,7 @@ export function Modal({ label, onClose, children, wide }: { label: string; onClo
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-sm" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label}
-        className={`glass pop relative flex max-h-full w-full flex-col overflow-hidden rounded-3xl outline-none sm:max-h-[92dvh] ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
+        className={`glass pop relative flex max-h-full w-full flex-col overflow-hidden rounded-3xl outline-none sm:max-h-[92dvh] ${wide ? 'max-w-2xl' : 'max-w-md'} ${className}`}>
         {/* outside the scrolling part, so it stays reachable on a phone */}
         <button className="btn absolute right-3 top-3 z-10 h-9 w-9 !bg-slate-900/90 !p-0" onClick={onClose} aria-label={t('Close', 'Đóng')}>✕</button>
         <div className="min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6">{children}</div>
