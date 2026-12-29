@@ -64,7 +64,10 @@ export function petKit(fur: THREE.Material, soft: THREE.Material, merge = false)
     return part;
   };
   const strokes = (parent: THREE.Object3D, points: THREE.Vector3[], mat: THREE.LineBasicMaterial) => {
-    parent.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), mat));
+    const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), mat);
+    // a ray counts as touching a line from a whole unit away: whiskers would swallow taps all round a pet
+    lines.raycast = () => {};
+    parent.add(lines);
   };
   return { mesh, ball, strands, furry, strokes };
 }

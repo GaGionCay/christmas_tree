@@ -33,6 +33,16 @@ function yarnBall(wool: THREE.Material, strand: THREE.Material) {
 const floor = (r: number) => THREE.MathUtils.lerp(0, SNOW_Y, THREE.MathUtils.smoothstep(r, DISC - 0.1, DISC + 0.15));
 const ground = (angle: number, r: number, out: THREE.Vector3) => out.set(Math.sin(angle) * r, floor(r), Math.cos(angle) * r);
 
+const radial = new THREE.Vector3();
+/** Where a throw comes from: the viewer's side, or past the toy's own side of the tree, never through it. */
+export function throwFrom(viewer: THREE.Vector3, land: THREE.Vector3, out: THREE.Vector3) {
+  radial.set(land.x, 0, land.z).normalize();
+  out.set(viewer.x - land.x, 0, viewer.z - land.z).normalize();
+  const inward = out.dot(radial);
+  if (inward < 0) out.addScaledVector(radial, -inward).addScaledVector(radial, Math.max(0, -inward - 0.5));
+  return out.setLength(2).add(land);
+}
+
 export function buildToys() {
   const group = new THREE.Group();
   group.name = 'toys';
@@ -63,7 +73,7 @@ export function buildToys() {
   /** Where a toy thrown from the viewer's side is, `t` seconds in, on its way to `land`. */
   const thrown = (t: number, viewer: THREE.Vector3, out: THREE.Vector3) => {
     const { left, height } = flight(t / FLIGHT);
-    from.set(viewer.x - land.x, 0, viewer.z - land.z).setLength(2).add(land);
+    throwFrom(viewer, land, from);
     return out.lerpVectors(land, from, left).setY(land.y + height);
   };
 

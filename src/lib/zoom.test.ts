@@ -73,7 +73,7 @@ describe('zooming toward a point', () => {
 
 describe('the gestures', () => {
   let el: HTMLDivElement;
-  const on = { zoom: vi.fn(), pan: vi.fn(), double: vi.fn(), pinch: vi.fn(), canPan: vi.fn(() => true), busy: vi.fn(() => false) };
+  const on = { zoom: vi.fn(), pan: vi.fn(), double: vi.fn(), rotate: vi.fn(), grab: vi.fn(), busy: vi.fn(() => false) };
   let watch: ReturnType<typeof watchZoom>;
   beforeEach(() => {
     vi.useFakeTimers();
@@ -83,8 +83,8 @@ describe('the gestures', () => {
   });
   afterEach(() => { watch.stop(); el.remove(); vi.useRealTimers(); });
 
-  const send = (type: string, id: number, x: number, y: number) => {
-    const e = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 });
+  const send = (type: string, id: number, x: number, y: number, button = 0) => {
+    const e = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, button, buttons: button === 2 ? 2 : 1 });
     Object.defineProperty(e, 'pointerId', { value: id });
     el.dispatchEvent(e);
   };
@@ -122,16 +122,51 @@ describe('the gestures', () => {
     expect(on.double).not.toHaveBeenCalled();
   });
 
-  it('pans with a drag, which is no tap', () => {
+  const dragged = (button = 0) => {
+    send('pointerdown', 1, 100, 100, button);
+    send('pointermove', 1, 130, 90, button);
+    send('pointermove', 1, 140, 90, button);
+    send('pointerup', 1, 140, 90, button);
+  };
+  const key = (type: string) => window.dispatchEvent(new KeyboardEvent(type, { code: 'Space' }));
+
+  it('turns with a drag, which is no tap', () => {
     const run = vi.fn();
-    send('pointerdown', 1, 100, 100);
-    send('pointermove', 1, 130, 90);
-    send('pointermove', 1, 140, 90);
-    send('pointerup', 1, 140, 90);
+    dragged();
     watch.tap(run);
     vi.advanceTimersByTime(1000);
-    expect(on.pan.mock.calls).toEqual([[30, -10], [10, 0]]);
+    expect(on.rotate.mock.calls).toEqual([[30, -10], [10, 0]]);
+    expect(on.pan).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it('moves the picture with the right button, or Space held, and turns nothing', () => {
+    dragged(2);
+    key('keydown');
+    dragged();
+    key('keyup');
+    expect(on.pan.mock.calls).toEqual([[30, -10], [10, 0], [30, -10], [10, 0]]);
+    expect(on.rotate).not.toHaveBeenCalled();
+    dragged();
+    expect(on.rotate).toHaveBeenCalled();
+  });
+
+  it('brings up no menu over the view', () => {
+    const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    el.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+  });
+
+  it('turns with the finger left after a pinch, from where it is, without a jump', () => {
+    send('pointerdown', 1, 100, 100);
+    send('pointerdown', 2, 200, 100);
+    send('pointermove', 2, 300, 100);
+    send('pointerup', 2, 300, 100);
+    send('pointermove', 1, 103, 100);
+    expect(on.rotate).not.toHaveBeenCalled();
+    send('pointermove', 1, 115, 100);
+    send('pointermove', 1, 125, 104);
+    expect(on.rotate.mock.calls).toEqual([[10, 4]]);
   });
 
   it('pinches about the middle of two fingers and follows them, which is no tap', () => {
@@ -145,7 +180,7 @@ describe('the gestures', () => {
     send('pointerup', 1, 100, 100);
     watch.tap(run);
     vi.advanceTimersByTime(1000);
-    expect(on.pinch.mock.calls).toEqual([[true], [false]]);
+    expect(on.rotate).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
   });
 

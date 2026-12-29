@@ -1,5 +1,6 @@
 /**
- * Wheel, trackpad pinch, two fingers, a drag once zoomed in, and the double tap, on one element. It also
+ * Every gesture on the 3D view: a drag or one finger turns it; the wheel, a trackpad pinch or two fingers
+ * zoom; two fingers, the right button or Space with a drag move the picture; and the double tap. It also
  * holds back single taps for as long as a second one could still follow, so a double tap is never a tap.
  */
 import { TAP_SLOP, watchTaps } from './tap';
@@ -13,18 +14,22 @@ export interface ZoomHandlers {
   zoom: (factor: number, x: number, y: number) => void;
   pan: (dx: number, dy: number) => void;
   double: (x: number, y: number) => void;
-  /** Whether a plain drag moves the picture just now. */
-  canPan: () => boolean;
+  rotate: (dx: number, dy: number) => void;
+  /** A finger or button has just gone down on the view, or a second finger has joined. */
+  grab: () => void;
   /** Something else has the pointer: a card being dragged. */
   busy: () => boolean;
-  /** A second finger has landed, and then the last one has lifted. */
-  pinch: (on: boolean) => void;
 }
 
 export function watchZoom(el: HTMLElement, on: ZoomHandlers) {
   const down = new Map<number, { x: number; y: number }>();
   let start = { x: 0, y: 0 };
-  let panning = false, pinched = false, mayPan = false;
+  /** What one pointer does: decided as it lands. */
+  let drag: 'rotate' | 'pan' | null = null;
+  let pinched = false, rightDrag = false;
+  /** The finger left over from a pinch turns nothing until it plainly means to. */
+  let settling = false;
+  let space = false, over = false;
   /** This gesture was not a tap, or was the second of a double one. */
   let moved = false;
   let last: { x: number; y: number; at: number } | null = null;
@@ -54,17 +59,15 @@ export function watchZoom(el: HTMLElement, on: ZoomHandlers) {
     const p = at(e);
     if (!down.size) {
       start = p;
-      panning = pinched = moved = false;
-      mayPan = e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey;
+      pinched = moved = settling = rightDrag = false;
+      drag = e.button === 2 || (e.button === 0 && space) ? 'pan' : e.button === 0 ? 'rotate' : null;
       second = !!last && e.timeStamp - last.at < DOUBLE_MS && Math.hypot(p.x - last.x, p.y - last.y) < DOUBLE_SLOP;
       if (second) clearTimeout(timer);
       else flush();
     }
     down.set(e.pointerId, p);
-    if (down.size === 2) {
-      pinched = moved = true;
-      on.pinch(true);
-    }
+    if (down.size === 2) pinched = moved = true;
+    on.grab();
   };
   const move = (e: PointerEvent) => {
     const was = down.get(e.pointerId);
@@ -79,16 +82,37 @@ export function watchZoom(el: HTMLElement, on: ZoomHandlers) {
       return;
     }
     down.set(e.pointerId, p);
-    if (!moved && Math.hypot(p.x - start.x, p.y - start.y) >= TAP_SLOP) {
+    const far = Math.hypot(p.x - start.x, p.y - start.y) >= TAP_SLOP;
+    if (settling) {
+      settling = !far;
+      return;
+    }
+    const first = !moved && far;
+    if (first) {
       moved = true;
-      panning = mayPan && on.canPan();
-      // all the way from where it was pressed, so the picture stays under the finger
-      if (panning) on.pan(p.x - start.x, p.y - start.y);
-    } else if (panning) on.pan(p.x - was.x, p.y - was.y);
+      rightDrag = e.buttons === 2;
+    }
+    // turning follows the very first pixel; the picture waits to be sure this is no tap
+    if (drag === 'rotate') on.rotate(p.x - was.x, p.y - was.y);
+    else if (drag === 'pan' && first) on.pan(p.x - start.x, p.y - start.y);
+    else if (drag === 'pan' && moved) on.pan(p.x - was.x, p.y - was.y);
   };
   const release = (e: PointerEvent) => {
-    if (!down.delete(e.pointerId) || down.size) return;
-    if (pinched) on.pinch(false);
+    if (!down.delete(e.pointerId)) return;
+    if (down.size) {
+      // from where the other finger is now, so nothing jumps
+      if (down.size === 1) {
+        start = [...down.values()][0];
+        drag = 'rotate';
+        settling = true;
+      }
+      return;
+    }
+    // the button that moved the picture should not then bring up a menu, wherever it was let go
+    if (rightDrag) {
+      window.addEventListener('contextmenu', noMenu, true);
+      setTimeout(() => window.removeEventListener('contextmenu', noMenu, true), 100);
+    }
     // the second press came to nothing, so the first tap stands
     if (second && (moved || e.type !== 'pointerup')) flush();
   };
@@ -125,9 +149,28 @@ export function watchZoom(el: HTMLElement, on: ZoomHandlers) {
     pinchScale = e.type === 'gesturestart' ? 1 : g.scale;
   };
 
-  const gone = () => { if (down.size && pinched) on.pinch(false); down.clear(); };
+  const gone = () => { down.clear(); space = false; };
+  const noMenu = (e: Event) => e.preventDefault();
+  // neither a selection of the page's text nor the middle button's scrolling starts from the view
+  const still = (e: Event) => e.preventDefault();
+  const enter = () => { over = true; };
+  const exit = () => { over = false; };
+  const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  const key = (e: KeyboardEvent) => {
+    if (e.code !== 'Space' || typing(e.target)) return;
+    space = e.type === 'keydown';
+    // over the view Space is for dragging: it neither scrolls nor presses whatever button was last used
+    if (over || down.size) e.preventDefault();
+  };
 
+  el.style.touchAction = 'none';
   el.addEventListener('pointerdown', press);
+  el.addEventListener('pointerenter', enter);
+  el.addEventListener('pointerleave', exit);
+  el.addEventListener('contextmenu', noMenu);
+  el.addEventListener('mousedown', still);
+  window.addEventListener('keydown', key);
+  window.addEventListener('keyup', key);
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', release);
   window.addEventListener('pointercancel', release);
@@ -138,6 +181,8 @@ export function watchZoom(el: HTMLElement, on: ZoomHandlers) {
   const unwatch = watchTaps(el, tapped);
 
   return {
+    /** A finger or button is on the view. */
+    get active() { return down.size > 0; },
     /** What a tap does: run once it is sure to be a single one, or not at all. */
     tap(run: () => void) {
       if (moved) return;
@@ -149,7 +194,14 @@ export function watchZoom(el: HTMLElement, on: ZoomHandlers) {
       unwatch();
       clearTimeout(timer);
       held = null;
+      el.style.touchAction = '';
       el.removeEventListener('pointerdown', press);
+      el.removeEventListener('pointerenter', enter);
+      el.removeEventListener('pointerleave', exit);
+      el.removeEventListener('contextmenu', noMenu);
+      el.removeEventListener('mousedown', still);
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('keyup', key);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', release);
       window.removeEventListener('pointercancel', release);
