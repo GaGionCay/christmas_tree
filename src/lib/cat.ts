@@ -1,7 +1,7 @@
 /** The cat's behaviour, apart from how it is drawn: the 3D scene and the flat view share it. */
 import type { MusicTheme } from '../services/audioEngine';
 import { createGame, SPOT, type Step } from './fetch';
-import { createTimers, petVisibility } from './pet';
+import { createTimers, petVisibility, type Act } from './pet';
 
 export { POKE_SECONDS, EXCITED_SECONDS } from './pet';
 
@@ -37,7 +37,7 @@ export function createCat() {
   const game = createGame(YARN, 'bat');
   let purr = false;
   /** Where its lap or its game has it, before any leap. */
-  const along = () => (game.active ? game.angle : clock.name === 'orbit_tree' && !cat.still ? cat.home + (clock.elapsed / ORBIT_SECONDS) * Math.PI * 2 : cat.home);
+  const along = () => (game.active ? game.angle : cat.act ? cat.act.angle : clock.name === 'orbit_tree' && !cat.still ? cat.home + (clock.elapsed / ORBIT_SECONDS) * Math.PI * 2 : cat.home);
   const past = () => (cat.hurdle === null ? Math.PI : Math.atan2(Math.sin(along() - cat.hurdle), Math.cos(along() - cat.hurdle)));
   const cat = {
     theme: 'noel' as MusicTheme,
@@ -47,6 +47,11 @@ export function createCat() {
     home: CAT_HOME,
     /** The angle of a dog that is staying put, to be leapt over; else nothing is in the way. */
     hurdle: null as number | null,
+    /** Set while it plays with the dog. */
+    act: null as Act<CatState> | null,
+    /** At home with nothing on, ready for a game. */
+    get atEase() { return !cat.act && !game.active && clock.excited === 0 && clock.poked === 0 && Math.abs(cat.angle - cat.home) < 1e-6; },
+    get excited() { return clock.excited > 0; },
     /** In the air over it, -1 taking off to 1 landing, or null. */
     get leap() { const d = past(); return Math.abs(d) < JUMP ? d / JUMP : null; },
     /** Beside that dog, where a tail trailing low would sweep into it. */
@@ -56,7 +61,8 @@ export function createCat() {
     get state(): CatState {
       if (cat.leap !== null) return 'pounce';
       const phase = game.phase;
-      if (phase) return phase === 'watch' ? 'sit' : phase === 'home' ? 'orbit_tree' : phase;
+      if (!phase && cat.act) return cat.act.state;
+      if (phase) return phase === 'watch' ? 'sit' : phase === 'home' || game.far ? 'orbit_tree' : phase;
       if (clock.excited > 0) return 'excited_look_up';
       const name = clock.name;
       return name === 'rest' ? restPose(cat.theme) : name === 'orbit_tree' && cat.still ? 'sit' : name;
@@ -71,7 +77,7 @@ export function createCat() {
     /** Seconds left of the answer to a tap. */
     get poked() { return clock.poked; },
     /** The way round it is going: a lap goes one way, a game either. */
-    get heading() { return game.active ? game.heading : 1; },
+    get heading() { return game.active ? game.heading : cat.act ? cat.act.heading : 1; },
     /** The yarn it has been thrown, while the game lasts. */
     game,
     get playing() { return game.active; },
@@ -88,7 +94,7 @@ export function createCat() {
     /** `dogBusy` keeps it from setting off round the tree through the dog's game. */
     advance(seconds: number, dogBusy = false) {
       game.advance(seconds);
-      clock.advance(seconds, game.active || (dogBusy && clock.name === 'sit' && clock.elapsed > 4));
+      clock.advance(seconds, game.active || !!cat.act || (dogBusy && clock.name === 'sit' && clock.elapsed > 4));
     },
     /** A new tree to look at. */
     excite: () => clock.excite(),

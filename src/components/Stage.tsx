@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, useEffect, useRef, useState, useSyncExternal
 import { catVisibility, createCat } from '../lib/cat';
 import { dogSays } from '../services/dogVoice';
 import { createDog, dogVisibility } from '../lib/dog';
+import { createPlay } from '../lib/play';
 import { catSays } from '../services/catVoice';
 import { musicThemeOf } from '../services/audioEngine';
 import { silhouetteOf } from '../lib/archetypes';
@@ -25,7 +26,7 @@ export const webglAvailable = (() => {
   return probeWebgl();
 })();
 
-export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope' | 'cat' | 'onCat' | 'dog' | 'onDog'>) {
+export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope' | 'cat' | 'onCat' | 'dog' | 'onDog' | 'play'>) {
   const { t, role, progress } = useStore();
   const [hover, setHover] = useState<Hover | null>(null);
   const [lost, setLost] = useState(false);
@@ -52,6 +53,9 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   useEffect(() => { if (!dogShown) hound.game.stop(); }, [hound, dogShown]);
   const yarnOut = useSyncExternalStore(brain.game.subscribe, () => brain.playing);
   const boneOut = useSyncExternalStore(hound.game.subscribe, () => hound.playing);
+  const [romp] = useState(createPlay);
+  // a game needs both of them
+  useEffect(() => { if (!catShown || !dogShown) romp.stop(brain, hound); }, [romp, brain, hound, catShown, dogShown]);
   const [bubble, setBubble] = useState<{ text: string; x?: number; y?: number } | null>(null);
   useEffect(() => {
     if (!bubble) return;
@@ -80,7 +84,7 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
     dogSays(sound);
     setBubble({ x, y, text: sound === 'woof' ? t('🐶 Woof woof! 💕', '🐶 Gâu gâu! 💕') : t('🐶 Hehe, more please! 🐾', '🐶 Hehe, thích quá! 🐾') });
   };
-  const full: SceneProps = { ...props, cat: catShown ? brain : undefined, onCat: petCat, dog: dogShown ? hound : undefined, onDog: petDog, openedGifts: progress.gifts ?? [], scope: `${role}:${props.tree.id}`, view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };
+  const full: SceneProps = { ...props, cat: catShown ? brain : undefined, onCat: petCat, dog: dogShown ? hound : undefined, onDog: petDog, play: romp, openedGifts: progress.gifts ?? [], scope: `${role}:${props.tree.id}`, view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };
   const flat = <TreeFlat {...full} />;
 
   const card = hover && tree.cards.find((c) => c.id === hover.id);
@@ -120,8 +124,9 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
         </Boundary>
       ) : flat}
       {webglAvailable && !lost && !view.openMode && (dogShown || catShown) && (
-        // between the two pets, just above the bar along the bottom
-        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(4.75rem+var(--sab))] z-[5] flex justify-center gap-2 short:bottom-[calc(0.75rem+var(--sab))]">
+        // between the two pets, just above the bar along the bottom; a phone has no room there between a
+        // running dog and its bone, so there they stand up the right-hand side, under the header
+        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(4.75rem+var(--sab))] z-[5] flex justify-center gap-2 short:bottom-[calc(0.75rem+var(--sab))] max-sm:bottom-auto max-sm:left-auto max-sm:right-[calc(0.5rem+var(--sar))] max-sm:top-36 max-sm:flex-col">
           {dogShown && (
             <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50" disabled={boneOut}
               onClick={() => hound.throwToy()} aria-label={t('Throw a bone', 'Ném xương')}>🦴 <span className="max-sm:sr-only">{t('Throw a bone', 'Ném xương')}</span></button>

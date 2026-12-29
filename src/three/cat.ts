@@ -255,7 +255,7 @@ export function buildCat() {
   group.scale.setScalar(CAT_SCALE);
 
   const now: Pose = { ...SIT };
-  let facing = 0, first = true;
+  let facing = 0, aloof = 0, first = true;
   /** `width` is how wide the lowest branches reach, for the wider trees; `size` shrinks it on phones. */
   const update = (brain: CatBrain, time: number, delta: number, still: boolean, width = 0, size = 1) => {
     group.scale.setScalar(CAT_SCALE * size);
@@ -264,23 +264,29 @@ export function buildCat() {
     for (const key of Object.keys(now) as (keyof Pose)[]) now[key] += ((key === 'tailLift' && brain.crowded ? Math.max(goal[key], 1.1) : goal[key]) - now[key]) * k;
     const t = still ? 0 : time;
     const creeping = state === 'stalk', walking = state === 'orbit_tree' || creeping;
+    const playing = brain.game?.active || !!brain.act;
     const batting = state === 'bat';
 
     const a = brain.angle;
-    const r = catRadius(a, width);
+    // it comes back in slowly, so that going home it is past the dog before it does
+    aloof += ((brain.act?.out ?? 0) - aloof) * (brain.act || still ? k : 1 - Math.exp(-1.2 * Math.max(delta, 0)));
+    const r = catRadius(a, width) + aloof;
     group.position.set(Math.sin(a) * r, THREE.MathUtils.lerp(0, SNOW_Y, THREE.MathUtils.smoothstep(r, DISC - 0.1, DISC + 0.15)), Math.cos(a) * r);
     // forwards along the path, up at the tree, or else half towards whoever is looking
     const along = Math.atan2(Math.cos(a), -Math.sin(a)) + (brain.heading < 0 ? Math.PI : 0);
     // batting, it turns a little to whoever is looking
-    const to = batting ? towardViewer(along, a)
+    const to = brain.act?.face !== undefined ? brain.act.face : batting ? towardViewer(along, a)
       : walking || state === 'pounce' ? along : state === 'excited_look_up' ? Math.atan2(-Math.sin(a), -Math.cos(a)) + 0.9 : -0.45;
     facing += Math.atan2(Math.sin(to - facing), Math.cos(to - facing)) * k;
     self.rotation.y = facing;
     stir.value = t;
     // over the dog it goes high and stays up; onto the yarn it only hops
     const over = brain.leap ?? null;
-    const leap = over !== null ? 1 - over ** 4 : state === 'pounce' ? Math.sin(Math.min(1, brain.game.t / 0.6) * Math.PI) : 0;
-    self.position.y = state === 'excited_look_up' ? Math.abs(Math.sin(t * 7)) * 0.07 : leap * (over !== null ? 0.72 : 0.3);
+    const hop = brain.act ? brain.act.lift : Math.sin(Math.min(1, (brain.game?.t ?? 0) / 0.6) * Math.PI);
+    const rise = over !== null ? 1 - over ** 4 : state === 'pounce' ? hop : 0;
+    // however high it goes, its legs stretch only so far
+    const leap = Math.min(1, rise);
+    self.position.y = state === 'excited_look_up' ? Math.abs(Math.sin(t * 7)) * 0.07 : rise * (over !== null ? 0.72 : 0.3);
 
     const breathe = 1 + Math.sin(t * (state === 'curled_sleep' ? 1.3 : 2.2)) * 0.03;
     body.position.y = now.y;

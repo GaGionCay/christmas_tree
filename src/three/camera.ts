@@ -18,13 +18,13 @@ export const BAR = 68;
 const STAR = new THREE.Vector3(0, 5.36, 0), PAWS = new THREE.Vector3(-1.5, -0.14, 3.15);
 
 /**
- * On a short, upright phone the pets' feet would lie behind that bar. There the picture is drawn a little
+ * On a short, upright phone or a near-square window the pets' feet would lie behind that bar. There the picture is drawn a little
  * smaller and slid up, by just enough, with the tree's star left where it was.
  */
 export function clearBar(camera: THREE.PerspectiveCamera, width: number, height: number, target: THREE.Vector3, homeY: number) {
   camera.zoom = 1;
   camera.clearViewOffset();
-  if (width / height >= 0.75) return camera.updateProjectionMatrix();
+  if (width / height >= 1.1) return camera.updateProjectionMatrix();
   // measured from home, so that turning the view never changes the framing
   const probe = new THREE.PerspectiveCamera(homeFov(width, height), width / height, 0.1, 100);
   probe.position.set(0, homeY, homeDistance(width, height));

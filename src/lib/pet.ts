@@ -2,6 +2,23 @@
 export const EXCITED_SECONDS = 4;
 export const POKE_SECONDS = 1.8;
 
+/** What a pet is made to do while the two play together, in place of its own routine. */
+export interface Act<S extends string> {
+  state: S;
+  angle: number;
+  /** The way round it looks: 1 or -1. */
+  heading: number;
+  /** How far off the snow, 0 to 1. */
+  lift: number;
+  /** How far into this part of the game. */
+  t: number;
+  run: boolean;
+  /** Further from the trunk than usual. */
+  out: number;
+  /** Turned this way, when the other pet is what it looks at. */
+  face?: number;
+}
+
 /** Steps through `[name, seconds]` pairs round and round, and counts down the answers to a tap or a new tree. */
 export function createTimers<S extends string>(routine: readonly (readonly [S, number])[]) {
   let step = 0, elapsed = 0, excited = 0, poked = 0;

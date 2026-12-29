@@ -24,6 +24,7 @@ const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.
 /** `act` names the step that is done with motion reduced too: everything else needs moving about. */
 export function createGame<N extends string>(plan: readonly Step<N>[], act: N) {
   // `past` is 1 when the pet plays from the far side of the toy, -1 from the near side
+  let far = false;
   let step = -1, t = 0, angle = 0, home = 0, spot = 0, dir = 1, past = -1, heading = 1, still = false;
   const listeners = new Set<() => void>();
   const changed = () => listeners.forEach((f) => f());
@@ -42,6 +43,8 @@ export function createGame<N extends string>(plan: readonly Step<N>[], act: N) {
     get dir() { return dir; },
     /** The way it is going, or last went. */
     get heading() { return heading; },
+    /** A long way still to go, too far to creep. */
+    get far() { return step >= 0 && far; },
     /** The toy is there until the pet turns for home. */
     get out() { return step >= 0 && plan[step].to !== 'home'; },
     /** Says no if one is already being played with. */
@@ -73,6 +76,7 @@ export function createGame<N extends string>(plan: readonly Step<N>[], act: N) {
       t += dt;
       const s = plan[step];
       let there = true;
+      far = false;
       if (s.to !== undefined && !still) {
         // never back past home to stand short of a toy that is close
         const goal = s.to === 'home' ? home : spot + past * dir * (past > 0 ? s.to : Math.min(s.to, Math.abs(spot - home)));
@@ -80,7 +84,9 @@ export function createGame<N extends string>(plan: readonly Step<N>[], act: N) {
         there = Math.abs(left) < 1e-3;
         if (!there && !blocked) {
           heading = Math.sign(left);
-          const stride = Math.min(Math.abs(left), (s.speed ?? 1) * dt);
+          // from the far side of the tree it hurries until it is near
+          far = s.to !== 'home' && Math.abs(left) > 1;
+          const stride = Math.min(Math.abs(left), (far ? 1.7 : s.speed ?? 1) * dt);
           angle += heading * stride;
           there = stride >= Math.abs(left) - 1e-3;
         }

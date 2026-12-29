@@ -18,7 +18,7 @@ import type { DogState } from '../lib/dog';
 
 const CAT_FACES: Record<CatState, string> = { sit: '🐈', orbit_tree: '🐈', groom_lick: '😽', face_wash: '😺', curled_sleep: '😴', warm_loaf_rest: '😌', excited_look_up: '😻', stalk: '🐈', pounce: '🐈', bat: '🐈' };
 
-const DOG_FACES: Record<DogState, string> = { sit: '🐕', pant: '🐶', walk: '🐕', sniff: '🐕', lie: '🐶', wiggle: '🥰', gnaw: '🐶', duck: '🐕' };
+const DOG_FACES: Record<DogState, string> = { sit: '🐕', pant: '🐶', walk: '🐕', sniff: '🐕', lie: '🐶', wiggle: '🥰', gnaw: '🐶', duck: '🐕', roll: '🐶' };
 
 /** Fallback for browsers without WebGL: same card positions, projected flat. */
 export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopper, onGift, onSky, onDrag, cat, onCat, dog, onDog }: SceneProps) {

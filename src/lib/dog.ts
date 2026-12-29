@@ -1,8 +1,8 @@
 /** The corgi's behaviour, apart from how it is drawn, and how it keeps out of the cat's way. */
 import { createGame, SPOT, type Step } from './fetch';
-import { createTimers, petVisibility } from './pet';
+import { createTimers, petVisibility, type Act } from './pet';
 
-export type DogState = 'sit' | 'pant' | 'walk' | 'sniff' | 'lie' | 'wiggle' | 'gnaw' | 'duck';
+export type DogState = 'sit' | 'pant' | 'walk' | 'sniff' | 'lie' | 'wiggle' | 'gnaw' | 'duck' | 'roll';
 
 /** Where it rests, as an angle round the trunk (0 is the front): to the left, across from the cat. */
 export const DOG_HOME = -1.35;
@@ -23,7 +23,7 @@ const BONE: Step<'watch' | 'run' | 'pickup' | 'gnaw' | 'home'>[] = [
 ];
 
 /** Where the cat is, as far as the dog cares. */
-export interface Passer { angle: number; home: number; playing?: boolean; near?: boolean }
+export interface Passer { angle: number; home: number; playing?: boolean; near?: boolean; act?: unknown }
 
 export function createDog() {
   const clock = createTimers(ROUTINE);
@@ -34,12 +34,18 @@ export function createDog() {
     still: false,
     /** On a phone there is nowhere to step aside to without leaving the screen: it ducks, and the cat leaps. */
     holdsGround: false,
+    /** Set while it plays with the cat. */
+    act: null as Act<DogState> | null,
+    /** At home with nothing on, ready for a game. */
+    get atEase() { return !dog.act && !game.active && aside === 0 && clock.excited === 0 && clock.poked === 0 && ['sit', 'pant', 'sniff', 'lie'].includes(clock.name); },
+    get excited() { return clock.excited > 0; },
     home: DOG_HOME,
     /** How far along the path its little walk takes it, towards the front. */
     range: 0.5,
     get state(): DogState {
       if (ducking) return 'duck';
       const phase = game.phase;
+      if (!phase && dog.act) return dog.act.state;
       if (phase) {
         if (stepping) return 'walk';
         if (aside > 0) return 'sit';
@@ -54,11 +60,12 @@ export function createDog() {
     },
     get angle() {
       if (game.active) return game.angle;
+      if (dog.act) return dog.act.angle;
       if (clock.name !== 'walk' || dog.still) return dog.home;
       return dog.home + Math.sin((clock.elapsed / ROUTINE[2][1]) * Math.PI) * dog.range;
     },
     /** On its walk: 1 going out from home, -1 coming back. */
-    get heading() { return game.active ? game.heading : clock.elapsed < ROUTINE[2][1] / 2 ? 1 : -1; },
+    get heading() { return game.active ? game.heading : dog.act ? dog.act.heading : clock.elapsed < ROUTINE[2][1] / 2 ? 1 : -1; },
     /** 0 in its place, 1 right out of the cat's way. */
     get aside() { return aside; },
     /** 1 while stepping out, -1 while coming back, else 0. */
@@ -80,14 +87,14 @@ export function createDog() {
     advance(seconds: number, cat?: Passer) {
       const dt = Math.min(Math.max(seconds, 0), 0.25);
       // a cat playing on its own side is no bother, however near the front that is
-      const lapping = !!cat && Math.abs(cat.angle - cat.home) > 1e-6 && !(cat.playing && Math.sin(cat.angle) > 0.15);
+      const lapping = !!cat && !cat.act && !dog.act && Math.abs(cat.angle - cat.home) > 1e-6 && !(cat.playing && Math.sin(cat.angle) > 0.15);
       const gap = cat ? Math.atan2(Math.sin(cat.angle - dog.angle), Math.cos(cat.angle - dog.angle)) : Math.PI;
-      ducking = dog.holdsGround && !!cat?.near;
+      ducking = dog.holdsGround && !!cat?.near && !cat.act && !dog.act;
       const goal = !dog.holdsGround && lapping && Math.abs(gap) < MAKE_WAY ? 1 : 0;
       stepping = Math.sign(goal - aside);
       if (stepping) aside = Math.min(1, Math.max(0, aside + (stepping * dt) / STEP_SECONDS));
       game.advance(seconds, aside > 0 || ducking);
-      clock.advance(seconds, aside > 0 || ducking || game.active);
+      clock.advance(seconds, aside > 0 || ducking || game.active || !!dog.act);
     },
     excite: () => clock.excite(),
     /** A tap: says which sound it makes, by turns. */

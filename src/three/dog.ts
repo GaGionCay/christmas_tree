@@ -34,6 +34,8 @@ export const DOG_POSES: Record<DogState, Pose> = {
   wiggle: { ...STAND, headY: 0.66, nod: -0.2, tongue: 1 },
   // flat, ears and all, while the cat goes over
   duck: { ...STAND, y: 0.19, rumpY: 0.19, chestY: 0.19, headY: 0.31, headZ: 0.43, nod: 0.2, front: 1, hind: 1 },
+  // over on its back, legs tucked
+  roll: { ...STAND, y: 0.22, rumpY: 0.22, chestY: 0.22, headY: 0.42, headZ: 0.36, front: 0.35, hind: 0.95, tongue: 1, out: 0.08 },
   // lying, head down over what is between its paws
   gnaw: { ...STAND, y: 0.21, rumpY: 0.21, chestY: 0.21, headY: 0.38, headZ: 0.4, nod: 0.3, front: 1, hind: 1, out: 0.12 },
 };
@@ -246,7 +248,7 @@ export function buildDog(thin = false) {
   group.scale.setScalar(DOG_SCALE);
 
   const now: Pose = { ...SIT };
-  let facing = 0.45, first = true;
+  let facing = 0.45, rolled = 0, aloof = 0, first = true;
   /** `width` is how wide the lowest branches reach; `size` shrinks it on phones. */
   const update = (brain: DogBrain, time: number, delta: number, still: boolean, theme: 'noel' | 'tet' = 'noel', width = 0, size = 1) => {
     group.scale.setScalar(DOG_SCALE * size);
@@ -256,20 +258,22 @@ export function buildDog(thin = false) {
     const t = still ? 0 : time;
     const walking = state === 'walk';
     // after a bone it runs; home again, it trots
-    const running = walking && brain.game?.phase === 'run', playing = !!brain.game?.active;
+    const running = walking && (brain.game?.phase === 'run' || !!brain.act?.run), playing = !!brain.game?.active;
 
     const aside = smooth(brain.aside, 0, 1);
     // on a phone it steps less far towards the viewer and more round to the side, to stay above the bar
     const a = brain.angle - (size < 1 ? 0.14 * aside : 0);
-    const r = dogRadius(a, width) + now.out + aside * ASIDE * size;
+    aloof += ((brain.act?.out ?? 0) - aloof) * k;
+    const r = dogRadius(a, width) + now.out + aloof + aside * ASIDE * size;
     group.position.set(Math.sin(a) * r, THREE.MathUtils.lerp(0, SNOW_Y, smooth(r, DISC - 0.1, DISC + 0.15)), Math.cos(a) * r);
     // out of or back into the path, along it, or else half towards whoever is looking
     const along = Math.atan2(Math.cos(a), -Math.sin(a)) + (brain.heading > 0 ? 0 : Math.PI);
     // busy with the bone, it lies along the path, turned a little to whoever is looking
     const busy = playing && (state === 'sniff' || state === 'gnaw');
     const to = brain.stepping ? a + (brain.stepping > 0 ? 0 : Math.PI) : walking ? along
-      : busy ? towardViewer(along, a) : 0.45;
+      : brain.act?.face !== undefined ? brain.act.face : busy || brain.act ? towardViewer(along, a) : 0.45;
     facing += Math.atan2(Math.sin(to - facing), Math.cos(to - facing)) * k;
+    self.rotation.order = 'YXZ';
     self.rotation.y = facing;
     stir.value = t;
     rim.set(CAT_RIM[theme]);
@@ -281,12 +285,20 @@ export function buildDog(thin = false) {
     const chew = state === 'gnaw' ? Math.sin(t * 11) : 0;
     const panting = now.tongue * Math.sin(t * 11);
     const breathe = 1 + Math.sin(t * (state === 'lie' ? 1.6 : 2.4)) * 0.022 + panting * 0.012;
-    self.position.y = state === 'wiggle' ? Math.abs(Math.sin(t * 6.5)) * 0.035 : 0;
+    // over and back: onto its back, a moment with its paws in the air, then on round
+    const u = state === 'roll' ? brain.act!.t : 0;
+    const goalRoll = state === 'roll' ? Math.PI * (smooth(u, 0.08, 0.36) + smooth(u, 0.64, 0.92)) : rolled > Math.PI ? Math.PI * 2 : 0;
+    rolled = state === 'roll' ? goalRoll : rolled + (goalRoll - rolled) * k;
+    if (state !== 'roll' && Math.abs(rolled - Math.PI * 2) < 0.02) rolled = 0;
+    // about the middle of its body, not its feet
+    self.rotation.z = rolled;
+    const middle = 0.24, lift = (state === 'wiggle' ? Math.abs(Math.sin(t * 6.5)) * 0.035 : 0) + (1 - Math.cos(rolled)) * 0.1;
+    self.position.set(Math.cos(facing) * middle * Math.sin(rolled), lift + middle * (1 - Math.cos(rolled)), -Math.sin(facing) * middle * Math.sin(rolled));
 
     // breathing swells it about its own middle
     torso.scale.set(1, breathe, 1);
     torso.position.y = now.y * (1 - breathe) + bob;
-    const shape = state === 'sit' || state === 'pant' ? 0 : state === 'lie' || state === 'gnaw' || state === 'duck' ? 1 : state === 'sniff' ? 2 : -1;
+    const shape = state === 'sit' || state === 'pant' ? 0 : state === 'lie' || state === 'gnaw' || state === 'duck' || state === 'roll' ? 1 : state === 'sniff' ? 2 : -1;
     torso.children.forEach((child) => {
       const morph = (child as THREE.Mesh).morphTargetInfluences!;
       for (let i = 0; i < 3; i++) morph[i] += ((i === shape ? 1 : 0) - morph[i]) * k;

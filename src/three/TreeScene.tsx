@@ -20,6 +20,7 @@ import { buildBackdrop } from './backdrop';
 import { buildCat } from './cat';
 import type { CatBrain } from '../lib/cat';
 import { PHONE_SPOT, SPOT } from '../lib/fetch';
+import { MID, PHONE, wideStage, type Play } from '../lib/play';
 import { buildToys } from './toys';
 import { buildDog } from './dog';
 import type { DogBrain } from '../lib/dog';
@@ -52,6 +53,7 @@ export interface SceneProps {
   onCat?: (x: number, y: number) => void;
   /** The corgi, the same way. */
   dog?: DogBrain;
+  play?: Play;
   onDog?: (x: number, y: number) => void;
 }
 
@@ -236,12 +238,15 @@ function Content(props: SceneProps) {
     const shaped = size.width / size.height, narrow = shaped < 0.75;
     const petSize = narrow ? 0.8 : 1;
     const width = radiusAt(shape, 0);
+    // the two play together now and then, when both are there and have nothing on
+    if (props.cat && props.dog) props.play?.advance(delta, props.cat, props.dog, narrow ? PHONE : shaped < 1.1 ? MID : wideStage(shaped), !stillMotion);
     if (props.cat) {
       props.cat.still = stillMotion;
       props.cat.home = narrow ? 0.58 : shaped < 1.1 ? 1 : 1.55;
       props.cat.throwTo = narrow ? PHONE_SPOT : SPOT;
       props.cat.advance(delta, props.dog?.playing);
-      props.cat.hurdle = narrow && props.dog ? props.dog.angle : null;
+      // after a toy, too, it goes over a dog that lies between rather than through it
+      props.cat.hurdle = props.dog && !props.cat.act && (narrow || props.cat.playing) ? props.dog.angle : null;
       cat.update(props.cat, time, delta, stillMotion, width, petSize);
     }
     if (props.dog) {
