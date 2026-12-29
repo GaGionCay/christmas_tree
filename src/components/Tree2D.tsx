@@ -21,7 +21,7 @@ const CAT_FACES: Record<CatState, string> = { sit: '🐈', orbit_tree: '🐈', g
 const DOG_FACES: Record<DogState, string> = { sit: '🐕', pant: '🐶', walk: '🐕', sniff: '🐕', lie: '🐶', wiggle: '🥰', gnaw: '🐶', duck: '🐕', roll: '🐶' };
 
 /** Fallback for browsers without WebGL: same card positions, projected flat. */
-export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopper, onGift, onSky, onDrag, cat, onCat, dog, onDog }: SceneProps) {
+export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopper, onGift, onSky, onDrag, onHover, cat, onCat, dog, onDog }: SceneProps) {
   const { t, lang, role, progress } = useStore();
   const W = 500, H = 620;
   const px = (x: number) => W / 2 + x * 100;
@@ -42,13 +42,19 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
     return () => clearInterval(clock);
   }, [cat, dog]);
   /** An emoji pet at the foot of the drawing; a tap reports where it is, for the speech bubble. */
-  const flatPet = (label: string, face: string, left: string, data: Record<string, string>, tap?: (x: number, y: number) => void) => (
+  const flatPet = (label: string, face: string, left: string, data: Record<string, string>, tap?: (x: number, y: number) => void, named?: 'cat') => (
     <button type="button" aria-label={label} {...data}
       onClick={(e) => {
         const box = root.current!.getBoundingClientRect(), at = e.currentTarget.getBoundingClientRect();
         tap?.(at.left + at.width / 2 - box.left, at.top - box.top + 40);
         tick((n) => n + 1);
       }}
+      onPointerEnter={(e) => {
+        if (!named || e.pointerType === 'touch') return;
+        const box = root.current!.getBoundingClientRect(), at = e.currentTarget.getBoundingClientRect();
+        onHover({ id: named, x: at.left + at.width / 2 - box.left, y: at.top - box.top + 10 });
+      }}
+      onPointerLeave={() => named && onHover(null)}
       className="absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center text-3xl"
       style={{ left, top: `${(py(0.28) / H) * 100}%` }}>
       <span aria-hidden>{face}</span>
@@ -134,7 +140,7 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
             </button>
           );
         })}
-        {cat && flatPet(t('Pet the cat', 'Vuốt mèo'), CAT_FACES[cat.state], '92%', { 'data-cat': cat.state }, onCat)}
+        {cat && flatPet(t('Pet the cat', 'Vuốt Nhím'), CAT_FACES[cat.state], '92%', { 'data-cat': cat.state }, onCat, 'cat')}
         {dog && flatPet(t('Fuss the corgi', 'Vỗ về cún'), DOG_FACES[dog.state], '8%', { 'data-dog': dog.state }, onDog)}
         {tree.cards.map((c) => {
           const [x, y] = pointOnTree(shape, held?.id === c.id ? held.pos : c.pos);

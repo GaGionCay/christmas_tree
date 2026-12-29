@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { catVisibility, createCat } from '../lib/cat';
+import { catVisibility, CAT_NAME, createCat } from '../lib/cat';
 import { dogSays } from '../services/dogVoice';
 import { createDog, dogVisibility } from '../lib/dog';
 import { createPlay } from '../lib/play';
@@ -57,8 +57,8 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   // a game needs both of them
   useEffect(() => { if (!catShown || !dogShown) romp.stop(brain, hound); }, [romp, brain, hound, catShown, dogShown]);
   const [bubble, setBubble] = useState<{ text: string; x?: number; y?: number; who?: 'cat' | 'dog' } | null>(null);
-  // the 3D view moves a pet's bubble along with it
-  const follow = useRef<{ who: 'cat' | 'dog'; el: HTMLElement } | null>(null);
+  // the 3D view moves what is said over a pet, and the cat's name, along with it
+  const follow = useRef<Partial<Record<'cat' | 'dog', HTMLElement | null>>>({});
   useEffect(() => {
     if (!bubble) return;
     const gone = setTimeout(() => setBubble(null), 2600);
@@ -73,13 +73,13 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
     brain.excite();
     hound.excite();
     // one of them speaks for both
-    if (catVisibility.get()) setBubble({ text: t('🐱 Ooh, a new tree! ✨', '🐱 Ôi, cây mới kìa! ✨') });
+    if (catVisibility.get()) setBubble({ text: t('🐱 Ooh, a new tree! ✨', '🐱 Ôi, cây mới kìa! Nhím thích quá! ✨') });
     else if (dogVisibility.get()) setBubble({ text: t('🐶 Woof, a new tree! ✨', '🐶 Gâu, cây mới kìa! ✨') });
   }, [look]); // eslint-disable-line react-hooks/exhaustive-deps
   const petCat = (x: number, y: number) => {
     const sound = brain.poke();
     catSays(sound);
-    setBubble({ x, y, who: 'cat', text: sound === 'meow' ? t('🐱 Meow meow! 💕', '🐱 Meo meo! 💕') : t('🐱 Purr, purr… 💤', '🐱 Gru gru… 💤') });
+    setBubble({ x, y, who: 'cat', text: sound === 'meow' ? t('🐱 Meow meow! 💕', '🐱 Meo meo! Nhím đây! 💕') : t('🐱 Purr, purr… 💤', '🐱 Gru gru… Nhím thích lắm 💤') });
   };
   const petDog = (x: number, y: number) => {
     const sound = hound.poke();
@@ -105,7 +105,7 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
     const msg = card.message.length > 60 ? `${card.message.slice(0, 60)}…` : card.message || card.title;
     tip = `${t('From', 'Từ')} ${card.from || '♥'}: '${msg}'`;
   } else if (hover?.id === 'cat') {
-    tip = t('Tap to pet the cat 🐾', 'Chạm để vuốt mèo 🐾');
+    tip = t('Tap to pet the cat 🐾', 'Chạm để vuốt Nhím 🐾');
   } else if (hover?.id === 'dog') {
     tip = t('Tap to fuss the corgi 🐾', 'Chạm để vỗ về cún 🐾');
   } else if (hover?.id === 'topper') {
@@ -135,17 +135,26 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
           )}
           {catShown && (
             <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50" disabled={yarnOut}
-              onClick={() => brain.throwToy()} aria-label={t('Throw yarn', 'Ném cuộn len')}>🧶 <span className="max-sm:sr-only">{t('Throw yarn', 'Ném cuộn len')}</span></button>
+              onClick={() => brain.throwToy()} aria-label={t('Throw yarn', 'Ném cuộn len cho Nhím')}>🧶 <span className="max-sm:sr-only">{t('Throw yarn', 'Ném cuộn len cho Nhím')}</span></button>
           )}
         </div>
       )}
-      {bubble && (
-        <div role="status" ref={(el) => { follow.current = el && bubble.who ? { who: bubble.who, el } : null; }} className="glass pop pointer-events-none absolute z-20 w-max max-w-64 -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
+      {catShown && (bubble?.who === 'cat' || hover?.id === 'cat') && (
+        // one stack, so that what is said or hinted stays above the name and never over it
+        <div ref={(el) => { follow.current.cat = el; }} className="pointer-events-none absolute z-20 flex w-max -translate-x-1/2 -translate-y-full flex-col items-center gap-1"
+          style={bubble?.who === 'cat' ? { left: bubble.x, top: bubble.y! - 40 } : { left: hover!.x, top: hover!.y - 10 }}>
+          {bubble?.who === 'cat' ? <div role="status" className="glass pop max-w-64 rounded-xl px-3 py-2 text-xs">{bubble.text}</div>
+            : !bubble && <div role="tooltip" className="glass max-w-64 rounded-xl px-3 py-2 text-xs">{tip}</div>}
+          <span data-testid="cat-name" className="glass rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">{CAT_NAME}</span>
+        </div>
+      )}
+      {bubble && bubble.who !== 'cat' && (
+        <div role="status" ref={(el) => { if (bubble.who) follow.current[bubble.who] = el; }} className="glass pop pointer-events-none absolute z-20 w-max max-w-64 -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
           style={bubble.x === undefined ? { left: '50%', top: '32%' } : { left: bubble.x, top: bubble.y! - 40 }}>
           {bubble.text}
         </div>
       )}
-      {hover && tip && !(bubble && (hover.id === 'cat' || hover.id === 'dog')) && (
+      {hover && tip && hover.id !== 'cat' && !(bubble && hover.id === 'dog') && (
         <div role="tooltip" className="glass pointer-events-none absolute z-20 max-w-64 -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
           style={{ left: hover.x, top: hover.y - 14 }}>
           {tip}

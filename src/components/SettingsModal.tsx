@@ -19,7 +19,7 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
           <AudioPanel />
         </section>
         <section className="space-y-3 border-t border-white/10 pt-4">
-          <Toggle label={t('Cat by the tree 🐈', 'Mèo cạnh cây 🐈')} checked={cat} onChange={(v) => catVisibility.set(v)} />
+          <Toggle label={t('Cat by the tree 🐈', 'Nhím cạnh cây 🐈')} checked={cat} onChange={(v) => catVisibility.set(v)} />
           <Toggle label={t('Corgi by the tree 🐕', 'Chó cạnh cây 🐕')} checked={dog} onChange={(v) => dogVisibility.set(v)} />
         </section>
         <section aria-labelledby="settings-backup" className="space-y-3 border-t border-white/10 pt-4">

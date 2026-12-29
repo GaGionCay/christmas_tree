@@ -10,6 +10,8 @@ export type CatState = 'sit' | 'orbit_tree' | 'groom_lick' | 'face_wash' | 'curl
 /** Where it sits, as an angle round the trunk (0 is the front): to the right, clear of the boxes. */
 export const CAT_HOME = 1.7;
 const ORBIT_SECONDS = 20;
+/** What the cat is called. */
+export const CAT_NAME = 'Nhím';
 
 /**
  * Where the dog will not move, the cat goes over it. Within `JUMP` radians of it, as the lap counts them, it

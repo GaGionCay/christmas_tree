@@ -43,6 +43,15 @@ const selectedTab = () => workspaceTabs().getByRole('tab', { selected: true }).t
 const greeting = () => screen.queryByRole('dialog', { name: /Bạn nhận được một cây thông Noel/ });
 const linkTo = async (tree: Tree) => `#tree=${(await encodeTree(tree)).data}`;
 const gift = (): Tree => ({ ...seedTree('vi'), id: 'gift', fromName: 'Anh', note: 'Giáng sinh vui nha' });
+/**
+ * “Mở cây” on a gift's greeting. The app settles the new tab just after the greeting shows: a person cannot
+ * beat that, but a test can, and would have Open Cards switched off again under its click.
+ */
+const openGift = async (name: string | RegExp = 'Mở cây') => {
+  const button = await screen.findByRole('button', { name });
+  await act(async () => {});
+  fireEvent.click(button);
+};
 /** Opens the card form the only way there is: Edit Cards → Cards on Tree. */
 const addCard = (type = '+ 💌 Lời chúc') => {
   fireEvent.click(screen.getByRole('button', { name: 'Sửa thiệp' }));
@@ -122,7 +131,7 @@ describe('the welcome guide', () => {
     await firstVisit(await linkTo(gift()));
     await waitFor(() => expect(greeting()).toBeTruthy());
     expect(guide()).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Mở cây' }));
+    await openGift();
     expect(guide()).toBeTruthy();
     // one Esc puts the guide away and leaves Open Cards as it was
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -133,8 +142,8 @@ describe('the welcome guide', () => {
   it('tells only of what is there', () => {
     const words = (on: Parameters<typeof guideSteps>[0]) => guideSteps(on).map(([, w]) => w);
     expect(words({ three: true, cat: true, dog: true, boxes: 'hộp quà' })).toEqual([
-      'Kéo để xoay cây 360 độ', 'Lăn chuột hoặc chụm hai ngón để phóng to', 'Chạm vào mèo và chó để vuốt ve',
-      '"Ném xương" cho chó, "Ném cuộn len" cho mèo', 'Chạm vào thiệp và hộp quà để mở',
+      'Kéo để xoay cây 360 độ', 'Lăn chuột hoặc chụm hai ngón để phóng to', 'Chạm vào Nhím và chó để vuốt ve',
+      '"Ném xương" cho chó, "Ném cuộn len" cho Nhím', 'Chạm vào thiệp và hộp quà để mở',
     ]);
     expect(words({ three: false, cat: false, dog: false })).toEqual(['Chạm vào thiệp trên cây để đọc lời chúc']);
     expect(words({ three: true, cat: false, dog: true })).toContain('"Ném xương" cho chó');
@@ -150,7 +159,7 @@ describe('shared link visit', () => {
     expect(screen.queryByRole('button', { name: /Trang trí cây|Sửa thiệp|Gửi lời chúc|Chia sẻ|Tạo ảnh 3D/ })).toBeNull();
     expect(location.hash).toBe('');
     expect(audioEngine.getSnapshot().playing).toBe(false);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Mở cây' })); });
+    await openGift();
     expect(greeting()).toBeNull();
     expect(audioEngine.getSnapshot().playing).toBe(true);
     expect(screen.getByText('Đã mở 0 / 9 thiệp')).toBeTruthy();
@@ -843,7 +852,7 @@ describe('card photos for the recipient', () => {
   const withPhoto = (image: string): Tree => ({ ...gift(), cards: [{ ...gift().cards[0], shape: 'star', image }] });
   const openCard = async (tree: Tree) => {
     await visit(await linkTo(tree));
-    fireEvent.click(await screen.findByRole('button', { name: 'Mở cây' }));
+    await openGift();
     fireEvent.click(document.querySelector('button[data-state]')!);
     return within(screen.getByRole('dialog', { name: tree.cards[0].title }));
   };
@@ -919,7 +928,7 @@ describe('reading cards', () => {
   const close = () => fireEvent.keyDown(document.body, { key: 'Escape' });
   const arrive = async () => {
     await visit(await linkTo(small()));
-    fireEvent.click(await screen.findByRole('button', { name: 'Mở cây' }));
+    await openGift();
   };
   const noStepping = () => expect(screen.queryByRole('button', { name: /Thiệp trước|Thiệp sau|Trước|Sau →/ })).toBeNull();
 
@@ -1290,7 +1299,7 @@ describe('gift boxes under the tree', () => {
   it('opens a box with its surprise, remembers it apart from the cards, and apart from My Tree', async () => {
     await treeStorage.saveDraft(boxed({ ...seedTree('vi'), id: 'gift' }), 'mine');
     await visit(await linkTo(boxed({ ...gift(), gifts: [{ slot: 0, surprise: 'sparkle', label: 'Phiếu trà sữa', note: 'Tối thứ bảy nha' }] })));
-    fireEvent.click(await screen.findByRole('button', { name: /Mở cây/ }));
+    await openGift(/Mở cây/);
 
     open(1);
     expect(reveal().querySelector('[data-surprise]')!.getAttribute('data-surprise')).toBe('sparkle');
@@ -1919,12 +1928,30 @@ describe('a prompt for another theme, and the cat', () => {
 
   it('has a cat to pet, which can be put away in the settings', async () => {
     await visit();
-    fireEvent.click(screen.getByRole('button', { name: 'Vuốt mèo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Vuốt Nhím' }));
     expect(screen.getByText(/Meo meo/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Cài đặt/ }));
-    fireEvent.click(screen.getByLabelText(/Mèo cạnh cây/));
-    expect(screen.queryByRole('button', { name: 'Vuốt mèo' })).toBeNull();
-    fireEvent.click(screen.getByLabelText(/Mèo cạnh cây/));
+    fireEvent.click(screen.getByLabelText(/Nhím cạnh cây/));
+    expect(screen.queryByRole('button', { name: 'Vuốt Nhím' })).toBeNull();
+    fireEvent.click(screen.getByLabelText(/Nhím cạnh cây/));
+  });
+
+  it('names the cat above its head on a tap or a hover, and never the corgi', async () => {
+    await visit();
+    const name = () => screen.queryByTestId('cat-name');
+    const cat = screen.getByRole('button', { name: 'Vuốt Nhím' });
+    expect(name()).toBeNull();
+    fireEvent.pointerEnter(cat, { pointerType: 'mouse' });
+    expect(name()!.textContent).toBe('Nhím');
+    // the hint sits in the same stack, above the name
+    expect(screen.getByRole('tooltip').nextElementSibling).toBe(name());
+    expect(screen.getByRole('tooltip').textContent).toBe('Chạm để vuốt Nhím 🐾');
+    fireEvent.pointerLeave(cat);
+    expect(name()).toBeNull();
+    fireEvent.click(cat);
+    expect(screen.getByText(/Meo meo! Nhím đây/).nextElementSibling).toBe(name());
+    fireEvent.click(screen.getByRole('button', { name: 'Vỗ về cún' }));
+    expect(name()).toBeNull();
   });
 
   it('has a corgi too: a tap on one pet never answers for the other, and each has its own switch', async () => {
@@ -1932,7 +1959,7 @@ describe('a prompt for another theme, and the cat', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Vỗ về cún' }));
     expect(screen.getByText(/Gâu gâu/)).toBeTruthy();
     expect(screen.queryByText(/Meo meo/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Vuốt mèo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Vuốt Nhím' }));
     expect(screen.getByText(/Meo meo/)).toBeTruthy();
     expect(screen.queryByText(/Gâu gâu/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Cài đặt/ }));
@@ -1940,7 +1967,7 @@ describe('a prompt for another theme, and the cat', () => {
     expect(screen.queryByRole('button', { name: /Ném xương|Ném cuộn len/ })).toBeNull();
     fireEvent.click(screen.getByLabelText(/Chó cạnh cây/));
     expect(screen.queryByRole('button', { name: 'Vỗ về cún' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Vuốt mèo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Vuốt Nhím' })).toBeTruthy();
     fireEvent.click(screen.getByLabelText(/Chó cạnh cây/));
   });
 });

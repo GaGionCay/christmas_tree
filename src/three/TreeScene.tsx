@@ -59,7 +59,7 @@ export interface SceneProps {
   play?: Play;
   onDog?: (x: number, y: number) => void;
   /** The speech bubble that stays over a pet's head, wherever the view takes it. */
-  follow?: { current: { who: 'cat' | 'dog'; el: HTMLElement } | null };
+  follow?: { current: Partial<Record<'cat' | 'dog', HTMLElement | null>> };
 }
 
 const HOME_Y = 3.7;
@@ -294,8 +294,8 @@ function Content(props: SceneProps) {
   useEffect(() => () => prints.dispose(), [prints]);
   // another theme, another ground: nothing is carried over
   useEffect(() => prints.clear(), [prints, tree.occasion]);
-  /** The pet under the mouse. */
-  const overPet = useRef<'cat' | 'dog' | null>(null);
+  /** The pet under the mouse, and where its head was when the mouse last moved over it. */
+  const overPet = useRef<{ id: 'cat' | 'dog'; x: number; y: number } | null>(null);
   useEffect(() => () => dispose(cat.group), [cat]);
   useEffect(() => () => dispose(dog.group), [dog]);
   // zoomed in on a pet, the view turns about its middle
@@ -366,7 +366,10 @@ function Content(props: SceneProps) {
     lights.update(time, view.openMode ? 0.3 : 1);
     hanging.update(time, view);
     // the pointer has not moved, but a pet has walked off from under it
-    const walkedOff = (overPet.current === 'cat' && props.cat?.state === 'orbit_tree') || (overPet.current === 'dog' && props.dog?.state === 'walk');
+    const over = overPet.current;
+    // the cat's name goes with it, so it is let go only once it is well away
+    const walkedOff = (over?.id === 'cat' && props.cat?.state === 'orbit_tree' && Math.hypot(...overHead(cat).map((v, i) => v - [over.x, over.y][i])) > 60)
+      || (over?.id === 'dog' && props.dog?.state === 'walk');
     if (walkedOff) { overPet.current = null; leave(); }
     // upright screens show little to either side: there the pets are smaller, and rest in the front corners
     const shaped = size.width / size.height, narrow = shaped < 0.75;
@@ -399,15 +402,16 @@ function Content(props: SceneProps) {
       topper.rotation.y = Math.sin(time) * 0.35;
       topper.scale.setScalar(1 + Math.sin(time * 2.5) * 0.06);
     }
-    const bubble = props.follow?.current;
-    if (bubble) {
+    for (const who of ['cat', 'dog'] as const) {
+      const bubble = props.follow?.current[who];
+      if (!bubble) continue;
       camera.updateMatrixWorld();
-      const model = bubble.who === 'cat' ? cat : dog, [x, y] = overHead(model);
+      const model = who === 'cat' ? cat : dog, [x, y] = overHead(model);
       // a pet the view has left behind takes its bubble with it, not pinned to the edge
       const head = model.above(new THREE.Vector3()).project(camera);
-      bubble.el.style.visibility = Math.abs(head.x) > 1.05 || Math.abs(head.y) > 1.15 ? 'hidden' : '';
-      bubble.el.style.left = `${x}px`;
-      bubble.el.style.top = `${y - 10}px`;
+      bubble.style.visibility = Math.abs(head.x) > 1.05 || Math.abs(head.y) > 1.15 ? 'hidden' : '';
+      bubble.style.left = `${x}px`;
+      bubble.style.top = `${y - 10}px`;
     }
     composer.render(delta);
   }, 1);
@@ -508,9 +512,9 @@ function Content(props: SceneProps) {
         if (onlyTheBox(e)) return;
         e.stopPropagation();
         if (e.nativeEvent.pointerType === 'touch' || dragged.current) return;
-        overPet.current = id;
         gl.domElement.style.cursor = 'pointer';
         const [x, y] = overHead(model);
+        overPet.current = { id, x, y };
         props.onHover({ id, x, y });
       },
       onPointerOut: () => { overPet.current = null; leave(); },

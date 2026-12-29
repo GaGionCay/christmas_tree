@@ -1,4 +1,5 @@
 /** The welcome guide: whether this visitor has had it, and what it may tell them to do. */
+import { CAT_NAME } from './cat';
 
 const KEY = 'merryconnect.v1.guide';
 
@@ -17,8 +18,8 @@ export interface OnStage {
 
 /** Only what the tree in front of them really answers to, as [icon, words]. */
 export function guideSteps({ three, cat, dog, boxes }: OnStage): [string, string][] {
-  const pets = [cat && 'mèo', dog && 'chó'].filter(Boolean).join(' và ');
-  const throws = [dog && '"Ném xương" cho chó', cat && '"Ném cuộn len" cho mèo'].filter(Boolean).join(', ');
+  const pets = [cat && CAT_NAME, dog && 'chó'].filter(Boolean).join(' và ');
+  const throws = [dog && '"Ném xương" cho chó', cat && `"Ném cuộn len" cho ${CAT_NAME}`].filter(Boolean).join(', ');
   return [
     three && ['🔄', 'Kéo để xoay cây 360 độ'],
     three && ['🔍', 'Lăn chuột hoặc chụm hai ngón để phóng to'],

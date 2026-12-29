@@ -71,6 +71,15 @@ const cloud = vi.hoisted(() => {
 });
 vi.mock('@supabase/supabase-js', () => ({ createClient: (url: string) => { cloud.state.url = url; return cloud.client; } }));
 
+/**
+ * “Mở cây” on a gift's greeting. The app settles the new tab just after the greeting shows: a person cannot
+ * beat that, but a test can, and would have Open Cards switched off again under its click.
+ */
+const pressOpen = async (name: string | RegExp = 'Mở cây') => {
+  const button = await screen.findByRole('button', { name });
+  await act(async () => {});
+  fireEvent.click(button);
+};
 beforeAll(() => { vi.stubGlobal('Blob', NodeBlob); });
 const wipeDevice = async () => {
   cleanup();
@@ -256,7 +265,7 @@ describe('a live link, from the sender', () => {
 
     await wipeDevice(); // a private window: nothing stored
     await visit(`#live=${id}`);
-    fireEvent.click(await screen.findByRole('button', { name: /Mở cây|Mở quà|Mở ngay/ }));
+    await pressOpen(/Mở cây|Mở quà|Mở ngay/);
     await waitFor(() => expect(document.querySelectorAll('button[data-hang]')).toHaveLength(5));
     const sixth = { ...row().tree.cards[0], id: 'c6', title: 'Thiệp sáu' };
     await act(async () => { await cloud.client.rpc('update_share', { p_id: id, p_key: key, p_tree: { ...row().tree, cards: [...row().tree.cards, sixth] } }).abortSignal(); });
@@ -300,7 +309,7 @@ describe('a live link, for the person it was sent to', () => {
   };
   const openGift = async (hash: string) => {
     await visit(hash);
-    fireEvent.click(await screen.findByRole('button', { name: /Mở cây|Mở quà|Mở ngay/ }));
+    await pressOpen(/Mở cây|Mở quà|Mở ngay/);
   };
   const library = async () => (await treeStorage.list()).filter((m) => m.role === 'received');
 
