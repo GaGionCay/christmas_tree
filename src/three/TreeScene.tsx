@@ -15,10 +15,13 @@ import { watchTaps } from '../lib/tap';
 import { followDrag } from '../lib/drag';
 import { lowPower, reducedMotion } from '../lib/motion';
 import { occasionLook } from '../lib/occasion';
+import { musicThemeOf } from '../services/audioEngine';
 import { buildBackdrop } from './backdrop';
 import { buildCat } from './cat';
 import type { CatBrain } from '../lib/cat';
-import { homeDistance, homeFov, refitCamera } from './camera';
+import { buildDog } from './dog';
+import type { DogBrain } from '../lib/dog';
+import { clearBar, homeDistance, homeFov, refitCamera } from './camera';
 import { watchContext } from '../lib/webgl';
 
 export interface Hover { id: string | 'topper'; x: number; y: number }
@@ -45,6 +48,9 @@ export interface SceneProps {
   /** The cat, unless it is switched off; and a tap on it, in CSS pixels of the stage. */
   cat?: CatBrain;
   onCat?: (x: number, y: number) => void;
+  /** The corgi, the same way. */
+  dog?: DogBrain;
+  onDog?: (x: number, y: number) => void;
 }
 
 const HOME_Y = 3.7;
@@ -168,8 +174,11 @@ function Content(props: SceneProps) {
 
   const stillMotion = useMemo(reducedMotion, []);
   const cat = useMemo(buildCat, []);
-  const overCat = useRef(false);
+  const dog = useMemo(() => buildDog(lowPower()), []);
+  /** The pet under the mouse. */
+  const overPet = useRef<'cat' | 'dog' | null>(null);
   useEffect(() => () => dispose(cat.group), [cat]);
+  useEffect(() => () => dispose(dog.group), [dog]);
 
   const composer = useMemo(() => createComposer(gl, scene, camera, size.width, size.height), [gl, scene, camera]);
   useEffect(() => { composer.setPixelRatio(gl.getPixelRatio()); }, [composer, gl, size]);
@@ -190,10 +199,10 @@ function Content(props: SceneProps) {
     composer.setSize(width, height);
     const lens = camera as THREE.PerspectiveCamera;
     lens.fov = homeFov(width, height);
-    lens.updateProjectionMatrix();
     const home = homeDistance(width, height);
     refitCamera(camera, TARGET, lastHome.current, home, HOME_Y);
     lastHome.current = home;
+    clearBar(lens, width, height, TARGET, HOME_Y);
   };
 
   useFrame(({ clock }, delta) => {
@@ -217,15 +226,25 @@ function Content(props: SceneProps) {
     scenery.gifts.update(props.openedGifts, view.openMode, stillMotion);
     lights.update(time, view.openMode ? 0.3 : 1);
     hanging.update(time, view);
+    // the pointer has not moved, but a pet has walked off from under it
+    const walkedOff = (overPet.current === 'cat' && props.cat?.state === 'orbit_tree') || (overPet.current === 'dog' && props.dog?.state === 'walk');
+    if (walkedOff) { overPet.current = null; leave(); }
+    // upright screens show little to either side: there the pets are smaller, and rest in the front corners
+    const shaped = size.width / size.height, narrow = shaped < 0.75;
+    const petSize = narrow ? 0.8 : 1;
+    const width = radiusAt(shape, 0);
     if (props.cat) {
-      // the pointer has not moved, but the cat has walked off from under it
-      if (overCat.current && props.cat.state === 'orbit_tree') { overCat.current = false; leave(); }
       props.cat.still = stillMotion;
-      // upright screens show little to either side, so it rests nearer the front there
-      const shaped = size.width / size.height;
-      props.cat.home = shaped < 0.75 ? 0.45 : shaped < 1.1 ? 1 : 1.55;
+      props.cat.home = narrow ? 0.58 : shaped < 1.1 ? 1 : 1.55;
       props.cat.advance(delta);
-      cat.update(props.cat, time, delta, stillMotion, radiusAt(shape, 0));
+      cat.update(props.cat, time, delta, stillMotion, width, petSize);
+    }
+    if (props.dog) {
+      props.dog.still = stillMotion;
+      props.dog.home = narrow ? -0.58 : shaped < 1.1 ? -0.95 : -1.35;
+      props.dog.range = narrow ? 0.2 : 0.5;
+      props.dog.advance(delta, props.cat);
+      dog.update(props.dog, time, delta, stillMotion, musicThemeOf(tree.occasion), width, petSize);
     }
     if (!locked) {
       topper.rotation.y = Math.sin(time) * 0.35;
@@ -288,11 +307,32 @@ function Content(props: SceneProps) {
   // while a card is held, another finger's tap opens nothing
   const isClick = (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); return e.delta < 8 && !dragged.current; };
 
-  /** The point just above the cat's ears, in CSS pixels of the stage, kept inside it. */
-  const overHead = () => {
-    const at = cat.above(new THREE.Vector3()).project(camera);
-    const { clientWidth: w, clientHeight: h } = gl.domElement;
-    return [THREE.MathUtils.clamp(((at.x + 1) / 2) * w, 90, w - 90), Math.max(((1 - at.y) / 2) * h, 60)] as const;
+  /**
+   * Tap and hover for a pet. Its bubble and tip go just above its ears, not over its face where the finger
+   * was, and are kept inside the stage. Each pet stops its own events, so one tap never reaches two.
+   */
+  const petEvents = (id: 'cat' | 'dog', model: { above: (out: THREE.Vector3) => THREE.Vector3 }, tap?: (x: number, y: number) => void) => {
+    const overHead = () => {
+      const at = model.above(new THREE.Vector3()).project(camera);
+      const { clientWidth: w, clientHeight: h } = gl.domElement;
+      return [THREE.MathUtils.clamp(((at.x + 1) / 2) * w, 90, w - 90), Math.max(((1 - at.y) / 2) * h, 60)] as const;
+    };
+    return {
+      onClick: (e: ThreeEvent<MouseEvent>) => {
+        if (!isClick(e)) return;
+        const [x, y] = overHead();
+        tap?.(x, y + 30);
+      },
+      onPointerMove: (e: ThreeEvent<PointerEvent>) => {
+        e.stopPropagation();
+        if (e.nativeEvent.pointerType === 'touch' || dragged.current) return;
+        overPet.current = id;
+        gl.domElement.style.cursor = 'pointer';
+        const [x, y] = overHead();
+        props.onHover({ id, x, y });
+      },
+      onPointerOut: () => { overPet.current = null; leave(); },
+    };
   };
 
   const bodyH = TOP_Y - BOTTOM_Y;
@@ -301,26 +341,8 @@ function Content(props: SceneProps) {
       <primitive object={backdrop.group} visible={!video} />
       <primitive object={scenery.group} />
       <primitive object={lights.object} />
-      {props.cat && (
-        <primitive
-          object={cat.group}
-          onClick={(e: ThreeEvent<MouseEvent>) => {
-            if (!isClick(e)) return;
-            // the bubble goes above its head, not over its face where the finger was
-            const [x, y] = overHead();
-            props.onCat?.(x, y + 30);
-          }}
-          onPointerMove={(e: ThreeEvent<PointerEvent>) => {
-            e.stopPropagation();
-            overCat.current = e.nativeEvent.pointerType !== 'touch';
-            if (!overCat.current || dragged.current) return;
-            gl.domElement.style.cursor = 'pointer';
-            const [x, y] = overHead();
-            props.onHover({ id: 'cat', x, y });
-          }}
-          onPointerOut={() => { overCat.current = false; leave(); }}
-        />
-      )}
+      {props.cat && <primitive object={cat.group} {...petEvents('cat', cat, props.onCat)} />}
+      {props.dog && <primitive object={dog.group} {...petEvents('dog', dog, props.onDog)} />}
       <primitive
         object={scenery.gifts.group}
         onClick={(e: ThreeEvent<MouseEvent>) => { const slot = giftSlotOf(e.object); if (isClick(e) && slot !== undefined) props.onGift(slot); }}

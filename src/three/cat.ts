@@ -1,12 +1,12 @@
 /** The cat in 3D: a longhaired tabby, posed from its state and eased from one pose to the next. */
 import * as THREE from 'three';
 import type { CatBrain, CatState } from '../lib/cat';
-import { COAT, furMaterial, geometry, paintBody, paintHead, paintRuff, paintTrunk, skin, strandGeometry, type Paint, type Shape, type Strands } from './catFur';
+import { COAT, furMaterial, paintBody, paintHead, paintRuff, paintTrunk, type Paint, type Shape, type Strands } from './catFur';
+import { bump, earGeometry, makeHeart, oval, petKit, showHeart } from './petKit';
+import { DISC, SNOW_Y } from './petKit';
 
 /** How far from the trunk it walks: clear of the lowest branches, the lanterns and the other sleeper. */
-const RADIUS = 2.87;
-/** The snow disc under the tree ends here; the ground beyond lies this much lower. */
-const DISC = 2.35, SNOW_Y = -0.14;
+export const RADIUS = 2.87;
 /** Grown: the size of the whole model. */
 export const CAT_SCALE = 1.7;
 /** Sizes of the head and the eyes against the rest of it. */
@@ -35,12 +35,6 @@ export const CAT_POSES: Record<CatState, Pose> = {
 /** Warm edge light for each season: enough to lift the outline, short of the bloom. */
 export const CAT_RIM = { noel: '#6e5230', tet: '#5c3814' } as const;
 
-/** An egg with the given half-widths. */
-const oval = (x: number, y: number, z: number): Shape => (n, out) => out.set(n.x * x, n.y * y, n.z * z);
-
-const bump = (n: THREE.Vector3, x: number, y: number, z: number, size: number) =>
-  Math.exp(-((Math.abs(n.x) - x) ** 2 + (n.y - y) ** 2 + (n.z - z) ** 2) / (size * size));
-
 /** A grown cat's face: wide at the cheeks, flat on top, with a muzzle and whisker pads that stand out. */
 const headShape: Shape = (n, out) => {
   const cheek = bump(n, 0.82, -0.34, 0.45, 0.42);
@@ -65,27 +59,6 @@ const headFur = (n: THREE.Vector3) => {
 
 /** Height of the legs' top joint. */
 const HIP = 0.3;
-
-/** An ear: a cupped triangle, its hollow facing forwards. */
-function earGeometry(width: number, height: number, depth: number, paint: (u: number, v: number, out: THREE.Color) => void) {
-  const position: number[] = [], normal: number[] = [], color: number[] = [], flex: number[] = [];
-  const c = new THREE.Color(), COLS = 8, ROWS = 8;
-  const at = (i: number, j: number) => {
-    const u = (i / COLS) * 2 - 1, v = j / ROWS;
-    const half = width * (1 - v ** 1.5) * (1 + 0.25 * Math.sin(v * Math.PI)) + 0.002;
-    paint(u, v, c);
-    position.push(u * half, v * height, depth * (u * u - 0.6) * (1 - v));
-    normal.push(u * 0.5, 0.25, 1);
-    color.push(c.r, c.g, c.b);
-    flex.push(0);
-  };
-  for (let j = 0; j < ROWS; j++) {
-    for (let i = 0; i < COLS; i++) {
-      for (const [a, b] of [[i, j], [i + 1, j], [i, j + 1], [i + 1, j], [i + 1, j + 1], [i, j + 1]]) at(a, b);
-    }
-  }
-  return geometry(position, normal, color, 3, flex);
-}
 
 /** Amber #d4901e with a #8a5512 ring. Fed in deeper, so the filmic tone curve brings them out at those values. */
 function ringed(geo: THREE.BufferGeometry, radius: number) {
@@ -112,26 +85,7 @@ export function buildCat() {
   const line = (color: string, opacity: number) => new THREE.LineBasicMaterial({ color, opacity, transparent: opacity < 1 });
   const whisker = line('#fbf7f0', 0.4);
   const mouth = line('#3a2a24', 1);
-  const mesh = (parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    parent.add(m);
-    return m;
-  };
-  const ball = (parent: THREE.Object3D, r: number, mat: THREE.Material, x = 0, y = 0, z = 0) => mesh(parent, new THREE.SphereGeometry(r, 16, 12), mat, x, y, z);
-  const strands = (parent: THREE.Object3D, options: Strands) => mesh(parent, strandGeometry(options), options.soft ? soft : fur);
-  /** Skin, a dense under-layer, and long see-through hairs over it. */
-  const furry = (parent: THREE.Object3D, o: Omit<Strands, 'soft' | 'seed'> & { detail?: number; wisps?: number }) => {
-    const part = new THREE.Group();
-    mesh(part, skin(o.shape, o.paint, o.detail), fur);
-    strands(part, o);
-    strands(part, { ...o, count: o.wisps ?? o.count >> 1, length: (n) => o.length(n) * 1.3, width: o.width * 0.6, lift: (o.lift ?? 0.35) + 0.15, soft: true, seed: 7, stray: o.stray ?? 1.2 });
-    parent.add(part);
-    return part;
-  };
-  const strokes = (parent: THREE.Object3D, points: THREE.Vector3[], mat: THREE.LineBasicMaterial) => {
-    parent.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), mat));
-  };
+  const { mesh, ball, strands, furry, strokes } = petKit(fur, soft);
   const flow = (x: number, y: number, z: number): Strands['flow'] => (_, out) => out.set(x, y, z);
 
   const group = new THREE.Group();
@@ -287,12 +241,7 @@ export function buildCat() {
   });
   self.add(tail);
 
-  const shape = new THREE.Shape();
-  shape.moveTo(0, -0.09);
-  shape.bezierCurveTo(-0.16, 0.02, -0.08, 0.14, 0, 0.05);
-  shape.bezierCurveTo(0.08, 0.14, 0.16, 0.02, 0, -0.09);
-  const heart = mesh(group, new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: '#ff5d7a', transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-  heart.visible = false;
+  const heart = makeHeart(group);
 
   // a finger-sized target
   const hit = ball(group, 0.4, new THREE.MeshBasicMaterial({ visible: false }), 0, 0.45, 0);
@@ -301,8 +250,9 @@ export function buildCat() {
 
   const now: Pose = { ...SIT };
   let facing = 0, first = true;
-  /** `width` is how wide the lowest branches reach, for the wider trees. */
-  const update = (brain: CatBrain, time: number, delta: number, still: boolean, width = 0) => {
+  /** `width` is how wide the lowest branches reach, for the wider trees; `size` shrinks it on phones. */
+  const update = (brain: CatBrain, time: number, delta: number, still: boolean, width = 0, size = 1) => {
+    group.scale.setScalar(CAT_SCALE * size);
     const state = brain.state, goal = CAT_POSES[state];
     const k = still || first ? 1 : 1 - Math.exp(-7 * Math.max(delta, 0));
     for (const key of Object.keys(now) as (keyof Pose)[]) now[key] += (goal[key] - now[key]) * k;
@@ -366,19 +316,13 @@ export function buildCat() {
       now.tailLift * (i < 3 ? 0.38 : 0.04),
       -now.tailCurl * 0.24 + Math.sin(t * pace - i * 0.45) * flick * (i / 9), 0));
 
-    heart.visible = brain.poked > 0;
-    if (heart.visible) {
-      const risen = 1 - brain.poked / 1.8;
-      heart.position.set(0, 1.18 + risen * 0.45, 0);
-      (heart.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (1 - risen) * 2);
-      heart.scale.setScalar(0.9 + risen * 0.4);
-    }
+    showHeart(heart, brain.poked, 1.18);
     first = false;
   };
   const walkBob = (walking: boolean, t: number) => (walking ? Math.sin(t * 16) * 0.012 : 0);
 
   /** Just above its ears, where a speech bubble goes. */
-  const above = (out: THREE.Vector3) => out.set(0, head.position.y * CAT_SCALE + 0.36, 0).add(group.position);
+  const above = (out: THREE.Vector3) => out.set(0, head.position.y * group.scale.x + 0.36, 0).add(group.position);
 
   return { group, update, rim, above };
 }

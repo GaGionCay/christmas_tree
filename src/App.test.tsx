@@ -1850,4 +1850,19 @@ describe('a prompt for another theme, and the cat', () => {
     expect(screen.queryByRole('button', { name: 'Vuốt mèo' })).toBeNull();
     fireEvent.click(screen.getByLabelText(/Mèo cạnh cây/));
   });
+
+  it('has a corgi too: a tap on one pet never answers for the other, and each has its own switch', async () => {
+    await visit();
+    fireEvent.click(screen.getByRole('button', { name: 'Vỗ về cún' }));
+    expect(screen.getByText(/Gâu gâu/)).toBeTruthy();
+    expect(screen.queryByText(/Meo meo/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Vuốt mèo' }));
+    expect(screen.getByText(/Meo meo/)).toBeTruthy();
+    expect(screen.queryByText(/Gâu gâu/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Cài đặt/ }));
+    fireEvent.click(screen.getByLabelText(/Chó cạnh cây/));
+    expect(screen.queryByRole('button', { name: 'Vỗ về cún' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Vuốt mèo' })).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/Chó cạnh cây/));
+  });
 });

@@ -1,0 +1,43 @@
+/** What every pet shares: the clock of its routine, and the switch that shows or hides it. */
+export const EXCITED_SECONDS = 4;
+export const POKE_SECONDS = 1.8;
+
+/** Steps through `[name, seconds]` pairs round and round, and counts down the answers to a tap or a new tree. */
+export function createTimers<S extends string>(routine: readonly (readonly [S, number])[]) {
+  let step = 0, elapsed = 0, excited = 0, poked = 0;
+  return {
+    get name(): S { return routine[step][0]; },
+    get elapsed() { return elapsed; },
+    get excited() { return excited; },
+    get poked() { return poked; },
+    /** Held, the routine waits where it is. */
+    advance(seconds: number, held = false) {
+      // a tab left alone comes back where it was, not minutes of routine later
+      const dt = Math.min(Math.max(seconds, 0), 0.25);
+      poked = Math.max(0, poked - dt);
+      if (excited > 0) { excited = Math.max(0, excited - dt); return; }
+      if (held) return;
+      elapsed += dt;
+      if (elapsed < routine[step][1]) return;
+      step = (step + 1) % routine.length;
+      elapsed = 0;
+    },
+    excite() { excited = EXCITED_SECONDS; },
+    touch() { poked = POKE_SECONDS; },
+  };
+}
+
+/** Whether a pet is wanted, remembered on this device. Shown unless switched off. */
+export function petVisibility(key: string) {
+  const listeners = new Set<() => void>();
+  let shown = (() => { try { return localStorage.getItem(key) !== 'off'; } catch { return true; } })();
+  return {
+    subscribe: (fn: () => void) => { listeners.add(fn); return () => void listeners.delete(fn); },
+    get: () => shown,
+    set(next: boolean) {
+      shown = next;
+      try { localStorage.setItem(key, next ? 'on' : 'off'); } catch { /* kept for this visit only */ }
+      listeners.forEach((f) => f());
+    },
+  };
+}

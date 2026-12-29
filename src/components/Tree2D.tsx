@@ -14,11 +14,14 @@ import { useStore } from '../store';
 import { tetHang } from '../lib/hanging';
 import { watchTaps } from '../lib/tap';
 import type { CatState } from '../lib/cat';
+import type { DogState } from '../lib/dog';
 
 const CAT_FACES: Record<CatState, string> = { sit: '🐈', orbit_tree: '🐈', groom_lick: '😽', face_wash: '😺', curled_sleep: '😴', warm_loaf_rest: '😌', excited_look_up: '😻' };
 
+const DOG_FACES: Record<DogState, string> = { sit: '🐕', pant: '🐶', walk: '🐕', sniff: '🐕', lie: '🐶', wiggle: '🥰' };
+
 /** Fallback for browsers without WebGL: same card positions, projected flat. */
-export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopper, onGift, onSky, onDrag, cat, onCat }: SceneProps) {
+export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopper, onGift, onSky, onDrag, cat, onCat, dog, onDog }: SceneProps) {
   const { t, lang, role, progress } = useStore();
   const W = 500, H = 620;
   const px = (x: number) => W / 2 + x * 100;
@@ -31,12 +34,26 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
   const root = useRef<HTMLDivElement>(null);
   const [, tick] = useState(0);
   useEffect(() => {
-    if (!cat) return;
+    if (!cat && !dog) return;
     // no walking here, only resting, washing and looking up
-    cat.still = true;
-    const clock = setInterval(() => { cat.advance(0.25); tick((n) => n + 1); }, 250);
+    if (cat) cat.still = true;
+    if (dog) dog.still = true;
+    const clock = setInterval(() => { cat?.advance(0.25); dog?.advance(0.25); tick((n) => n + 1); }, 250);
     return () => clearInterval(clock);
-  }, [cat]);
+  }, [cat, dog]);
+  /** An emoji pet at the foot of the drawing; a tap reports where it is, for the speech bubble. */
+  const flatPet = (label: string, face: string, left: string, data: Record<string, string>, tap?: (x: number, y: number) => void) => (
+    <button type="button" aria-label={label} {...data}
+      onClick={(e) => {
+        const box = root.current!.getBoundingClientRect(), at = e.currentTarget.getBoundingClientRect();
+        tap?.(at.left + at.width / 2 - box.left, at.top - box.top + 40);
+        tick((n) => n + 1);
+      }}
+      className="absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center text-3xl"
+      style={{ left, top: `${(py(0.28) / H) * 100}%` }}>
+      <span aria-hidden>{face}</span>
+    </button>
+  );
   const sky = useRef(onSky);
   sky.current = onSky;
   // the card in hand and where it has got to
@@ -117,18 +134,8 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
             </button>
           );
         })}
-        {cat && (
-          <button type="button" aria-label={t('Pet the cat', 'Vuốt mèo')} data-cat={cat.state}
-            onClick={(e) => {
-              const box = root.current!.getBoundingClientRect(), at = e.currentTarget.getBoundingClientRect();
-              onCat?.(at.left + at.width / 2 - box.left, at.top - box.top + 40);
-              tick((n) => n + 1);
-            }}
-            className="absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center text-3xl"
-            style={{ left: '92%', top: `${(py(0.28) / H) * 100}%` }}>
-            <span aria-hidden>{CAT_FACES[cat.state]}</span>
-          </button>
-        )}
+        {cat && flatPet(t('Pet the cat', 'Vuốt mèo'), CAT_FACES[cat.state], '92%', { 'data-cat': cat.state }, onCat)}
+        {dog && flatPet(t('Fuss the corgi', 'Vỗ về cún'), DOG_FACES[dog.state], '8%', { 'data-dog': dog.state }, onDog)}
         {tree.cards.map((c) => {
           const [x, y] = pointOnTree(shape, held?.id === c.id ? held.pos : c.pos);
           const type = typeOf(tree, c.category, lang);
