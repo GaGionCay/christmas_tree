@@ -80,6 +80,35 @@ describe('how the cat spends its time', () => {
     expect(loaf.headY).toBeGreaterThan(curl.headY);
   });
 
+  it('wears a painted tabby coat, long fur and slit eyes, cheaply enough for a phone', () => {
+    const model = buildCat();
+    let triangles = 0, painted = 0;
+    const eyes: number[] = [];
+    model.group.traverse((o) => {
+      const mesh = o as import('three').Mesh;
+      if (o.name === 'cat-eye') eyes.push(o.children.length);
+      if (!mesh.isMesh) return;
+      const { index, attributes } = mesh.geometry;
+      triangles += (index?.count ?? attributes.position.count) / 3;
+      if (attributes.color) painted++;
+    });
+    expect(painted).toBeGreaterThan(10);
+    expect(eyes).toEqual([4, 4]); // rim, iris, pupil, catchlight
+    expect(triangles).toBeGreaterThan(5000);
+    expect(triangles).toBeLessThan(30000);
+  });
+
+  it('takes its edge light from the season, well short of white', () => {
+    const model = buildCat(), cat = createCat();
+    const seen = (['noel', 'tet'] as const).map((theme) => {
+      cat.theme = theme;
+      model.update(cat, 1, 0.1, false);
+      expect(Math.max(model.rim.r, model.rim.g, model.rim.b)).toBeLessThan(0.3);
+      return model.rim.getHexString();
+    });
+    expect(seen[0]).not.toBe(seen[1]);
+  });
+
   it('can be tapped in 3D, and shows a heart when it has been', () => {
     const model = buildCat(), cat = createCat();
     const heart = model.group.children.at(-2)!;
