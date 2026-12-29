@@ -8,7 +8,7 @@ export const MOST_PRINTS = 200;
 /** Seconds until a print is snowed over. */
 export const PRINT_LIFE = 13.5;
 /** Width and length of each animal's patch, pads and rim filling its middle: a cat's small and round, a corgi's bigger and longer. */
-const SIZE = [[0.27, 0.26], [0.32, 0.39]] as const;
+const SIZE = [[0.35, 0.34], [0.42, 0.51]] as const;
 
 const TILE = 64;
 /** One pad or toe: 1 well inside the oval, 0 outside, soft between. */
@@ -44,6 +44,8 @@ function shapes() {
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
+  // seen nearly edge on from where the camera stands, a print would otherwise blur away
+  texture.anisotropy = 8;
   texture.needsUpdate = true;
   return texture;
 }
@@ -80,9 +82,9 @@ void main() {
   float lit = dot(-world, vec2(0.51, 0.86));
   float depth = look(at).r;
   float shallow = 1.0 - 0.6 * age;
-  float dark = clamp(-lit * 0.75, 0.0, 1.0) + depth * 0.66;
-  float light = clamp(lit * 0.85, 0.0, 1.0);
-  float a = clamp(dark + light, 0.0, 0.9) * shallow * (1.0 - smoothstep(0.55, 1.0, age));
+  float dark = clamp(-lit, 0.0, 1.0) + depth * 0.9;
+  float light = clamp(lit * 1.1, 0.0, 1.0);
+  float a = clamp(dark + light, 0.0, 0.95) * shallow * (1.0 - smoothstep(0.55, 1.0, age));
   if (a < 0.004) discard;
   gl_FragColor = vec4(mix(shade, glint, light / max(dark + light, 0.001)), a);
 }`;
@@ -97,7 +99,7 @@ export function buildFootprints() {
   const map = shapes();
   const material = new THREE.ShaderMaterial({
     vertexShader, fragmentShader, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    uniforms: { now: { value: 0 }, life: { value: PRINT_LIFE }, map: { value: map }, shade: { value: new THREE.Color('#4b4184') }, glint: { value: new THREE.Color('#ffffff') } },
+    uniforms: { now: { value: 0 }, life: { value: PRINT_LIFE }, map: { value: map }, shade: { value: new THREE.Color('#3b3072') }, glint: { value: new THREE.Color('#ffffff') } },
   });
   const mesh = new THREE.InstancedMesh(geometry, material, MOST_PRINTS);
   mesh.name = 'footprints';
