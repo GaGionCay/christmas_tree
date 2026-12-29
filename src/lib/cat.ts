@@ -21,6 +21,8 @@ export function createCat() {
     theme: 'noel' as MusicTheme,
     /** With motion reduced it never sets off round the tree. */
     still: false,
+    /** Where it rests, as `CAT_HOME`; a narrow screen brings it round to the front. */
+    home: CAT_HOME,
     get state(): CatState {
       if (excited > 0) return 'excited_look_up';
       const [name] = ROUTINE[step];
@@ -28,7 +30,7 @@ export function createCat() {
     },
     /** Its angle round the trunk. Stopped on the way, it waits where it got to. */
     get angle() {
-      return ROUTINE[step][0] === 'orbit_tree' && !cat.still ? CAT_HOME + (elapsed / ORBIT_SECONDS) * Math.PI * 2 : CAT_HOME;
+      return ROUTINE[step][0] === 'orbit_tree' && !cat.still ? cat.home + (elapsed / ORBIT_SECONDS) * Math.PI * 2 : cat.home;
     },
     /** Seconds left of the answer to a tap. */
     get poked() { return poked; },

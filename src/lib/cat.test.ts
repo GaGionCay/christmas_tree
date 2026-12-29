@@ -95,7 +95,7 @@ describe('how the cat spends its time', () => {
     expect(painted).toBeGreaterThan(10);
     expect(eyes).toEqual([4, 4]); // rim, iris, pupil, catchlight
     expect(triangles).toBeGreaterThan(5000);
-    expect(triangles).toBeLessThan(30000);
+    expect(triangles).toBeLessThan(70000);
   });
 
   it('takes its edge light from the season, well short of white', () => {

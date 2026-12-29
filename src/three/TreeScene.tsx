@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Tree, TreePos } from '../types';
-import { BOTTOM_Y, TOP_Y, hullRadius, posFromPoint } from '../lib/layout';
+import { BOTTOM_Y, TOP_Y, hullRadius, posFromPoint, radiusAt } from '../lib/layout';
 import { addEnvironment, buildHanging, buildLights, buildScenery, buildTopper, dispose, skyTexture, type CardView } from './build';
 import { createComposer } from './postfx';
 import { lightColors, ornamentColors } from '../lib/colors';
@@ -221,8 +221,11 @@ function Content(props: SceneProps) {
       // the pointer has not moved, but the cat has walked off from under it
       if (overCat.current && props.cat.state === 'orbit_tree') { overCat.current = false; leave(); }
       props.cat.still = stillMotion;
+      // upright screens show little to either side, so it rests nearer the front there
+      const shaped = size.width / size.height;
+      props.cat.home = shaped < 0.75 ? 0.45 : shaped < 1.1 ? 1 : 1.55;
       props.cat.advance(delta);
-      cat.update(props.cat, time, delta, stillMotion);
+      cat.update(props.cat, time, delta, stillMotion, radiusAt(shape, 0));
     }
     if (!locked) {
       topper.rotation.y = Math.sin(time) * 0.35;
@@ -285,6 +288,13 @@ function Content(props: SceneProps) {
   // while a card is held, another finger's tap opens nothing
   const isClick = (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); return e.delta < 8 && !dragged.current; };
 
+  /** The point just above the cat's ears, in CSS pixels of the stage, kept inside it. */
+  const overHead = () => {
+    const at = cat.above(new THREE.Vector3()).project(camera);
+    const { clientWidth: w, clientHeight: h } = gl.domElement;
+    return [THREE.MathUtils.clamp(((at.x + 1) / 2) * w, 90, w - 90), Math.max(((1 - at.y) / 2) * h, 60)] as const;
+  };
+
   const bodyH = TOP_Y - BOTTOM_Y;
   return (
     <>
@@ -296,10 +306,18 @@ function Content(props: SceneProps) {
           object={cat.group}
           onClick={(e: ThreeEvent<MouseEvent>) => {
             if (!isClick(e)) return;
-            const rect = gl.domElement.getBoundingClientRect();
-            props.onCat?.(e.nativeEvent.clientX - rect.left, e.nativeEvent.clientY - rect.top);
+            // the bubble goes above its head, not over its face where the finger was
+            const [x, y] = overHead();
+            props.onCat?.(x, y + 30);
           }}
-          onPointerMove={(e: ThreeEvent<PointerEvent>) => { overCat.current = e.nativeEvent.pointerType !== 'touch'; hover(e, 'cat'); }}
+          onPointerMove={(e: ThreeEvent<PointerEvent>) => {
+            e.stopPropagation();
+            overCat.current = e.nativeEvent.pointerType !== 'touch';
+            if (!overCat.current || dragged.current) return;
+            gl.domElement.style.cursor = 'pointer';
+            const [x, y] = overHead();
+            props.onHover({ id: 'cat', x, y });
+          }}
           onPointerOut={() => { overCat.current = false; leave(); }}
         />
       )}
