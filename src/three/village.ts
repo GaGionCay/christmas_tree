@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { Occasion } from '../types';
 import { occasionLook } from '../lib/occasion';
 import { buildLunarTown } from './lunarTown';
-import { finished, halo, mist, random } from './scenery';
+import { fading, finished, halo, lanternLife, mist, random } from './scenery';
 import { terrace } from './townKit';
 
 export function buildVillage(occasion: Occasion, lite = false) {
@@ -89,17 +89,24 @@ export function buildVillage(occasion: Occasion, lite = false) {
   const lanterns = new THREE.InstancedMesh(body, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), count);
   lanterns.frustumCulled = false;
   const all = Array.from({ length: count }, (_, i) => ({
-    a: (i / count) * Math.PI * 2 + rand() * 0.5, r: 18 + rand() * 16, from: rand(), speed: 0.008 + rand() * 0.02, size: 0.85 + rand() ** 2 * 1.7, p: rand() * 6,
+    a: (i / count) * Math.PI * 2 + rand() * 0.5, r: 18 + rand() * 16, from: 0.15 + rand() * 0.55, speed: 0.008 + rand() * 0.02, size: 0.85 + rand() ** 2 * 1.7, p: rand() * 6,
   }));
   const glows = halos(Array<number>(count * 3).fill(0), scenery.lanterns[1], 4.6, 0.6);
+  // the halo adds light, so dimming its colour fades it
+  glows.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3).fill(1), 3));
+  (glows.material as THREE.PointsMaterial).vertexColors = true;
+  const fade = fading(lanterns);
   const dummy = new THREE.Object3D(), shade = new THREE.Color();
   const float = (time: number) => {
     all.forEach((l, i) => {
       const k = (l.from + time * l.speed) % 1;
-      const a = l.a + Math.sin(time * 0.15 + l.p) * 0.07;
+      const life = lanternLife(k);
+      const a = l.a + Math.sin(time * 0.15 + l.p) * 0.07 + life.drift * 0.04;
+      fade.setX(i, life.alpha);
+      glows.geometry.attributes.color.setXYZ(i, life.alpha, life.alpha, life.alpha);
       dummy.position.set(Math.sin(a) * l.r, 7.5 + k * 8, Math.cos(a) * l.r);
       dummy.rotation.set(Math.sin(time * 0.7 + l.p) * 0.09, time * 0.3 + l.p, Math.sin(time * 0.5 + l.p) * 0.06);
-      dummy.scale.setScalar(l.size);
+      dummy.scale.setScalar(l.size * life.scale);
       dummy.updateMatrix();
       lanterns.setMatrixAt(i, dummy.matrix);
       lanterns.setColorAt(i, shade.setScalar(0.9 + Math.sin(time * 1.6 + l.p) * 0.1));
@@ -108,6 +115,8 @@ export function buildVillage(occasion: Occasion, lite = false) {
     lanterns.instanceMatrix.needsUpdate = true;
     lanterns.instanceColor!.needsUpdate = true;
     glows.geometry.attributes.position.needsUpdate = true;
+    glows.geometry.attributes.color.needsUpdate = true;
+    fade.needsUpdate = true;
   };
   float(0);
   updates.push(float);

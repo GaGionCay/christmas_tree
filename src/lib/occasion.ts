@@ -60,7 +60,10 @@ export const skyGradient = (occasion?: Occasion) => {
 
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
 
-const LUNAR = ['tết', 'tet', 'lì xì', 'thẻ lộc', 'hoa mai', 'hoa đào', 'cây mai', 'cây đào', 'cành đào', 'mai vàng', 'lunar new year', 'chinese new year', 'apricot blossom', 'peach blossom'];
+// a holiday called by name outranks one that is only hinted at
+const LUNAR = ['tết', 'tet', 'lunar new year', 'chinese new year'];
+const LUNAR_HINTS = ['lì xì', 'thẻ lộc', 'hoa mai', 'hoa đào', 'cây mai', 'cây đào', 'cành đào', 'mai vàng', 'apricot blossom', 'peach blossom', 'cherry blossom', 'bánh chưng', 'bánh tét'];
+const CHRISTMAS_HINTS = ['người tuyết', 'snowman', 'snow man', 'santa', 'cây thông', 'pine tree', 'reindeer', 'tuần lộc'];
 const SOLAR = ['tết tây', 'tết dương lịch'];
 const NEW_YEAR = ['giao thừa', 'countdown', 'new year', "new year's", 'new years'];
 const CHRISTMAS = ['noel', 'giáng sinh', 'christmas', 'xmas'];
@@ -68,8 +71,9 @@ const CHRISTMAS = ['noel', 'giáng sinh', 'christmas', 'xmas'];
 const OTHER_TET = /(?<!\p{L})t[ếe]t (trung thu|thi[ếe]u nhi|đoan ng[ọo]|doan ngo)/gu;
 
 /**
- * The holiday of a generated theme. Words for Tết outrank the model; then a new year the model names; then
- * what the description says. Undefined when nothing names a holiday, so applying it changes none.
+ * The holiday of a generated theme. One the description names wins; then what it hints at (a snowman means
+ * Noel, bánh chưng means Tết); then the model's choice. Undefined when nothing points to a holiday, so
+ * applying it changes none.
  */
 export function resolveOccasion(fromModel: unknown, prompt = ''): OccasionId | undefined {
   const model = OCCASION_IDS.find((id) => id === (typeof fromModel === 'string' ? fromModel.trim().toLowerCase() : ''));
@@ -82,10 +86,13 @@ export function resolveOccasion(fromModel: unknown, prompt = ''): OccasionId | u
   const solar = named(SOLAR);
   for (const word of SOLAR) s = s.replace(pattern(word), ' ');
   if (named(LUNAR)) return 'tet';
-  if (model === 'newyear' || model === 'tet') return model;
   if (solar) return 'newyear';
   if (named(CHRISTMAS)) return 'noel';
-  if (named(NEW_YEAR)) return 'newyear';
+  // "giao thừa" is also Tết's own midnight, so the model may say which
+  if (named(NEW_YEAR)) return model === 'tet' ? 'tet' : 'newyear';
+  if (named(LUNAR_HINTS)) return 'tet';
+  if (named(CHRISTMAS_HINTS)) return 'noel';
+  if (model === 'newyear' || model === 'tet') return model;
   // a saved template is read again without its description
   return model === 'noel' && !prompt ? 'noel' : undefined;
 }

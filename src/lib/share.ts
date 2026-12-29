@@ -129,6 +129,8 @@ export function sanitizeTree(input: unknown): Tree {
     });
   }
   const gifts = giftsOf(t.gifts);
+  const stand = [...new Set(Array.isArray(t.giftSlots) ? t.giftSlots : [])]
+    .filter((n): n is number => Number.isInteger(n) && n >= 0 && n < GIFT_SLOTS).sort((a, b) => a - b);
   const occasion = t.occasion === 'newyear' || t.occasion === 'tet' ? t.occasion : undefined;
   return {
     version: 2,
@@ -150,6 +152,8 @@ export function sanitizeTree(input: unknown): Tree {
     note: str(t.note, 200) || undefined,
     ...(occasion && { occasion }),
     ...(gifts && { gifts }),
+    ...(stand.length && stand.length < GIFT_SLOTS && { giftSlots: stand }),
+    ...(t.boxes === 'gift' && { boxes: 'gift' as const }),
     cards,
   };
 }

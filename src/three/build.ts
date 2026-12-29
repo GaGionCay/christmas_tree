@@ -97,8 +97,10 @@ export function addEnvironment(scene: THREE.Scene, occasion?: Occasion) {
 }
 
 /** Trunk, foliage (or wooden slats), pot, snow ground and palette ornaments; other archetypes have their own. */
-export function buildScenery(style: Silhouette, colors: string[], decor: Decor[], foliageTone?: string, paint: GiftPaint = [], envelopes = false) {
-  if (!isPine(style)) return buildArchetype(style, colors, decor, foliageTone, rng(42), paint, envelopes);
+/** `envelopes` is the Tết look; `under` says what stands below the tree, when not simply what that implies. */
+export function buildScenery(style: Silhouette, colors: string[], decor: Decor[], foliageTone?: string, paint: GiftPaint = [], envelopes = false, under: { lixi?: boolean; slots?: readonly number[] } = {}) {
+  const lixi = under.lixi ?? envelopes;
+  if (!isPine(style)) return buildArchetype(style, colors, decor, foliageTone, rng(42), paint, envelopes, { lixi, slots: under.slots });
   const group = new THREE.Group();
   const r = rng(42);
   const dimmable: { m: THREE.MeshStandardMaterial; base: THREE.Color }[] = [];
@@ -210,7 +212,7 @@ export function buildScenery(style: Silhouette, colors: string[], decor: Decor[]
     }
   }
 
-  const gifts = createGiftSet(envelopes ? paint : undefined);
+  const gifts = createGiftSet(lixi ? paint : undefined, under.slots);
   if (decor.includes('gifts')) {
     for (let i = 0; i < GIFT_SLOTS; i++) {
       const a = -1.15 + i * 0.47 + (i > 2 ? 0.2 : -0.2);
@@ -483,7 +485,7 @@ export function cardLook(opened: boolean, active: boolean, pulse: number) {
 
 type Lit = THREE.MeshBasicMaterial & Partial<Pick<THREE.MeshStandardMaterial, 'emissiveIntensity'>>;
 
-export function buildHanging(style: Silhouette, cards: Card[], colors: Record<string, string>, photos = true, occasion?: Occasion) {
+export function buildHanging(style: Silhouette, cards: Card[], colors: Record<string, string>, photos = true, occasion?: Occasion, boxes?: 'gift') {
   const pending: Promise<void>[] = [];
   const group = new THREE.Group();
   const glow = glowTexture();
@@ -501,7 +503,7 @@ export function buildHanging(style: Silhouette, cards: Card[], colors: Record<st
     const string = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.1, 4), stringMat);
     string.position.y = -0.04;
     const color = colors[card.category] ?? '#e5395a';
-    const hang = tetHang(card.shape, occasion);
+    const hang = tetHang(card.shape, occasion, boxes);
     node.userData.hang = hang ?? card.shape;
     const g = cardMesh(card, color, photos, pending, hang);
     const mats = [...new Set(g.children.map((m) => (m as THREE.Mesh).material as Lit))];

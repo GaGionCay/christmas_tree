@@ -10,6 +10,7 @@ import { createComposer } from './postfx';
 import { lightColors, ornamentColors } from '../lib/colors';
 import { typeColors } from '../lib/cardTypes';
 import { silhouetteOf } from '../lib/archetypes';
+import { isLixi } from '../lib/gifts';
 import { watchTaps } from '../lib/tap';
 import { followDrag } from '../lib/drag';
 import { lowPower, reducedMotion } from '../lib/motion';
@@ -63,9 +64,10 @@ function Content(props: SceneProps) {
   // keyed by value, so dragging a colour slider rebuilds only the part it changes
   const paint: { color?: string; ribbon?: string }[] = [];
   for (const g of tree.gifts ?? []) paint[g.slot] = { color: g.color, ribbon: g.ribbon };
-  const scenery = useMemo(() => buildScenery(shape, balls, tree.decor, foliage, paint, lixi), [props.scope, shape, balls.join(), tree.decor, foliage, JSON.stringify(paint), lixi]); // eslint-disable-line react-hooks/exhaustive-deps
+  const under = { lixi: isLixi(tree), slots: tree.giftSlots };
+  const scenery = useMemo(() => buildScenery(shape, balls, tree.decor, foliage, paint, lixi, under), [props.scope, shape, balls.join(), tree.decor, foliage, JSON.stringify(paint), lixi, JSON.stringify(under)]); // eslint-disable-line react-hooks/exhaustive-deps
   const lights = useMemo(() => buildLights(shape, bulbs), [shape, bulbs.join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hanging = useMemo(() => buildHanging(shape, tree.cards, typeColors(tree), true, tree.occasion), [shape, tree.cards, tree.cardTypes, tree.occasion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hanging = useMemo(() => buildHanging(shape, tree.cards, typeColors(tree), true, tree.occasion, tree.boxes), [shape, tree.cards, tree.cardTypes, tree.occasion, tree.boxes]); // eslint-disable-line react-hooks/exhaustive-deps
   const topper = useMemo(() => buildTopper(tree.topper, locked), [tree.topper, locked]);
   useEffect(() => () => { dispose(scenery.group); dispose(scenery.gifts.group); }, [scenery]);
   useEffect(() => () => dispose(lights.object), [lights]);

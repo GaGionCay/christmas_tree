@@ -8,7 +8,7 @@ import { typeOf } from '../lib/cardTypes';
 import { TOPPERS } from '../lib/toppers';
 import { silhouetteOf } from '../lib/archetypes';
 import { flatShapes, flatTones, hasPot, isPine } from '../lib/flat';
-import { GIFT_SLOTS, boxWords, giftAt } from '../lib/gifts';
+import { boxNumber, giftAt, isLixi, slotsOf, wordsFor } from '../lib/gifts';
 import TopperIcon from './TopperIcon';
 import { useStore } from '../store';
 import { tetHang } from '../lib/hanging';
@@ -89,11 +89,12 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
           style={{ left: '50%', top: `${(py(TOP_Y + 0.25) / H) * 100}%`, color: locked ? '#6b7488' : '#ffd479', filter: locked ? 'none' : 'drop-shadow(0 0 10px #ffb52e)' }}>
           <TopperIcon kind={tree.topper} className="h-14 w-14" />
         </button>
-        {tree.decor.includes('gifts') && Array.from({ length: GIFT_SLOTS }, (_, slot) => {
+        {tree.decor.includes('gifts') && slotsOf(tree).map((slot) => {
           const open = openedGifts.includes(slot);
-          const lixi = tree.occasion === 'tet';
-          const { one: [en, vi] } = boxWords(tree.occasion);
-          const label = open ? t(`${en} ${slot + 1}, opened`, `${vi} ${slot + 1}, đã mở`) : t(`Open ${en.toLowerCase()} ${slot + 1}`, `Mở ${vi.toLowerCase()} ${slot + 1}`);
+          const lixi = isLixi(tree);
+          const { one: [en, vi] } = wordsFor(tree);
+          const n = boxNumber(tree, slot);
+          const label = open ? t(`${en} ${n}, opened`, `${vi} ${n}, đã mở`) : t(`Open ${en.toLowerCase()} ${n}`, `Mở ${vi.toLowerCase()} ${n}`);
           const x = (slot < 3 ? -2.15 + slot * 0.62 : 0.91 + (slot - 3) * 0.62);
           const box = giftAt(tree, slot);
           return (
@@ -108,7 +109,7 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
         {tree.cards.map((c) => {
           const [x, y] = pointOnTree(shape, held?.id === c.id ? held.pos : c.pos);
           const type = typeOf(tree, c.category, lang);
-          const hang = tetHang(c.shape, tree.occasion);
+          const hang = tetHang(c.shape, tree.occasion, tree.boxes);
           const label = role === 'received' && !progress.opened.includes(c.id) ? t(`A surprise from ${c.from || '♥'}`, `Bất ngờ từ ${c.from || '♥'}`) : c.title;
           return (
             <button key={c.id} onPointerDown={(e) => startDrag(e, c)} title={label}

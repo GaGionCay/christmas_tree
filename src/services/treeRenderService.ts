@@ -12,6 +12,7 @@ import { ARCHETYPES, silhouetteOf } from '../lib/archetypes';
 import { flatShapes, flatTones, hasPot, isPine } from '../lib/flat';
 import { occasionLook } from '../lib/occasion';
 import { tetHang } from '../lib/hanging';
+import { isLixi } from '../lib/gifts';
 
 export type Angle = 'front' | 'threeQuarter' | 'hero' | 'closeup';
 export interface SnapshotOptions { angle: Angle; frame: boolean; unlocked: boolean; photos?: boolean }
@@ -67,9 +68,9 @@ export async function renderLocalSnapshot(tree: Tree, opts: SnapshotOptions): Pr
   const scene = new THREE.Scene();
   scene.background = skyTexture(tree.occasion);
   addEnvironment(scene, tree.occasion);
-  const scenery = buildScenery(silhouetteOf(tree), ornamentColors(tree), tree.decor, tree.colors?.foliage, [], tree.occasion === 'tet');
+  const scenery = buildScenery(silhouetteOf(tree), ornamentColors(tree), tree.decor, tree.colors?.foliage, [], tree.occasion === 'tet', { lixi: isLixi(tree), slots: tree.giftSlots });
   const lights = buildLights(silhouetteOf(tree), lightColors(tree));
-  const hanging = buildHanging(silhouetteOf(tree), tree.cards, typeColors(tree), opts.photos !== false, tree.occasion);
+  const hanging = buildHanging(silhouetteOf(tree), tree.cards, typeColors(tree), opts.photos !== false, tree.occasion, tree.boxes);
   await hanging.ready;
   // every card lit: in a picture to keep, a fully opened tree must not come out dimmed
   hanging.update(0.4, { opened: new Set(), openMode: false, focusId: null, hoverId: null });
@@ -159,7 +160,7 @@ export async function renderFlatSnapshot(tree: Tree, frame: boolean): Promise<Bl
     if (z < -0.3) continue;
     ctx.shadowColor = ctx.fillStyle = colors[card.category];
     ctx.shadowBlur = 40;
-    const hang = tetHang(card.shape, tree.occasion);
+    const hang = tetHang(card.shape, tree.occasion, tree.boxes);
     ctx.beginPath();
     if (hang) {
       const w = hang === 'lixi' ? 56 : 46, h = hang === 'lixi' ? 76 : 92;

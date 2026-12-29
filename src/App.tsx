@@ -31,7 +31,7 @@ import CardsPanel, { type CardsTab } from './components/CardsPanel';
 import CardEditor from './components/CardEditor';
 import CardModal from './components/CardModal';
 import GiftReveal from './components/GiftReveal';
-import { GIFT_SLOTS, boxWords } from './lib/gifts';
+import { isLixi, slotsOf, wordsFor } from './lib/gifts';
 import Gallery from './components/Gallery';
 import SettingsModal from './components/SettingsModal';
 import Backdrop from './components/Backdrop';
@@ -495,7 +495,7 @@ export default function App() {
           <div role="group" aria-label={t('Tapping the tree', 'Khi chạm vào cây')} className="glass absolute left-[calc(0.5rem+var(--sal))] top-1 z-10 flex gap-1 rounded-2xl p-1 sm:top-[4.5rem] short:top-14">
             {([
               ['open', view === 'cards' ? `👆 ${t('Select', 'Chọn')}` : `👆 ${t('Open', 'Mở xem')}`],
-              ['arrange', view === 'cards' ? `✋ ${t('Arrange', 'Sắp xếp')}` : `${boxWords(tree.occasion).icon} ${tree.occasion === 'tet' ? t('Edit lì xì', 'Chỉnh lì xì') : t('Edit box', 'Chỉnh hộp')}`],
+              ['arrange', view === 'cards' ? `✋ ${t('Arrange', 'Sắp xếp')}` : `${wordsFor(tree).icon} ${isLixi(tree) ? t('Edit lì xì', 'Chỉnh lì xì') : t('Edit box', 'Chỉnh hộp')}`],
             ] as const).map(([id, label]) => (
               <button key={id} type="button" className={`btn !px-2 !py-1 text-xs ${stageMode === id ? 'btn-on' : ''}`} aria-pressed={stageMode === id}
                 onClick={() => { setStageMode(id); setFocusId(null); }}>
@@ -552,7 +552,7 @@ export default function App() {
             {unlocked
               ? <button className="btn btn-gold w-full !py-1" onClick={() => setFinale('celebrate')}>🎉 {t('Finale summary', 'Tổng kết')}</button>
               : <p className="text-xs text-slate-300">{t('Tap a glowing card to open it.', 'Chạm vào thiệp đang sáng để mở.')}</p>}
-            {tree.decor.includes('gifts') && <p className="mt-1 text-xs text-amber-200">{boxWords(tree.occasion).icon} {t(`${progress.gifts?.length ?? 0} / ${GIFT_SLOTS} ${boxWords(tree.occasion).many[0]} opened`, `Đã mở ${progress.gifts?.length ?? 0} / ${GIFT_SLOTS} ${boxWords(tree.occasion).many[1]}`)}</p>}
+            {tree.decor.includes('gifts') && <p className="mt-1 text-xs text-amber-200">{wordsFor(tree).icon} {t(`${slotsOf(tree).filter((n) => progress.gifts?.includes(n)).length} / ${slotsOf(tree).length} ${wordsFor(tree).many[0]} opened`, `Đã mở ${slotsOf(tree).filter((n) => progress.gifts?.includes(n)).length} / ${slotsOf(tree).length} ${wordsFor(tree).many[1]}`)}</p>}
           </div>
         )}
 

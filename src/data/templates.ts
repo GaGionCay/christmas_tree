@@ -3,7 +3,7 @@ import { freeSpot } from '../lib/layout.js';
 import { PEACH_PINK, silhouetteOf } from '../lib/archetypes.js';
 import { uid } from '../lib/id.js';
 import { saveType } from '../lib/cardTypes.js';
-import { placeGifts, type NewGift } from '../lib/gifts.js';
+import { placeGifts, standGifts, type NewGift } from '../lib/gifts.js';
 
 type Pair = [en: string, vi: string];
 /** Without `from`, a starter card is signed by the tree's builder. */
@@ -29,6 +29,10 @@ export interface Template {
   /** The starters were asked for by name, so applying the style hangs them too. */
   addsCards?: boolean;
   /** Gift boxes to put under the tree. */
+  /** The prompt said how many boxes: these, and no others, stand under the tree. */
+  onlyGifts?: boolean;
+  /** See `Tree.boxes`. */
+  boxes?: 'gift';
   giftBoxes?: NewGift[];
 }
 
@@ -280,9 +284,18 @@ function hang(tree: Tree, tpl: Template, cards: Card[]): Tree {
  */
 export function applyTemplate(tree: Tree, tpl: Template, replaceCards: boolean, lang: Lang): Tree {
   const out = restyle(tree, tpl, replaceCards, lang);
+  // boxes are chosen anew with a new set of cards, or with new boxes
+  if (replaceCards) { delete out.giftSlots; delete out.boxes; }
+  if (tpl.boxes) out.boxes = tpl.boxes;
+  else if (tpl.giftBoxes?.length) delete out.boxes;
   if (!tpl.giftBoxes?.length) return out;
   const decor: Tree['decor'] = out.decor.includes('gifts') ? out.decor : [...out.decor, 'gifts'];
-  return placeGifts({ ...out, decor }, tpl.giftBoxes);
+  if (tpl.onlyGifts) return standGifts({ ...out, decor }, tpl.giftBoxes);
+  const placed = placeGifts({ ...out, decor }, tpl.giftBoxes);
+  if (!out.giftSlots) return placed;
+  // boxes that join a few must be seen too
+  const added = (placed.gifts ?? []).filter((b) => !out.gifts?.includes(b)).map((b) => b.slot);
+  return { ...placed, giftSlots: [...new Set([...out.giftSlots, ...added])].sort((a, b) => a - b) };
 }
 
 function restyle(tree: Tree, tpl: Template, replaceCards: boolean, lang: Lang): Tree {

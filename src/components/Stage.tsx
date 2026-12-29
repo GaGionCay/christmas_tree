@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode 
 import TreeFlat from './Tree2D';
 import type { Hover, SceneProps } from '../three/TreeScene';
 import { useStore } from '../store';
-import { boxWords } from '../lib/gifts';
+import { boxNumber, wordsFor } from '../lib/gifts';
 import { probeWebgl } from '../lib/webgl';
 
 const TreeScene = lazy(() => import('../three/TreeScene'));
@@ -44,10 +44,11 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   let tip = '';
   if (hover?.id.startsWith('gift:')) {
     const slot = Number(hover.id.slice(5));
-    const { icon, one: [en, vi] } = boxWords(tree.occasion);
+    const { icon, one: [en, vi] } = wordsFor(tree);
+    const n = boxNumber(tree, slot);
     tip = full.openedGifts.includes(slot)
-      ? t(`${en} ${slot + 1} · opened, tap to see it again`, `${vi} ${slot + 1} · đã mở, chạm để xem lại`)
-      : t(`${en} ${slot + 1} · tap for a surprise ${icon}`, `${vi} ${slot + 1} · chạm để mở bất ngờ ${icon}`);
+      ? t(`${en} ${n} · opened, tap to see it again`, `${vi} ${n} · đã mở, chạm để xem lại`)
+      : t(`${en} ${n} · tap for a surprise ${icon}`, `${vi} ${n} · chạm để mở bất ngờ ${icon}`);
   } else if (card && role === 'received' && !progress.opened.includes(card.id)) {
     tip = `${t('From', 'Từ')} ${card.from || '♥'} · ${t('tap to open 🎁', 'chạm để mở 🎁')}`;
   } else if (card) {

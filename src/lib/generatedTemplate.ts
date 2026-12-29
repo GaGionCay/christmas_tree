@@ -59,6 +59,10 @@ export interface GeneratedTemplate {
   customCardTypes?: CardType[];
   cards?: ThemedCard[];
   giftBoxes?: GeneratedGift[];
+  /** How many boxes the prompt asked for under the tree, when it said. */
+  groundBoxes?: number;
+  /** The prompt asked for gift boxes, so none of them turns into a lì xì. */
+  boxStyle?: 'gift';
 }
 
 export const MAX_PROMPT = 300;
@@ -183,6 +187,50 @@ function surprisesIn(prompt: string): Surprise[] {
     .filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map((x) => x.id);
 }
 
+const NUMBERS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, một: 1, mot: 1, hai: 2, ba: 3, bốn: 4, năm: 5, sáu: 6 };
+const BOX = 'hộp quà|hop qua|gift[\\s-]?box(?:es)?|presents?';
+const counted = new RegExp(`(?<![\\p{L}\\p{N}])(\\d+|${Object.keys(NUMBERS).join('|')})\\s+(?:${BOX}|lì xì|red envelopes?)`, 'u');
+const ON_GROUND = /dưới|mặt đất|gốc cây|\bunder|\bbeneath|\bbelow|\bground\b|\bbottom\b/;
+const HUNG = /treo|móc|ở trên|trên cây|\bhang(s|ing)?\b|\bhung\b|\bon the tree\b|\bon top\b|\babove\b/;
+
+/** Where the prompt puts its boxes, clause by clause, and how many it counts in each place. */
+function boxesIn(prompt: string) {
+  const clauses = prompt.normalize('NFC').toLowerCase().split(/[.!?;,\n]+|\s(?:và|and)\s/);
+  const box = new RegExp(BOX, 'u');
+  let hung = 0, ground: number | undefined, groundNamed = false;
+  for (const clause of clauses) {
+    const n = clause.match(counted)?.[1];
+    const count = n === undefined ? undefined : Math.min(GIFT_SLOTS, NUMBERS[n] ?? Number(n));
+    if (ON_GROUND.test(clause)) {
+      groundNamed = true;
+      if (count !== undefined) ground = Math.max(ground ?? 0, count);
+    } else if (box.test(clause) && HUNG.test(clause)) hung = Math.max(hung, count ?? 1);
+  }
+  // all the boxes asked for hang on the tree: none under it
+  if (hung && !groundNamed) ground = 0;
+  const wrapped = box.test(clauses.join(' | ')) && !/lì xì|li xi|red envelope/.test(prompt.normalize('NFC').toLowerCase());
+  /** The prompt without what it says about hanging boxes, for reading what goes under the tree. */
+  const rest = clauses.filter((c) => !HUNG.test(c) || ON_GROUND.test(c)).join('. ');
+  return { hung, ground, wrapped, rest };
+}
+
+const LOVE = /tình yêu|yêu|\blove\b/;
+
+/** Makes sure as many cards hang as gift boxes as the prompt asked to hang. */
+function hangBoxes(cards: ThemedCard[], starters: StarterCard[], n: number, prompt: string, lang: 'en' | 'vi'): ThemedCard[] {
+  const love = LOVE.test(prompt.normalize('NFC').toLowerCase());
+  const out: ThemedCard[] = cards.length ? [...cards] : starters.filter((c) => c.shape === 'gift').slice(0, n).map((c) => ({ ...c, typeId: c.category, from: '' }));
+  let have = out.filter((c) => c.shape === 'gift').length;
+  // a wish the model wrote for the box, but drew as something else
+  const fits = (c: ThemedCard) => c.shape !== 'gift' && c.shape !== 'polaroid' && c.typeId === 'wish' && (!love || LOVE.test(`${c.title} ${c.message}`.toLowerCase()));
+  for (let i = 0; i < out.length && have < n; i++) if (fits(out[i])) { out[i] = { ...out[i], shape: 'gift' }; have++; }
+  const [title, message] = love
+    ? lang === 'vi' ? ['Gửi người mình yêu', 'Chúc tình yêu của chúng mình luôn ấm áp. Yêu bạn nhiều!'] : ['With all my love', 'May our love keep us warm, always. I love you!']
+    : lang === 'vi' ? ['Một món quà nhỏ', 'Viết lời nhắn trong hộp quà này…'] : ['A little gift', 'Write the message inside this gift box…'];
+  for (; have < n && out.length < MAX_THEMED_CARDS; have++) out.push({ typeId: 'wish', shape: 'gift', title, message, from: '' });
+  return out;
+}
+
 /** Valid boxes only. A surprise the prompt names fills in for a missing or unknown one. */
 function giftBoxesOf(v: unknown, prompt: string): GeneratedGift[] {
   const drafts = (Array.isArray(v) ? v : []).filter((g) => g && typeof g === 'object').map(obj);
@@ -218,7 +266,7 @@ export function sanitizeGeneratedTemplate(input: unknown, lang: 'en' | 'vi' = 'v
   const { types, refs } = cardTypesOf(t.customCardTypes);
   // with custom types but no `cards`, the model may have filed them under starterCards
   const asked = Array.isArray(t.cards) && t.cards.length ? t.cards : types.length ? t.starterCards : [];
-  const cards = themedCards(asked, types, refs, lang);
+  let cards = themedCards(asked, types, refs, lang);
   const starterCards: StarterCard[] = [];
   for (const raw of !cards.length && Array.isArray(t.starterCards) ? t.starterCards : []) {
     const c = obj(raw);
@@ -229,6 +277,15 @@ export function sanitizeGeneratedTemplate(input: unknown, lang: 'en' | 'vi' = 'v
     if (category === 'invite') card.slots = slotsOf(c.slots);
     starterCards.push(card);
     if (starterCards.length >= MAX_STARTERS) break;
+  }
+  const said = boxesIn(prompt);
+  // a saved template is read again without its prompt, so what was found then is kept
+  const stored = Number.isInteger(t.groundBoxes) && (t.groundBoxes as number) >= 0 ? Math.min(GIFT_SLOTS, t.groundBoxes as number) : undefined;
+  const groundBoxes = prompt ? said.ground : stored;
+  const boxStyle = (prompt ? said.wrapped : t.boxStyle === 'gift') ? ('gift' as const) : undefined;
+  if (said.hung) {
+    cards = hangBoxes(cards, starterCards, said.hung, prompt, lang);
+    starterCards.length = 0;
   }
   const occasion = resolveOccasion(t.occasion, prompt);
   const archetype = resolveArchetype(t.archetype, prompt, occasion === 'tet');
@@ -246,11 +303,21 @@ export function sanitizeGeneratedTemplate(input: unknown, lang: 'en' | 'vi' = 'v
     const wishes = /lì xì|li xi|red envelope/.test(lower) && !/thẻ lộc|the loc/.test(lower);
     for (const c of [...cards, ...starterCards]) {
       const wish = 'typeId' in c ? c.typeId === 'wish' : c.category === 'wish';
-      if (c.shape === 'gift' || (wishes && wish)) c.shape = 'envelope';
+      if ((c.shape === 'gift' && !boxStyle) || (wishes && wish)) c.shape = 'envelope';
     }
   }
   const treeTitle = text(t.treeTitle, 60);
-  const giftBoxes = giftBoxesOf(t.giftBoxes ?? t.gifts, prompt);
+  let giftBoxes = giftBoxesOf(t.giftBoxes ?? t.gifts, groundBoxes === undefined ? prompt : said.rest);
+  if (prompt && groundBoxes !== undefined) {
+    // exactly as many as were asked for, with the surprises named for them first
+    const named = surprisesIn(said.rest);
+    const spare = [...giftBoxes];
+    giftBoxes = Array.from({ length: groundBoxes }, (_, i) => {
+      const at = named[i] ? spare.findIndex((b) => b.surpriseType === named[i]) : -1;
+      const found = spare.splice(Math.max(0, at), 1)[0];
+      return { ...found, surpriseType: named[i] ?? found?.surpriseType ?? SURPRISE_IDS[i % SURPRISE_IDS.length] };
+    });
+  }
   return {
     ...(treeTitle && { treeTitle }),
     name: text(t.name, 40, lang === 'vi' ? 'Mẫu mới' : 'New template'),
@@ -267,6 +334,8 @@ export function sanitizeGeneratedTemplate(input: unknown, lang: 'en' | 'vi' = 'v
     ...(types.length && { customCardTypes: types }),
     ...(cards.length && { cards }),
     ...(giftBoxes.length && { giftBoxes }),
+    ...(groundBoxes !== undefined && { groundBoxes }),
+    ...(boxStyle && { boxStyle }),
   };
 }
 
@@ -278,13 +347,15 @@ export function toTemplate(g: GeneratedTemplate, id: string): Template {
     id,
     name: pair(g.name),
     blurb: pair(g.description),
-    look: { archetype: g.archetype, style: g.silhouette, palette: 'classic', lights: g.lighting, topper: g.topper, decor: ['baubles', 'gifts'], ...(occasion && { occasion }) },
+    look: { archetype: g.archetype, style: g.silhouette, palette: 'classic', lights: g.lighting, topper: g.topper, decor: g.groundBoxes === 0 ? ['baubles'] : ['baubles', 'gifts'], ...(occasion && { occasion }) },
     colors: { foliage: g.foliageColor, lights: g.lightColor, ornaments: g.accentColor },
     memoryShape: 'polaroid',
     keepsOccasion: !g.occasion,
     title: g.treeTitle,
     cardTypes: g.customCardTypes,
     addsCards: !!g.cards,
+    ...(g.groundBoxes !== undefined && { onlyGifts: true }),
+    ...(g.boxStyle && { boxes: g.boxStyle }),
     giftBoxes: g.giftBoxes?.map((b) => ({
       surprise: b.surpriseType, label: b.label, note: b.note, color: b.boxColor, ribbon: b.ribbonColor,
     })),

@@ -36,13 +36,20 @@ function envelope(size: number, paint: GiftPaint[number]) {
 }
 
 /** With `envelopes` (their chosen colours), every box is a lì xì instead. */
-export function createGiftSet(envelopes?: GiftPaint) {
+export function createGiftSet(envelopes?: GiftPaint, slots?: readonly number[]) {
   const group = new THREE.Group();
   const boxes: { slot: number; item: THREE.Object3D; lid: THREE.Object3D; lidY: number; size: number; lift: number; mats: { m: Lit; color: THREE.Color; emissive?: number }[] }[] = [];
   const coarse = globalThis.matchMedia?.('(pointer: coarse)').matches;
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
 
   const add = (slot: number, box: THREE.Object3D, size: number) => {
+    if (slots) {
+      if (!slots.includes(slot)) return; // nothing stands there
+      // a few stand closer in: clear of the bar along the bottom of the screen and of the sleepers on each side
+      const wide = Math.hypot(box.position.x, box.position.z) > 1.6;
+      box.position.x *= wide ? 0.75 : 1;
+      box.position.z *= wide ? 0.75 : 0.8;
+    }
     let item = box;
     if (envelopes) {
       // stands where the box would, facing out and leaning back a little

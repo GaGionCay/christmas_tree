@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Occasion } from '../types';
 import { occasionLook } from '../lib/occasion';
-import { collector, finished, halo, mist, place, random } from './scenery';
+import { collector, fading, finished, halo, lanternLife, mist, place, random } from './scenery';
 import { buildNoelTown } from './noelVillage';
 import { terrace } from './townKit';
 import { buildVillage } from './village';
@@ -102,10 +102,11 @@ export function buildBackdrop(occasion?: Occasion, lite = false) {
   {
     const n = lite ? 12 : 32;
     const lanterns = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.4, 0.27, 0.68, 8), new THREE.MeshBasicMaterial({ fog: false }), n);
+    lanterns.name = 'sky-lanterns';
     lanterns.frustumCulled = false;
     const tones = scenery.lanterns.map((c) => new THREE.Color(c));
     const all = Array.from({ length: n }, (_, i) => ({
-      a: (i / n) * Math.PI * 2 + rand() * 0.3, r: 17 + rand() * 15, from: rand(), speed: 0.01 + rand() * 0.018, size: 0.8 + rand() * 0.9, p: rand() * 6,
+      a: (i / n) * Math.PI * 2 + rand() * 0.3, r: 17 + rand() * 15, from: 0.15 + rand() * 0.55, speed: 0.01 + rand() * 0.018, size: 0.8 + rand() * 0.9, p: rand() * 6,
     }));
     const tint = new THREE.Color();
     const glows = new THREE.BufferGeometry();
@@ -113,14 +114,19 @@ export function buildBackdrop(occasion?: Occasion, lite = false) {
     glows.setAttribute('color', new THREE.BufferAttribute(new Float32Array(all.flatMap((_, i) => tones[i % tones.length].toArray())), 3));
     const halos = new THREE.Points(glows, new THREE.PointsMaterial({ map: halo() ?? null, size: 4.2, vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     halos.frustumCulled = false;
+    const fade = fading(lanterns);
     const float = (time: number) => {
       all.forEach((l, i) => {
         const k = (l.from + time * l.speed) % 1;
-        const a = l.a + Math.sin(time * 0.15 + l.p) * 0.06;
+        const life = lanternLife(k);
+        const a = l.a + Math.sin(time * 0.15 + l.p) * 0.06 + life.drift * 0.04;
+        fade.setX(i, life.alpha);
+        const tone = tones[i % tones.length];
+        glows.attributes.color.setXYZ(i, tone.r * life.alpha, tone.g * life.alpha, tone.b * life.alpha);
         dummy.position.set(Math.sin(a) * l.r, 7.5 + k * 8, Math.cos(a) * l.r);
         glows.attributes.position.setXYZ(i, dummy.position.x, dummy.position.y, dummy.position.z);
         dummy.rotation.set(Math.sin(time * 0.7 + l.p) * 0.08, time * 0.3 + l.p, 0);
-        dummy.scale.setScalar(l.size);
+        dummy.scale.setScalar(l.size * life.scale);
         dummy.updateMatrix();
         lanterns.setMatrixAt(i, dummy.matrix);
         lanterns.setColorAt(i, tint.copy(tones[i % tones.length]).multiplyScalar(0.88 + Math.sin(time * 1.6 + l.p) * 0.12));
@@ -128,6 +134,8 @@ export function buildBackdrop(occasion?: Occasion, lite = false) {
       lanterns.instanceMatrix.needsUpdate = true;
       lanterns.instanceColor!.needsUpdate = true;
       glows.attributes.position.needsUpdate = true;
+      glows.attributes.color.needsUpdate = true;
+      fade.needsUpdate = true;
     };
     float(0);
     updates.push(float);

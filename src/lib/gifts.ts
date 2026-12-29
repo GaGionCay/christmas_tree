@@ -32,6 +32,16 @@ export const boxWords = (occasion?: Occasion): { icon: string; one: [string, str
     ? { icon: '🧧', one: ['Red envelope', 'Lì xì'], many: ['red envelopes', 'lì xì'] }
     : { icon: '🎁', one: ['Gift box', 'Hộp quà'], many: ['gift boxes', 'hộp quà'] };
 
+/** Whether the things under the tree are lì xì. */
+export const isLixi = (tree: Pick<Tree, 'occasion' | 'boxes'>) => tree.occasion === 'tet' && tree.boxes !== 'gift';
+export const wordsFor = (tree: Pick<Tree, 'occasion' | 'boxes'>) => boxWords(isLixi(tree) ? 'tet' : undefined);
+
+const ALL_SLOTS = Array.from({ length: GIFT_SLOTS }, (_, i) => i);
+/** The places under the tree that hold a box, left to right. */
+export const slotsOf = (tree: Pick<Tree, 'giftSlots'>): number[] => tree.giftSlots ?? ALL_SLOTS;
+/** A box's number as the visitor counts them. */
+export const boxNumber = (tree: Pick<Tree, 'giftSlots'>, slot: number) => slotsOf(tree).indexOf(slot) + 1;
+
 /** The wish inside each lì xì, by place under the tree; the builder's voucher and note come with it. */
 export const LUCKY_WISHES: { title: [string, string]; message: [string, string] }[] = [
   { title: ['Wealth and good fortune', 'Phát tài phát lộc'], message: ['May luck knock on your door all year.', 'Chúc bạn cả năm lộc đến đầy nhà.'] },
@@ -57,6 +67,28 @@ export function setGift(tree: Tree, box: GiftBox): Tree {
 
 export type NewGift = Omit<GiftBox, 'slot'>;
 const DETAILS = ['label', 'note', 'color', 'ribbon'] as const;
+
+/** Where a few boxes stand, best first: off to the sides, since the front ones sit behind the bar at the bottom. */
+const FEW_ORDER = [4, 1, 3, 2, 5, 0];
+
+/**
+ * Leaves exactly the boxes asked for under the tree. One already there as wanted stays; the others take
+ * places nobody has customised. What is in the hidden places is kept, in case they come back.
+ */
+export function standGifts(tree: Tree, wanted: NewGift[]): Tree {
+  const chosen: number[] = [];
+  let out = tree;
+  for (const want of wanted.slice(0, GIFT_SLOTS)) {
+    const free = FEW_ORDER.filter((i) => !chosen.includes(i));
+    const same = free.find((i) => out.gifts?.some((b) => b.slot === i && b.surprise === want.surprise && DETAILS.every((k) => b[k] === want[k])));
+    const slot = same ?? free.find((i) => !out.gifts?.some((b) => b.slot === i));
+    if (slot === undefined) break;
+    chosen.push(slot);
+    out = setGift(out, { ...want, slot });
+  }
+  const { giftSlots: _, ...rest } = out;
+  return chosen.length && chosen.length < GIFT_SLOTS ? { ...rest, giftSlots: chosen.sort((a, b) => a - b) } : rest;
+}
 
 /**
  * Puts a template's boxes under the tree. A box already there with the wanted surprise and details counts,

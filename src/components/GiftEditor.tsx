@@ -1,12 +1,14 @@
 import { useStore } from '../store';
-import { GIFT_SLOTS, MAX_GIFT_LABEL, MAX_GIFT_NOTE, SURPRISES, SURPRISE_IDS, boxWords, giftAt, setGift } from '../lib/gifts';
+import { GIFT_SLOTS, MAX_GIFT_LABEL, MAX_GIFT_NOTE, SURPRISES, SURPRISE_IDS, giftAt, setGift, slotsOf, wordsFor } from '../lib/gifts';
 import type { GiftBox } from '../types';
 import { Choices } from './ui';
 
 /** Build Tree: what is inside each box under the tree. */
-export default function GiftEditor({ slot, onSlot, onPreview }: { slot: number; onSlot: (slot: number) => void; onPreview: (slot: number) => void }) {
+export default function GiftEditor({ slot: picked, onSlot, onPreview }: { slot: number; onSlot: (slot: number) => void; onPreview: (slot: number) => void }) {
   const { t, tree, setTree, progress, closeGifts } = useStore();
-  const { icon, one, many: [manyEn, manyVi] } = boxWords(tree.occasion);
+  const { icon, one, many: [manyEn, manyVi] } = wordsFor(tree);
+  const slots = slotsOf(tree);
+  const slot = slots.includes(picked) ? picked : slots[0];
   if (!tree.decor.includes('gifts')) {
     return (
       <div className="space-y-2">
@@ -24,7 +26,10 @@ export default function GiftEditor({ slot, onSlot, onPreview }: { slot: number; 
   return (
     <>
       <Choices label={t(...one)} value={String(slot)} onChange={(v) => onSlot(Number(v))}
-        options={Array.from({ length: GIFT_SLOTS }, (_, i) => ({ value: String(i), label: `${SURPRISES[giftAt(tree, i).surprise].icon} ${i + 1}` }))} />
+        options={slots.map((i, n) => ({ value: String(i), label: `${SURPRISES[giftAt(tree, i).surprise].icon} ${n + 1}` }))} />
+      {slots.length < GIFT_SLOTS && (
+        <button type="button" className="btn w-full" onClick={() => setTree(({ giftSlots: _, ...x }) => x)}>➕ {t(`Put all ${GIFT_SLOTS} ${manyEn} under the tree`, `Đặt đủ ${GIFT_SLOTS} ${manyVi} dưới cây`)}</button>
+      )}
       <Choices label={t('Surprise inside', 'Bất ngờ bên trong')} value={box.surprise} onChange={(surprise) => patch({ surprise })}
         options={SURPRISE_IDS.map((id) => ({ value: id, label: `${SURPRISES[id].icon} ${t(...SURPRISES[id].name)}` }))} />
       <label className="block"><span className="label">{t('Badge or voucher (optional)', 'Phiếu quà / huy hiệu (không bắt buộc)')}</span>

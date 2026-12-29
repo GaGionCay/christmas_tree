@@ -88,3 +88,31 @@ export function finished(group: THREE.Group, updates: ((time: number) => void)[]
     },
   };
 }
+
+const ramp = (from: number, to: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * A rising lantern at `k`, from 0 where it appears to 1 where it starts again: it takes shape low down and
+ * dissolves high up, unseen at both ends, so the jump back is never shown. It depends on `k` alone.
+ */
+export function lanternLife(k: number) {
+  const born = ramp(0, 0.14, k), gone = ramp(0.74, 0.98, k);
+  return { alpha: born * (1 - gone), scale: (0.6 + 0.4 * born) * (1 - 0.4 * gone), drift: gone };
+}
+
+/** Lets each instance of a mesh fade on its own, through an attribute `fade` that starts at 1. */
+export function fading(mesh: THREE.InstancedMesh) {
+  const fade = new THREE.InstancedBufferAttribute(new Float32Array(mesh.count).fill(1), 1);
+  mesh.geometry.setAttribute('fade', fade);
+  const material = mesh.material as THREE.MeshBasicMaterial;
+  material.transparent = true;
+  material.depthWrite = false; // a faded one must not hide what is behind it
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'attribute float fade;\nvarying float vFade;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = fade;');
+    shader.fragmentShader = 'varying float vFade;\n' + shader.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a *= vFade;');
+  };
+  return fade;
+}

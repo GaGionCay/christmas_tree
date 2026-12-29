@@ -215,7 +215,7 @@ describe('gift boxes from a prompt', () => {
     expect(out.giftBoxes![0]).toMatchObject({ surpriseType: 'heart', boxColor: '#aabbcc' });
     expect([out.giftBoxes![0].label!.length, out.giftBoxes![0].note!.length]).toEqual([30, 200]);
     expect(out.giftBoxes![0].label).not.toContain('\u0000');
-    expect(gen(out)).toEqual(out);
+    expect(gen(out, '')).toEqual(out);
   });
 
   it.each([

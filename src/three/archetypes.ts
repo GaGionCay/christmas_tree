@@ -14,7 +14,7 @@ import { buildFestive, type Festive } from './festive';
 type Kind = Exclude<Archetype, 'classic_pine'>;
 type Mat = THREE.MeshStandardMaterial;
 
-export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[], decor: Decor[], tone: string | undefined, rand: () => number, paint: GiftPaint = [], envelopes = false) {
+export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[], decor: Decor[], tone: string | undefined, rand: () => number, paint: GiftPaint = [], envelopes = false, under: { lixi?: boolean; slots?: readonly number[] } = {}) {
   const group = new THREE.Group();
   const lit: { m: Mat; color: THREE.Color; emissive: number }[] = [];
   const mat = (color: THREE.ColorRepresentation, p: THREE.MeshStandardMaterialParameters = {}) => {
@@ -41,7 +41,7 @@ export function buildArchetype(kind: Extract<Silhouette, Kind>, colors: string[]
   };
   const ground = (color: string, p: THREE.MeshStandardMaterialParameters = {}) =>
     add(new THREE.CylinderGeometry(2.25, 2.4, 0.1, 48), mat(color, { roughness: 0.95, ...p }), 0, -0.05);
-  const boxes = createGiftSet(envelopes ? paint : undefined);
+  const boxes = createGiftSet((under.lixi ?? envelopes) ? paint : undefined, under.slots);
   /** Moving parts, such as falling snow. */
   const moving: ((time: number) => void)[] = [];
   const wrapOf = (i: number) => paint[i]?.color ?? accent(i);

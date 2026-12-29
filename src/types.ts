@@ -87,6 +87,10 @@ export interface Tree {
   note?: string;
   /** Absent in trees made before gift boxes could be opened. */
   gifts?: GiftBox[];
+  /** The places under the tree that hold a box. All six when absent. */
+  giftSlots?: number[];
+  /** Wrapped boxes even at Tết, where they are otherwise lì xì. */
+  boxes?: 'gift';
   cards: Card[];
 }
 

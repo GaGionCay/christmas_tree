@@ -13,6 +13,7 @@ import ColorControl from './ColorControl';
 import TopperIcon from './TopperIcon';
 import TemplateGallery from './TemplateGallery';
 import GiftEditor from './GiftEditor';
+import { isLixi } from '../lib/gifts';
 import { ARCHETYPES, ARCHETYPE_IDS, PEACH_PINK } from '../lib/archetypes';
 
 function Section({ title, children, open }: { title: ReactNode; children: ReactNode; open?: boolean }) {
@@ -70,7 +71,7 @@ export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, onShar
   const decorLabel: Record<Decor, string> = {
     baubles: tree.occasion === 'tet' ? t('🪙 Lucky coins', '🪙 Đồng xu may mắn') : t('🔮 Baubles', '🔮 Quả châu'),
     ribbons: t('🎀 Ribbons', '🎀 Ruy băng'),
-    gifts: tree.occasion === 'tet' ? t('🧧 Red envelopes', '🧧 Lì xì') : t('🎁 Presents', '🎁 Hộp quà'),
+    gifts: isLixi(tree) ? t('🧧 Red envelopes', '🧧 Lì xì') : t('🎁 Presents', '🎁 Hộp quà'),
     snowflakes: t('❄️ Snowflakes', '❄️ Bông tuyết'),
   };
 
@@ -154,7 +155,7 @@ export default function BuildPanel({ giftSlot, onGiftSlot, onGiftPreview, onShar
         </fieldset>
       </Section>
 
-      <Section open={giftSlot !== null} title={tree.occasion === 'tet' ? t('🧧 Lì xì surprises', '🧧 Bất ngờ trong lì xì') : t('🎁 Gift box surprises', '🎁 Bất ngờ trong hộp quà')}>
+      <Section open={giftSlot !== null} title={isLixi(tree) ? t('🧧 Lì xì surprises', '🧧 Bất ngờ trong lì xì') : t('🎁 Gift box surprises', '🎁 Bất ngờ trong hộp quà')}>
         <GiftEditor slot={giftSlot ?? 0} onSlot={onGiftSlot} onPreview={onGiftPreview} />
       </Section>
 

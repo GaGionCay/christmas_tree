@@ -44,7 +44,7 @@ export default function AiTemplate({ onApply, onCreate, onSave }: {
     else { setResult(out); setSaved(null); }
   };
   const tpl = result && toTemplate(result.template, 'ai-preview');
-  const boxesName = result?.template.occasion === 'tet' ? 'Lì xì' : t('Gift boxes', 'Hộp quà');
+  const boxesName = result?.template.occasion === 'tet' && !result.template.boxStyle ? 'Lì xì' : t('Gift boxes', 'Hộp quà');
 
   return (
     <section className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
@@ -101,7 +101,7 @@ export default function AiTemplate({ onApply, onCreate, onSave }: {
               </ul>
             </div>
           )}
-          <TemplateActions occasion={tpl.look.occasion} gifts={tpl.giftBoxes?.length} cards={tpl.starters.length} adds={tpl.addsCards ? tpl.starters.length : 0} onApply={(replace) => onApply(tpl, replace)} onCreate={() => onCreate(tpl)} />
+          <TemplateActions occasion={tpl.boxes ? undefined : tpl.look.occasion} gifts={tpl.giftBoxes?.length} cards={tpl.starters.length} adds={tpl.addsCards ? tpl.starters.length : 0} onApply={(replace) => onApply(tpl, replace)} onCreate={() => onCreate(tpl)} />
           <button type="button" className="btn w-full" disabled={saved === true} onClick={() => setSaved(onSave(result.template))}>
             {saved ? t('✓ Saved to my templates', '✓ Đã lưu vào mẫu của tôi') : t('💾 Save to my templates', '💾 Lưu vào mẫu của tôi')}
           </button>

@@ -1,7 +1,7 @@
 import { useEffect, type CSSProperties } from 'react';
 import { useStore } from '../store';
 import { audioEngine } from '../services/audioEngine';
-import { LUCKY_WISHES, SURPRISES, boxWords, giftAt } from '../lib/gifts';
+import { LUCKY_WISHES, SURPRISES, boxNumber, giftAt, isLixi, wordsFor } from '../lib/gifts';
 import type { Surprise } from '../types';
 import { Modal, tint, tintText } from './ui';
 
@@ -24,8 +24,9 @@ export default function GiftReveal({ slot, preview, onClose }: { slot: number; p
   const { t, tree, openGift } = useStore();
   const box = giftAt(tree, slot);
   const s = SURPRISES[box.surprise];
-  const lixi = tree.occasion === 'tet';
-  const { one: [en, vi] } = boxWords(tree.occasion);
+  const lixi = isLixi(tree);
+  const { one: [en, vi] } = wordsFor(tree);
+  const n = boxNumber(tree, slot);
   // a lì xì holds a lucky wish; the burst stays the one chosen for its place
   const words = lixi ? LUCKY_WISHES[slot] : s;
   useEffect(() => {
@@ -33,7 +34,7 @@ export default function GiftReveal({ slot, preview, onClose }: { slot: number; p
     audioEngine.chime(box.surprise === 'sparkle'); // silent when muted or not playing
   }, [slot]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Modal label={t(`${en} ${slot + 1}`, `${vi} ${slot + 1}`)} onClose={onClose}>
+    <Modal label={t(`${en} ${n}`, `${vi} ${n}`)} onClose={onClose}>
       <div className="space-y-3 text-center" data-surprise={box.surprise}>
         <div aria-hidden className={`reveal reveal-${box.surprise} ${lixi ? 'lixi' : ''}`} style={{ '--wrap': box.color ?? (lixi ? '#c8102e' : s.color), '--tie': box.ribbon } as CSSProperties}>
           <span className="reveal-glow" />
