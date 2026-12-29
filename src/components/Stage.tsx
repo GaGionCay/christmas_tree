@@ -26,7 +26,7 @@ export const webglAvailable = (() => {
   return probeWebgl();
 })();
 
-export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope' | 'cat' | 'onCat' | 'dog' | 'onDog' | 'play'>) {
+export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope' | 'cat' | 'onCat' | 'dog' | 'onDog' | 'play' | 'follow'>) {
   const { t, role, progress } = useStore();
   const [hover, setHover] = useState<Hover | null>(null);
   const [lost, setLost] = useState(false);
@@ -56,7 +56,9 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   const [romp] = useState(createPlay);
   // a game needs both of them
   useEffect(() => { if (!catShown || !dogShown) romp.stop(brain, hound); }, [romp, brain, hound, catShown, dogShown]);
-  const [bubble, setBubble] = useState<{ text: string; x?: number; y?: number } | null>(null);
+  const [bubble, setBubble] = useState<{ text: string; x?: number; y?: number; who?: 'cat' | 'dog' } | null>(null);
+  // the 3D view moves a pet's bubble along with it
+  const follow = useRef<{ who: 'cat' | 'dog'; el: HTMLElement } | null>(null);
   useEffect(() => {
     if (!bubble) return;
     const gone = setTimeout(() => setBubble(null), 2600);
@@ -77,14 +79,14 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   const petCat = (x: number, y: number) => {
     const sound = brain.poke();
     catSays(sound);
-    setBubble({ x, y, text: sound === 'meow' ? t('🐱 Meow meow! 💕', '🐱 Meo meo! 💕') : t('🐱 Purr, purr… 💤', '🐱 Gru gru… 💤') });
+    setBubble({ x, y, who: 'cat', text: sound === 'meow' ? t('🐱 Meow meow! 💕', '🐱 Meo meo! 💕') : t('🐱 Purr, purr… 💤', '🐱 Gru gru… 💤') });
   };
   const petDog = (x: number, y: number) => {
     const sound = hound.poke();
     dogSays(sound);
-    setBubble({ x, y, text: sound === 'woof' ? t('🐶 Woof woof! 💕', '🐶 Gâu gâu! 💕') : t('🐶 Hehe, more please! 🐾', '🐶 Hehe, thích quá! 🐾') });
+    setBubble({ x, y, who: 'dog', text: sound === 'woof' ? t('🐶 Woof woof! 💕', '🐶 Gâu gâu! 💕') : t('🐶 Hehe, more please! 🐾', '🐶 Hehe, thích quá! 🐾') });
   };
-  const full: SceneProps = { ...props, cat: catShown ? brain : undefined, onCat: petCat, dog: dogShown ? hound : undefined, onDog: petDog, play: romp, openedGifts: progress.gifts ?? [], scope: `${role}:${props.tree.id}`, view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };
+  const full: SceneProps = { ...props, cat: catShown ? brain : undefined, onCat: petCat, dog: dogShown ? hound : undefined, onDog: petDog, play: romp, follow, openedGifts: progress.gifts ?? [], scope: `${role}:${props.tree.id}`, view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };
   const flat = <TreeFlat {...full} />;
 
   const card = hover && tree.cards.find((c) => c.id === hover.id);
@@ -138,7 +140,7 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
         </div>
       )}
       {bubble && (
-        <div role="status" className="glass pop pointer-events-none absolute z-20 w-max max-w-64 -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
+        <div role="status" ref={(el) => { follow.current = el && bubble.who ? { who: bubble.who, el } : null; }} className="glass pop pointer-events-none absolute z-20 w-max max-w-64 -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
           style={bubble.x === undefined ? { left: '50%', top: '32%' } : { left: bubble.x, top: bubble.y! - 40 }}>
           {bubble.text}
         </div>
