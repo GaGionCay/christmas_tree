@@ -2,7 +2,6 @@
 import type { Progress, Role, Tree } from '../types';
 import { sameTree, treeStorage } from '../services/treeStorageService';
 import { emptyTree, giftBackTree } from '../data/templates';
-import { uid } from './id';
 
 /**
  * What the app itself put in My Tree, untouched since: the built-in 'sample', or the 'blank' placeholder
@@ -50,11 +49,6 @@ export function concealPhotos(tree: Tree, opened: string[]): Tree {
 
 /** The return gift starts in My Tree with the names swapped; cards come from the template picked next. */
 export const giftShell = (received: Tree, lang: 'en' | 'vi'): Tree => ({ ...giftBackTree(received, lang), cards: [] });
-
-/** An editable copy of a collaborative gift, ready to add to and send back. */
-export const copyToMine = (gift: Tree): Tree => ({
-  ...gift, id: uid(), note: undefined, editMode: 'view', fromName: gift.forName, forName: gift.fromName,
-});
 
 /** Accepts a full share URL, a `#tree=` / `#share=` / `#live=` fragment, or a bare code. */
 export function parseShareInput(text: string): { kind: 'tree' | 'share' | 'live'; data: string } | null {

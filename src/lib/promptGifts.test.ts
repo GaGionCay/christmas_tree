@@ -13,7 +13,7 @@ import { resolveOccasion } from './occasion';
 import { sanitizeTree } from './share';
 
 const PROMPT = 'tạo cho tôi 1 người tuyết có 1 hộp quà treo ở trên và 1 hộp quà để ở dưới đất. hộp quà ở trên khi mở ra sẽ ra thiệp chúc tình yêu và hộp quà ở dưới sẽ mở ra hình trái tim';
-const tetTree: Tree = { version: 2, id: 't', title: 'x', forName: '', fromName: '', archetype: 'classic_pine', style: 'pine', palette: 'classic', lights: 'warm', topper: 'star', decor: ['baubles', 'gifts'], occasion: 'tet', cards: [], editMode: 'view', cardTypes: [], finaleMessage: '' };
+const tetTree: Tree = { version: 2, id: 't', title: 'x', forName: '', fromName: '', archetype: 'classic_pine', style: 'pine', palette: 'classic', lights: 'warm', topper: 'star', decor: ['baubles', 'gifts'], occasion: 'tet', cards: [], cardTypes: [], finaleMessage: '' };
 
 /** A model that got everything wrong: Tết, red envelopes, a crowd of boxes. */
 const wrong = {

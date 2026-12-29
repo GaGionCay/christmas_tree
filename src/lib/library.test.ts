@@ -20,7 +20,7 @@ describe('schema migration', () => {
   it('upgrades a version 1 tree without changing what it showed or allowed', () => {
     const v1 = { version: 1, style: 'wood', cards: [{ id: 'a', category: 'voucher', shape: 'gift', title: 'T' }] };
     const out = sanitizeTree(v1);
-    expect([out.version, out.style, out.decor, out.editMode]).toEqual([2, 'wood', ['baubles'], 'collaborative']);
+    expect([out.version, out.style, out.decor]).toEqual([2, 'wood', ['baubles']]);
   });
   it('rejects a newer schema and cleans invite fields', () => {
     expect(() => sanitizeTree({ version: 3, cards: [] })).toThrow(/newer/);
@@ -114,9 +114,9 @@ describe('saved trees library', () => {
 
 describe('links', () => {
   it('carries invites, decor and permissions', async () => {
-    const tree = { ...applyTemplate(emptyTree('en'), TEMPLATES[3], true, 'en'), editMode: 'view' as const };
+    const tree = applyTemplate(emptyTree('en'), TEMPLATES[3], true, 'en');
     const back = await decodeTree((await encodeTree(tree)).data);
-    expect([back.editMode, back.decor, back.cards[0].invite?.slots.length]).toEqual(['view', ['baubles', 'ribbons'], 2]);
+    expect([back.decor, back.cards[0].invite?.slots.length]).toEqual([['baubles', 'ribbons'], 2]);
   });
 });
 

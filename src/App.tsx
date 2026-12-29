@@ -12,7 +12,7 @@ import { sameTree, treeStorage } from './services/treeStorageService';
 import WelcomeGift from './components/WelcomeGift';
 import LinkErrorBanner from './components/LinkErrorBanner';
 import { TEMPLATES, applyTemplate, emptyTree, newTreeFrom, type Template } from './data/templates';
-import { concealPhotos, copyToMine, giftShell } from './lib/workspace';
+import { concealPhotos, giftShell } from './lib/workspace';
 import WorkspaceTabs from './components/WorkspaceTabs';
 import PartnerEmpty from './components/PartnerEmpty';
 import MyTreeEmpty from './components/MyTreeEmpty';
@@ -382,10 +382,6 @@ export default function App() {
     if (await openTree(newTreeFrom(tree, tpl, lang), 'mine')) goto('build');
     else flash('save-failed');
   };
-  const editGiftCopy = async () => {
-    if (await openTree(copyToMine(tree), 'mine')) goto('cards');
-    else flash('save-failed');
-  };
   const deleteGift = async () => {
     if (!confirm(t(`Delete the gift “${tree.title}”? Its opened cards and replies are forgotten too.`, `Xóa món quà “${tree.title}”? Thiệp đã mở và câu trả lời cũng bị xóa.`))) return;
     try {
@@ -526,7 +522,7 @@ export default function App() {
           {!gift && (
             <>
               <button className="btn glass pointer-events-auto !bg-slate-900/55" onClick={() => void keepCopy()} aria-label={t('Save to My Trees', 'Lưu vào Cây đã lưu')}>💾 <span className="max-md:hidden">{t('Save', 'Lưu')}</span></button>
-              <button className="btn glass pointer-events-auto !bg-slate-900/55" onClick={() => setSharing(true)} aria-label={t('Share or export', 'Chia sẻ hoặc xuất')}>🔗 <span className="max-md:hidden">{t('Share', 'Chia sẻ')}</span></button>
+              <button className="btn glass pointer-events-auto !bg-slate-900/55" onClick={() => setSharing(true)} aria-label={t('Share', 'Chia sẻ')}>🔗 <span className="max-md:hidden">{t('Share', 'Chia sẻ')}</span></button>
             </>
           )}
           <button className={`btn glass pointer-events-auto ${openMode ? 'btn-on' : '!bg-slate-900/55'}`} aria-pressed={openMode} onClick={() => toggleOpenMode(!openMode)}>
@@ -539,7 +535,6 @@ export default function App() {
             <p className="min-w-0 basis-full truncate text-sm sm:flex-1 sm:basis-0">
               🎁 {tree.fromName ? t(`A gift from ${tree.fromName}`, `Quà từ ${tree.fromName}`) : t('A gift for you', 'Một món quà cho bạn')}
             </p>
-            {tree.editMode === 'collaborative' && <button className="btn !py-1 text-xs" onClick={() => void editGiftCopy()}>✏️ {t('Add to it in My Tree', 'Thêm thiệp ở Cây của tôi')}</button>}
             <button className="btn btn-gold !py-1 text-xs" onClick={() => void startGiftBack()}>🎁 {t('Create a Tree Back', 'Tạo cây tặng lại')}</button>
             <button className="btn !py-1 text-xs" onClick={() => void deleteGift()} aria-label={t('Delete this gift', 'Xóa món quà này')}>🗑</button>
           </div>

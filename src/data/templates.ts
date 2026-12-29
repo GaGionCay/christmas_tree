@@ -341,7 +341,6 @@ export function emptyTree(lang: Lang): Tree {
     lights: 'warm',
     topper: 'star',
     decor: ['baubles'],
-    editMode: 'view',
     cardTypes: [],
     finaleMessage: '',
     cards: [],

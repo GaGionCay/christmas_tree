@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { seedTree } from '../data/seed';
 import { treeStorage } from '../services/treeStorageService';
 import type { Tree } from '../types';
-import { concealPhotos, copyToMine, giftShell, keepInLibrary, parseShareInput, partnerLabel, place, progressKey, unopenedCount, type Workspace } from './workspace';
+import { concealPhotos, giftShell, keepInLibrary, parseShareInput, partnerLabel, place, progressKey, unopenedCount, type Workspace } from './workspace';
 
 const store = new Map<string, string>();
 beforeEach(() => {
@@ -92,11 +92,6 @@ describe('gift-back', () => {
     expect([shell.fromName, shell.forName, shell.cards.length]).toEqual(['Anh', 'Em bé', 0]);
     expect(after.partner).toBe(received.partner);
     expect((await treeStorage.get('my', 'mine'))!.tree.title).toBe('Mine');
-  });
-  it('copies a collaborative gift into My Tree as a separate tree', () => {
-    const copy = copyToMine(gift);
-    expect(copy.id).not.toBe(gift.id);
-    expect([copy.fromName, copy.forName, copy.cards.length]).toEqual(['Anh', 'Em bé', 9]);
   });
 });
 

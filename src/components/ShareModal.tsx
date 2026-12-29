@@ -2,13 +2,12 @@ import { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { COMFORTABLE_LINK, MAX_LINK_DATA, encodeTree } from '../lib/share';
 import { remote, treeStorage } from '../services/treeStorageService';
-import { Choices, Modal } from './ui';
-import { downloadTree } from './LibraryPanel';
+import { Modal } from './ui';
 import LiveLink from './LiveLink';
 import { liveEnabled } from '../services/liveShare';
 
 export default function ShareModal({ onClose }: { onClose: () => void }) {
-  const { t, tree, setTree, saveToLibrary } = useStore();
+  const { t, tree, setTree } = useStore();
   const [link, setLink] = useState<{ of: typeof tree; url: string; code: string; resized: number; dropped: number } | null>(null);
   const [cloud, setCloud] = useState('');
   const [status, setStatus] = useState('');
@@ -21,7 +20,7 @@ export default function ShareModal({ onClose }: { onClose: () => void }) {
     setCloud('');
     void encodeTree(tree).then(({ data, resized, droppedMedia }) => {
       if (live) setLink({ of: tree, url: `${location.origin}${location.pathname}#tree=${data}`, code: data, resized, dropped: droppedMedia });
-    }, () => { if (live) setStatus(t('Could not make a link. Send the JSON file.', 'Không tạo được link. Hãy gửi file JSON.')); });
+    }, () => { if (live) setStatus(t('Could not make a link. Save the tree, then send its JSON file from My Trees.', 'Không tạo được link. Hãy lưu cây, rồi gửi file JSON từ Cây đã lưu.')); });
     return () => { live = false; };
   }, [tree]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -39,8 +38,6 @@ export default function ShareModal({ onClose }: { onClose: () => void }) {
     <Modal label={t('Create & Share Tree', 'Tạo & chia sẻ cây')} onClose={onClose}>
       <div className="space-y-4">
         <h2 className="pr-10 font-serif text-xl font-bold">🎁 {t('Create & Share Tree', 'Tạo & chia sẻ cây')}</h2>
-        <Choices label={t('The recipient can', 'Người nhận được phép')} value={tree.editMode} onChange={(editMode) => setTree((x) => ({ ...x, editMode }))}
-          options={[{ value: 'view', label: t('👀 View & open', '👀 Xem & mở thiệp') }, { value: 'collaborative', label: t('✍️ Also edit', '✍️ Cùng chỉnh sửa') }]} />
         <label className="block"><span className="label">{t('A note they see first (optional)', 'Lời nhắn hiện đầu tiên (không bắt buộc)')}</span>
           <textarea className="input min-h-16" maxLength={200} value={tree.note ?? ''} onChange={(e) => setTree((x) => ({ ...x, note: e.target.value || undefined }))} />
         </label>
@@ -59,10 +56,10 @@ export default function ShareModal({ onClose }: { onClose: () => void }) {
         )}
         {link && (link.dropped > 0 || link.resized > 0 || tooBig || link.url.length > COMFORTABLE_LINK || local) && (
           <ul className="space-y-1 rounded-xl border border-amber-300/40 bg-amber-300/10 p-3 text-xs text-amber-100">
-            {tooBig && <li>{t('This tree is too large for a link. Send the JSON file.', 'Cây quá lớn để tạo link. Hãy gửi file JSON.')}</li>}
-            {link.resized > 0 && <li>{t(`${link.resized} photo(s) were made smaller to fit in the link. The JSON file keeps full resolution.`, `${link.resized} ảnh đã được thu nhỏ để vừa link. File JSON giữ nguyên độ phân giải.`)}</li>}
-            {link.dropped > 0 && <li><strong>{t(`${link.dropped} photo(s) could not fit in the link: links have a size limit${remote ? '' : ' and no photo storage is set up'}. The recipient will see a notice instead. `, `${link.dropped} ảnh không nhét vừa link: link có giới hạn dung lượng${remote ? '' : ' và chưa cấu hình nơi lưu ảnh'}. Người nhận sẽ thấy thông báo thay cho ảnh. `)}{remote ? t('Use the short link below.', 'Hãy dùng link ngắn bên dưới.') : t('Send the JSON file to keep them in full resolution.', 'Hãy gửi file JSON để giữ ảnh đúng độ phân giải.')}</strong></li>}
-            {!tooBig && link.url.length > COMFORTABLE_LINK && <li>{t('This link is very long and some chat apps may cut it. If it does not open, send the JSON file.', 'Link rất dài, một số ứng dụng chat có thể cắt mất. Nếu không mở được, hãy gửi file JSON.')}</li>}
+            {tooBig && <li>{t('This tree is too large for a link. Save it, then send its JSON file from My Trees.', 'Cây quá lớn để tạo link. Hãy lưu cây, rồi gửi file JSON từ Cây đã lưu.')}</li>}
+            {link.resized > 0 && <li>{t(`${link.resized} photo(s) were made smaller to fit in the link. A JSON file saved from My Trees keeps full resolution.`, `${link.resized} ảnh đã được thu nhỏ để vừa link. File JSON xuất từ Cây đã lưu giữ nguyên độ phân giải.`)}</li>}
+            {link.dropped > 0 && <li><strong>{t(`${link.dropped} photo(s) could not fit in the link: links have a size limit${remote ? '' : ' and no photo storage is set up'}. The recipient will see a notice instead. `, `${link.dropped} ảnh không nhét vừa link: link có giới hạn dung lượng${remote ? '' : ' và chưa cấu hình nơi lưu ảnh'}. Người nhận sẽ thấy thông báo thay cho ảnh. `)}{remote ? t('Use the short link below.', 'Hãy dùng link ngắn bên dưới.') : t('Save the tree and send its JSON file from My Trees to keep them in full resolution.', 'Hãy lưu cây rồi gửi file JSON từ Cây đã lưu để giữ ảnh đúng độ phân giải.')}</strong></li>}
+            {!tooBig && link.url.length > COMFORTABLE_LINK && <li>{t('This link is very long and some chat apps may cut it. If it does not open, save the tree and send its JSON file from My Trees.', 'Link rất dài, một số ứng dụng chat có thể cắt mất. Nếu không mở được, hãy lưu cây rồi gửi file JSON từ Cây đã lưu.')}</li>}
             {local && <li>{t('This address only works on your own network. Deploy the app before sending links.', 'Địa chỉ này chỉ dùng được trong mạng của bạn. Hãy đưa app lên mạng trước khi gửi link.')}</li>}
           </ul>
         )}
@@ -76,14 +73,6 @@ export default function ShareModal({ onClose }: { onClose: () => void }) {
             {cloud && <div className="flex gap-2"><input readOnly className="input" aria-label="Cloud link" value={cloud} onFocus={(e) => e.target.select()} /><button className="btn" onClick={() => void copy(cloud)}>{t('Copy', 'Chép')}</button></div>}
           </div>
         )}
-        <div className="grid grid-cols-2 gap-2">
-          <button className="btn" onClick={() => downloadTree(tree)}>⬇ {t('JSON (everything)', 'File JSON (đầy đủ)')}</button>
-          <button className="btn" onClick={() => void saveToLibrary().then(
-            ({ live }) => setStatus(live === 'failed'
-              ? t('Saved to My Trees, but the live link was not updated.', 'Đã lưu vào Cây đã lưu, nhưng link trực tiếp chưa cập nhật.')
-              : t('Saved to My Trees.', 'Đã lưu vào Cây đã lưu.')),
-            () => setStatus(t('Could not save: storage is full or blocked.', 'Không lưu được: bộ nhớ đầy hoặc bị chặn.')))}>💾 {t('Save to My Trees', 'Lưu vào Cây đã lưu')}</button>
-        </div>
         <p role="status" className="text-sm text-amber-200">{status}</p>
       </div>
     </Modal>

@@ -45,7 +45,6 @@ export function seedTree(lang: Lang): Tree {
     version: 2,
     id: uid(),
     decor: ['baubles'],
-    editMode: 'view',
     title: lang === 'vi' ? 'Cây Noel của tụi mình' : 'Our Christmas Tree',
     forName: 'Em bé',
     fromName: 'Anh',

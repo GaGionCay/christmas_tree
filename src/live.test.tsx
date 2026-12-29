@@ -101,7 +101,7 @@ const row = () => [...cloud.rows.values()][0];
 const share = async () => {
   await treeStorage.saveDraft(tree(), 'mine');
   await visit();
-  click(/Chia sẻ hoặc xuất/);
+  click(/^Chia sẻ$/);
   fireEvent.click(await screen.findByRole('button', { name: 'Tạo link trực tiếp' }));
   const input = await screen.findByLabelText<HTMLInputElement>('Địa chỉ link trực tiếp');
   return new URL(input.value).hash;
@@ -133,7 +133,7 @@ describe('a live link, from the sender', () => {
     cloud.state.offline = false;
 
     vi.spyOn(window, 'confirm').mockReturnValue(true);
-    click(/Chia sẻ hoặc xuất/);
+    click(/^Chia sẻ$/);
     click('Ngừng chia sẻ');
     await screen.findByRole('button', { name: 'Tạo link trực tiếp' });
     expect(cloud.rows.size).toBe(0);
@@ -168,7 +168,7 @@ describe('a live link, from the sender', () => {
   it('sends several quick changes once, and nothing when nothing changed', async () => {
     await share();
     click('Đóng');
-    click(/Chia sẻ hoặc xuất/);
+    click(/^Chia sẻ$/);
     click('Đóng');
     for (const title of ['Một', 'Hai', 'Ba']) addCard(title);
     await settled();

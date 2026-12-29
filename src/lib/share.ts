@@ -145,9 +145,8 @@ export function sanitizeTree(input: unknown): Tree {
     topper: oneOf(t.topper, TOPPERS.map((x) => x.id), 'star'),
     colors: colorsOf(t.colors),
     cardTypes,
-    // version 1 trees always had baubles and let recipients edit
+    // version 1 trees always had baubles
     decor: Array.isArray(t.decor) ? DECOR.filter((d) => (t.decor as unknown[]).includes(d)) : ['baubles'],
-    editMode: oneOf(t.editMode, ['view', 'collaborative'] as const, 'collaborative'),
     finaleMessage: str(t.finaleMessage, 2000),
     note: str(t.note, 200) || undefined,
     ...(occasion && { occasion }),

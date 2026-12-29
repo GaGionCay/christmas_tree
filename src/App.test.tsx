@@ -41,7 +41,7 @@ const workspaceTabs = () => within(screen.getByRole('tablist', { name: 'Không g
 const selectedTab = () => workspaceTabs().getByRole('tab', { selected: true }).textContent;
 const greeting = () => screen.queryByRole('dialog', { name: /Bạn nhận được một cây thông Noel/ });
 const linkTo = async (tree: Tree) => `#tree=${(await encodeTree(tree)).data}`;
-const gift = (): Tree => ({ ...seedTree('vi'), id: 'gift', fromName: 'Anh', note: 'Giáng sinh vui nha', editMode: 'view' });
+const gift = (): Tree => ({ ...seedTree('vi'), id: 'gift', fromName: 'Anh', note: 'Giáng sinh vui nha' });
 /** Opens the card form the only way there is: Edit Cards → Cards on Tree. */
 const addCard = (type = '+ 💌 Lời chúc') => {
   fireEvent.click(screen.getByRole('button', { name: 'Sửa thiệp' }));
@@ -82,7 +82,7 @@ describe('shared link visit', () => {
     await screen.findByRole('dialog', { name: 'Bạn nhận được một cây thông Noel từ Anh' });
     expect(screen.getByText('“Giáng sinh vui nha”')).toBeTruthy();
     expect(selectedTab()).toContain('Cây của Anh');
-    expect(screen.queryByRole('button', { name: /Trang trí cây|Sửa thiệp|Gửi lời chúc|Chia sẻ hoặc xuất|Tạo ảnh 3D/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Trang trí cây|Sửa thiệp|Gửi lời chúc|Chia sẻ|Tạo ảnh 3D/ })).toBeNull();
     expect(location.hash).toBe('');
     expect(audioEngine.getSnapshot().playing).toBe(false);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Mở cây' })); });
@@ -140,7 +140,7 @@ describe('My Tree for someone who received a gift', () => {
     expect(emptyState()).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /Tạo cây mới/ }).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /Xem các mẫu/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Trang trí cây|Sửa thiệp|Kho quà tặng|Chia sẻ hoặc xuất/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Trang trí cây|Sửa thiệp|Kho quà tặng|Chia sẻ/ })).toBeNull();
     await save();
     await expectNothingOfTheSenders();
 
@@ -794,7 +794,7 @@ describe('card photos for the recipient', () => {
     fireEvent.change(document.querySelector('input[type=file][accept^="image"]')!, { target: { files: [file] } });
     await waitFor(() => expect(document.querySelector('form img')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Treo lên cây' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Chia sẻ hoặc xuất' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chia sẻ' }));
     const input = await screen.findByLabelText('Link', { selector: 'input' });
     const sent = await readShareHash(new URL((input as HTMLInputElement).value).hash);
 
@@ -826,10 +826,19 @@ describe('card photos for the recipient', () => {
     expect(card.getByText(/không gửi kèm link được.*file JSON/)).toBeTruthy();
   });
 
+  it('offers a link to send, and no co-editing, JSON file or save', async () => {
+    await visit();
+    fireEvent.click(screen.getByRole('button', { name: 'Chia sẻ' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Tạo & chia sẻ cây' }));
+    await dialog.findByRole('textbox', { name: 'Link' });
+    expect(dialog.queryByRole('button', { name: /JSON|Cây đã lưu|chỉnh sửa|Xem & mở/ })).toBeNull();
+    expect(dialog.queryByText(/Người nhận được phép/)).toBeNull();
+  });
+
   it('warns the sender, with no upload storage, before the link goes out', async () => {
     await treeStorage.saveDraft({ ...withPhoto(huge()), id: 'own' }, 'mine');
     await visit();
-    fireEvent.click(screen.getByRole('button', { name: 'Chia sẻ hoặc xuất' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chia sẻ' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Tạo & chia sẻ cây' }));
     expect((await dialog.findByText(/1 ảnh không nhét vừa link/)).textContent).toMatch(/chưa cấu hình nơi lưu ảnh.*file JSON.*độ phân giải/);
     expect(dialog.queryByRole('button', { name: /Link ngắn/ })).toBeNull();
@@ -1551,11 +1560,13 @@ describe('the tree stays interactive beside Build Tree and Edit Cards', () => {
     expect(screen.getByRole('button', { name: 'Thu gọn bảng điều khiển' })).toBeTruthy();
   });
 
-  it('takes a collaborative gift straight to Edit Cards of its copy', async () => {
-    await visit(await linkTo({ ...gift(), editMode: 'collaborative' }));
+  it('opens a link shared for co-editing as an ordinary gift', async () => {
+    // links made before co-editing was taken out still carry the field
+    await visit(await linkTo({ ...gift(), editMode: 'collaborative' } as Tree));
     fireEvent.click(await screen.findByRole('button', { name: /Lưu vào Cây của/ }));
-    click(/Thêm thiệp ở Cây của tôi/);
-    await screen.findByRole('region', { name: 'Sửa thiệp' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: /Tạo cây tặng lại/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Thêm thiệp ở Cây của tôi/ })).toBeNull();
   });
 });
 
