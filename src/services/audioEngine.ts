@@ -1,8 +1,14 @@
 /**
- * Background music. The default is the holiday jazz track in public/media, streamed by one <video>
- * element that also serves as the optional backdrop when the track is a video. A soundscape synthesised with Web Audio takes
+ * Background music. Each holiday has a track in public/media, streamed by one <video> element that also
+ * serves as the optional backdrop when the track is a video. A soundscape synthesised with Web Audio takes
  * over when no track can be played, and supplies the fireplace, wind and card chimes.
  */
+import type { Occasion } from '../types';
+
+export type MusicTheme = 'noel' | 'tet';
+/** `auto` follows the holiday of the tree on screen; the rest hold whatever the tree does. */
+export type MusicChoice = 'auto' | MusicTheme | 'synth';
+
 export interface AudioState {
   playing: boolean;
   muted: boolean;
@@ -13,6 +19,8 @@ export interface AudioState {
   snowfall: boolean;
   trackUrl: string;
   trackName: string;
+  theme: MusicTheme;
+  choice: MusicChoice;
   error: string;
   /** Asked to play but still downloading, as on a slow mobile network. */
   loading: boolean;
@@ -31,6 +39,17 @@ export const isVideoTrack = (url: string) => /\.(mp4|webm)([?#]|$)/i.test(url);
 
 export const DEFAULT_TRACK: string = resolveTrack(import.meta.env.VITE_AUDIO_TRACK_URL);
 export const DEFAULT_TRACK_NAME = /holiday-jazz-ambience\.\w+$/.test(DEFAULT_TRACK) ? 'Cozy Christmas Bookstore Café • Holiday Jazz' : '';
+export const TET_TRACK = './media/tet-instrumental.mp3';
+export const TRACKS: Record<MusicTheme, { trackUrl: string; trackName: string }> = {
+  noel: { trackUrl: DEFAULT_TRACK, trackName: DEFAULT_TRACK_NAME },
+  tet: { trackUrl: TET_TRACK, trackName: 'Nhạc Tết không lời • Tết về đầu ngõ' },
+};
+/** Solar New Year, like a tree with no holiday, keeps the jazz. */
+export const musicThemeOf = (occasion?: Occasion): MusicTheme => (occasion === 'tet' ? 'tet' : 'noel');
+const trackFor = (choice: MusicChoice, theme: MusicTheme) =>
+  choice === 'synth' ? { trackUrl: '', trackName: '' } : TRACKS[choice === 'auto' ? theme : choice];
+const FADE_MS = 400;
+
 /** iPhone and iPad ignore a media element's volume: only the side buttons change it. */
 export const volumeLocked = (() => {
   if (typeof document === 'undefined') return false;
@@ -60,7 +79,7 @@ class AudioEngine {
   state: AudioState = {
     playing: false, muted: false, volume: 0.6, pad: true, chimes: true,
     fireplace: false, snowfall: false,
-    trackUrl: DEFAULT_TRACK, trackName: DEFAULT_TRACK_NAME, error: '', loading: false, backdrop: false,
+    trackUrl: DEFAULT_TRACK, trackName: DEFAULT_TRACK_NAME, theme: 'noel', choice: 'auto', error: '', loading: false, backdrop: false,
     ...loadPrefs(),
   };
   private listeners = new Set<() => void>();
@@ -73,6 +92,8 @@ class AudioEngine {
   private nextChime = 0;
   private chord = 0;
   private element?: HTMLVideoElement;
+  private fader = 0;
+  private fading?: 'out' | 'in';
 
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => void this.listeners.delete(fn); };
   getSnapshot = () => this.state;
@@ -85,6 +106,18 @@ class AudioEngine {
     }
     this.apply();
     this.listeners.forEach((f) => f());
+  }
+
+  /** The tree on screen changed holiday. Music that is paused stays paused. */
+  setTheme(theme: MusicTheme) {
+    const { choice, theme: now } = this.state;
+    if (theme === now) return;
+    this.set(choice === 'auto' ? { theme, ...trackFor(choice, theme), error: '' } : { theme });
+  }
+
+  /** The visitor picked the music by hand. */
+  choose(choice: MusicChoice) {
+    this.set({ choice, ...trackFor(choice, this.state.theme), error: '' });
   }
 
   /** The one media element. Nothing is downloaded until the user presses Play. */
@@ -124,7 +157,7 @@ class AudioEngine {
     } else {
       this.init();
       const resumed = this.ctx?.resume();
-      const { muted, volume, trackUrl, error } = this.state;
+      const { muted, volume, trackUrl, error, choice, theme } = this.state;
       // no await before this: browsers only allow playback started directly by the tap
       this.set({
         playing: true,
@@ -132,7 +165,7 @@ class AudioEngine {
         // pressing Play asks to hear something, whatever was remembered from last time
         ...((muted || !volume) && { muted: false, volume: volume || 0.6 }),
         // try a failed track again: the network may be back
-        ...(!trackUrl && error === 'track' && { trackUrl: DEFAULT_TRACK, trackName: DEFAULT_TRACK_NAME }),
+        ...(!trackUrl && error === 'track' && trackFor(choice, theme)),
       });
       await resumed;
     }
@@ -211,20 +244,31 @@ class AudioEngine {
       this.master.gain.value = s.muted ? 0 : s.volume;
       const hasTrack = !!s.trackUrl;
       this.buses.pad.gain.value = s.pad && !hasTrack ? 1 : 0;
-      // random chimes would clash with the jazz; card chimes go straight to master and still sound
-      this.buses.chimes.gain.value = s.chimes && s.trackUrl !== DEFAULT_TRACK ? 1 : 0;
+      // random chimes would clash with a track; card chimes go straight to master and still sound
+      this.buses.chimes.gain.value = s.chimes && !hasTrack ? 1 : 0;
       this.buses.fireplace.gain.value = s.fireplace ? 1 : 0;
       this.buses.snowfall.gain.value = s.snowfall ? 1 : 0;
     }
     const el = this.element ?? (s.playing && s.trackUrl && typeof document !== 'undefined' ? this.media() : undefined);
     if (!el) return;
-    if ((el.dataset.url ?? '') !== s.trackUrl) {
-      el.pause();
-      el.dataset.url = s.trackUrl;
-      if (s.trackUrl) el.src = s.trackUrl;
-    }
-    el.volume = s.volume;
     el.muted = s.muted;
+    if ((el.dataset.url ?? '') !== s.trackUrl) {
+      // one track that can be heard gives way to another: down, swap, up
+      if (s.playing && !s.muted && s.trackUrl && el.dataset.url && !el.paused && !volumeLocked) {
+        if (this.fading !== 'out') {
+          this.fade(el, 'out', () => {
+            this.load(el);
+            el.volume = 0;
+            this.fade(el, 'in');
+            this.apply();
+          });
+        }
+        return;
+      }
+      this.stopFade();
+      this.load(el);
+    } else if (this.fading === 'out') this.stopFade(); // switched back before the swap
+    if (!this.fading) el.volume = s.volume;
     if (s.playing && s.trackUrl) {
       const url = s.trackUrl;
       el.play()?.catch((e: DOMException) => {
@@ -232,6 +276,32 @@ class AudioEngine {
         else if (e.name === 'NotSupportedError') this.fail(url);
       });
     } else el.pause();
+  }
+
+  private load(el: HTMLVideoElement) {
+    const url = this.state.trackUrl;
+    el.pause();
+    el.dataset.url = url;
+    if (url) el.src = url;
+  }
+
+  private fade(el: HTMLVideoElement, way: 'out' | 'in', done?: () => void) {
+    this.stopFade();
+    this.fading = way;
+    // by the clock: a hidden tab runs timers late
+    const from = Date.now();
+    this.fader = window.setInterval(() => {
+      const k = Math.min(1, (Date.now() - from) / FADE_MS);
+      el.volume = this.state.volume * (way === 'out' ? 1 - k : k);
+      if (k < 1) return;
+      this.stopFade();
+      done?.();
+    }, 40);
+  }
+
+  private stopFade() {
+    clearInterval(this.fader);
+    this.fading = undefined;
   }
 
   /** Little arpeggio for opening cards and the finale; silent unless the user started audio. */
@@ -261,7 +331,7 @@ class AudioEngine {
     this.tone(85, at, 0.45, 0.25, master);
   }
 
-  dispose() { clearInterval(this.timer); void this.ctx?.close(); this.element?.pause(); this.element?.remove(); }
+  dispose() { clearInterval(this.timer); this.stopFade(); void this.ctx?.close(); this.element?.pause(); this.element?.remove(); }
 }
 
 export const audioEngine = new AudioEngine();

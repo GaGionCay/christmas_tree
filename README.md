@@ -200,6 +200,8 @@ The sample cards are in `src/data/seed.ts`; the app opens in Vietnamese. The pho
 
 ## Music and video backdrop
 
+The music follows the holiday of the tree on screen, however it was chosen (by hand, AI template, received gift): Tết plays `public/media/tet-instrumental.mp3` (about 50 MB), everything else the jazz below. *Settings → Music & Ambiance* can hold one track, or the synthesiser, whatever the theme. Files in `src/data/` are not served; a track must be in `public/` and committed to reach a deployment (`*.mp4` is git-ignored, and GitHub refuses files over 100 MB).
+
 The default track is `public/media/holiday-jazz-ambience.m4a` (AAC, 64 kbps, about 30 MB), committed to Git so every deployment has it. It is streamed only after Play is pressed. If it cannot be loaded the app says so and plays synthesised music. Use music you have the right to use and to publish.
 
 It was made from the original video with:

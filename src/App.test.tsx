@@ -8,7 +8,7 @@ import App from './App';
 import { seedTree } from './data/seed';
 import { readShareHash } from './lib/link';
 import { MAX_LINK_DATA, encodeTree } from './lib/share';
-import { DEFAULT_TRACK, DEFAULT_TRACK_NAME, audioEngine } from './services/audioEngine';
+import { DEFAULT_TRACK, DEFAULT_TRACK_NAME, TET_TRACK, audioEngine } from './services/audioEngine';
 import { treeStorage } from './services/treeStorageService';
 import { StoreProvider } from './store';
 import type { Tree } from './types';
@@ -1791,5 +1791,17 @@ describe('the resizable side panel', () => {
     expect(width()).toBe(450);
     resizeWindow(1600);
     expect(width()).toBe(700);
+  });
+});
+
+describe('music that follows the theme', () => {
+  it('switches with the holiday picked by hand', async () => {
+    audioEngine.choose('auto');
+    await visit();
+    fireEvent.click(screen.getByRole('button', { name: /Trang trí cây/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Tết/ })[0]);
+    expect(audioEngine.getSnapshot().trackUrl).toBe(TET_TRACK);
+    fireEvent.click(screen.getAllByRole('button', { name: /Noel/ })[0]);
+    expect(audioEngine.getSnapshot().trackUrl).toBe(DEFAULT_TRACK);
   });
 });

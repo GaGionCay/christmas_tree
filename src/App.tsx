@@ -19,7 +19,7 @@ import MyTreeEmpty from './components/MyTreeEmpty';
 import LibraryPanel from './components/LibraryPanel';
 import ShareModal from './components/ShareModal';
 import { TemplateGrid } from './components/TemplateGallery';
-import { audioEngine, videoShown } from './services/audioEngine';
+import { audioEngine, musicThemeOf, videoShown } from './services/audioEngine';
 import type { CameraCommand } from './three/TreeScene';
 import Sidebar, { type View } from './components/Sidebar';
 import Stage from './components/Stage';
@@ -64,6 +64,8 @@ export default function App() {
   const audioError = useSyncExternalStore(audioEngine.subscribe, () => audioEngine.getSnapshot().error);
   const video = useSyncExternalStore(audioEngine.subscribe, () => videoShown(audioEngine.getSnapshot()));
   const fireworks = useRef<FireworksHandle>(null);
+  // the music follows the holiday on screen, however it got there: chosen, generated or received
+  useEffect(() => audioEngine.setTheme(musicThemeOf(tree.occasion)), [tree.occasion]);
   // a reload comes back with the editing panel as it was, from the very first paint
   const [restored] = useState(() => (canEdit && !fresh ? loadPanelState() : null));
   const [view, setView] = useState<View>(restored?.view ?? 'explore');
