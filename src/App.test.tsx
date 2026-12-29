@@ -1860,6 +1860,8 @@ describe('a prompt for another theme, and the cat', () => {
     expect(screen.getByText(/Meo meo/)).toBeTruthy();
     expect(screen.queryByText(/Gâu gâu/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Cài đặt/ }));
+    // the toys need the 3D view to fly in: the flat one offers none
+    expect(screen.queryByRole('button', { name: /Ném xương|Ném cuộn len/ })).toBeNull();
     fireEvent.click(screen.getByLabelText(/Chó cạnh cây/));
     expect(screen.queryByRole('button', { name: 'Vỗ về cún' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Vuốt mèo' })).toBeTruthy();

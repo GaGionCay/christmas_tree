@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { DogBrain, DogState } from '../lib/dog';
 import { RADIUS, CAT_RIM } from './cat';
 import { furMaterial, type Paint, type Shape, type Strands } from './petFur';
-import { DISC, SNOW_Y, earGeometry, makeHeart, oval, petKit, showHeart } from './petKit';
+import { DISC, SNOW_Y, earGeometry, makeHeart, oval, petKit, showHeart, towardViewer } from './petKit';
 
 /** The size of the whole model, beside the cat's: a little longer and much heavier than it. */
 export const DOG_SCALE = 1.7;
@@ -19,18 +19,26 @@ interface Pose {
   headY: number; headZ: number; nod: number;
   /** 0 standing, 1 lying: front legs stretched forward, hind legs folded under. */
   front: number; hind: number; tongue: number;
+  /** Further from the trunk than it keeps otherwise. */
+  out: number;
 }
 
-const STAND: Pose = { y: 0.34, lean: 0, rumpY: 0.35, rumpZ: -0.21, chestY: 0.34, chestZ: 0.19, headY: 0.62, headZ: 0.34, nod: 0, front: 0, hind: 0, tongue: 0 };
+const STAND: Pose = { y: 0.34, lean: 0, rumpY: 0.35, rumpZ: -0.21, chestY: 0.34, chestZ: 0.19, headY: 0.62, headZ: 0.34, nod: 0, front: 0, hind: 0, tongue: 0, out: 0 };
 const SIT: Pose = { ...STAND, y: 0.31, lean: -0.55, rumpY: 0.22, rumpZ: -0.17, chestY: 0.41, chestZ: 0.13, headY: 0.73, headZ: 0.24, hind: 1 };
 export const DOG_POSES: Record<DogState, Pose> = {
   walk: STAND,
   sit: SIT,
   pant: { ...SIT, tongue: 1, nod: -0.1 },
   lie: { ...STAND, y: 0.21, rumpY: 0.21, chestY: 0.21, headY: 0.45, headZ: 0.36, front: 1, hind: 1 },
-  sniff: { ...STAND, lean: 0.12, chestY: 0.29, headY: 0.26, headZ: 0.47, nod: 0.6 },
+  sniff: { ...STAND, lean: 0.12, chestY: 0.29, headY: 0.26, headZ: 0.47, nod: 0.6, out: 0.05 },
   wiggle: { ...STAND, headY: 0.66, nod: -0.2, tongue: 1 },
+  // flat, ears and all, while the cat goes over
+  duck: { ...STAND, y: 0.19, rumpY: 0.19, chestY: 0.19, headY: 0.31, headZ: 0.43, nod: 0.2, front: 1, hind: 1 },
+  // lying, head down over what is between its paws
+  gnaw: { ...STAND, y: 0.21, rumpY: 0.21, chestY: 0.21, headY: 0.38, headZ: 0.4, nod: 0.3, front: 1, hind: 1, out: 0.12 },
 };
+/** How far from the trunk it keeps at that angle: a little closer in at the front. */
+export const dogRadius = (angle: number, width: number) => Math.max(RADIUS, width + 0.75) - 0.22 * Math.max(0, Math.cos(angle)) ** 2;
 
 const color = (c: string) => new THREE.Color(c);
 const COAT = { tan: color('#c47731'), deep: color('#9a5424'), white: color('#f1e9db'), ear: color('#d49a8b') };
@@ -247,23 +255,30 @@ export function buildDog(thin = false) {
     for (const key of Object.keys(now) as (keyof Pose)[]) now[key] += (goal[key] - now[key]) * k;
     const t = still ? 0 : time;
     const walking = state === 'walk';
+    // after a bone it runs; home again, it trots
+    const running = walking && brain.game?.phase === 'run', playing = !!brain.game?.active;
 
     const aside = smooth(brain.aside, 0, 1);
     // on a phone it steps less far towards the viewer and more round to the side, to stay above the bar
     const a = brain.angle - (size < 1 ? 0.14 * aside : 0);
-    const r = Math.max(RADIUS, width + 0.75) - 0.22 * Math.max(0, Math.cos(a)) ** 2 + aside * ASIDE * size;
+    const r = dogRadius(a, width) + now.out + aside * ASIDE * size;
     group.position.set(Math.sin(a) * r, THREE.MathUtils.lerp(0, SNOW_Y, smooth(r, DISC - 0.1, DISC + 0.15)), Math.cos(a) * r);
     // out of or back into the path, along it, or else half towards whoever is looking
     const along = Math.atan2(Math.cos(a), -Math.sin(a)) + (brain.heading > 0 ? 0 : Math.PI);
-    const to = !walking ? 0.45 : brain.stepping ? a + (brain.stepping > 0 ? 0 : Math.PI) : along;
+    // busy with the bone, it lies along the path, turned a little to whoever is looking
+    const busy = playing && (state === 'sniff' || state === 'gnaw');
+    const to = brain.stepping ? a + (brain.stepping > 0 ? 0 : Math.PI) : walking ? along
+      : busy ? towardViewer(along, a) : 0.45;
     facing += Math.atan2(Math.sin(to - facing), Math.cos(to - facing)) * k;
     self.rotation.y = facing;
     stir.value = t;
     rim.set(CAT_RIM[theme]);
 
     const wag = state === 'wiggle' ? Math.sin(t * 13) : 0;
-    const step = walking ? Math.sin(t * 9) : 0;
-    const bob = walking ? Math.abs(Math.sin(t * 9)) * 0.012 : 0;
+    const gait = running ? 15 : 9;
+    const step = walking ? Math.sin(t * gait) : 0;
+    const bob = walking ? Math.abs(Math.sin(t * gait)) * (running ? 0.03 : 0.012) : 0;
+    const chew = state === 'gnaw' ? Math.sin(t * 11) : 0;
     const panting = now.tongue * Math.sin(t * 11);
     const breathe = 1 + Math.sin(t * (state === 'lie' ? 1.6 : 2.4)) * 0.022 + panting * 0.012;
     self.position.y = state === 'wiggle' ? Math.abs(Math.sin(t * 6.5)) * 0.035 : 0;
@@ -271,7 +286,7 @@ export function buildDog(thin = false) {
     // breathing swells it about its own middle
     torso.scale.set(1, breathe, 1);
     torso.position.y = now.y * (1 - breathe) + bob;
-    const shape = state === 'sit' || state === 'pant' ? 0 : state === 'lie' ? 1 : state === 'sniff' ? 2 : -1;
+    const shape = state === 'sit' || state === 'pant' ? 0 : state === 'lie' || state === 'gnaw' || state === 'duck' ? 1 : state === 'sniff' ? 2 : -1;
     torso.children.forEach((child) => {
       const morph = (child as THREE.Mesh).morphTargetInfluences!;
       for (let i = 0; i < 3; i++) morph[i] += ((i === shape ? 1 : 0) - morph[i]) * k;
@@ -283,11 +298,11 @@ export function buildDog(thin = false) {
 
     const sniffing = state === 'sniff' ? Math.sin(t * 10) : 0;
     head.position.set(sniffing * 0.012, now.headY + bob + sniffing * 0.006, now.headZ);
-    head.rotation.set(now.nod, sniffing * 0.12 + (state === 'pant' ? Math.sin(t * 0.7) * 0.15 : 0), 0);
+    head.rotation.set(now.nod + chew * 0.05, sniffing * 0.12 + (state === 'pant' ? Math.sin(t * 0.7) * 0.15 : 0), chew * 0.09);
     // now and then it blinks
     const shut = !still && time % 3.7 < 0.13;
     for (const eye of eyes) eye.scale.y = shut ? 0.12 : 1;
-    jaw.rotation.x = now.tongue * (0.3 + panting * 0.06);
+    jaw.rotation.x = now.tongue * (0.3 + panting * 0.06) + Math.max(0, chew) * 0.25;
     jaw.position.y = -0.098 - now.tongue * 0.016;
     tongue.visible = now.tongue > 0.3;
     tongue.position.set(0, -0.1 - now.tongue * 0.012 + panting * 0.004, 0.185 + now.tongue * 0.018 + panting * 0.006);
@@ -310,7 +325,9 @@ export function buildDog(thin = false) {
     showHeart(heart, brain.poked, 1.12);
     first = false;
   };
+  /** Where a bone held in its mouth is, in the scene. */
+  const mouth = (out: THREE.Vector3) => { group.updateWorldMatrix(true, true); return head.localToWorld(out.set(0, -0.085, 0.215)); };
   const above = (out: THREE.Vector3) => out.set(0, head.position.y * group.scale.x + 0.4, 0).add(group.position);
 
-  return { group, update, rim, above };
+  return { group, update, rim, above, mouth };
 }

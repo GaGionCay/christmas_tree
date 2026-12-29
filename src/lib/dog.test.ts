@@ -68,6 +68,32 @@ describe('how the corgi spends its time', () => {
     expect(dog.aside).toBe(0);
   });
 
+  it('on a phone never leaves its place: it ducks, and the cat leaps over it', () => {
+    const dog = createDog(), cat = createCat();
+    dog.home = -0.45;
+    dog.range = 0.2;
+    dog.holdsGround = true;
+    cat.home = 0.58;
+    let leapt = 0, ducked = 0, closestOnTheGround = 9;
+    for (let i = 0; i < 560; i++) {
+      cat.advance(0.1);
+      dog.advance(0.1, cat);
+      cat.hurdle = dog.angle;
+      expect(dog.aside).toBe(0);
+      const gap = Math.abs(Math.atan2(Math.sin(cat.angle - dog.angle), Math.cos(cat.angle - dog.angle)));
+      if (cat.leap === null) closestOnTheGround = Math.min(closestOnTheGround, gap);
+      else {
+        leapt++;
+        expect(cat.state).toBe('pounce');
+        if (dog.state === 'duck') ducked++;
+      }
+    }
+    expect(leapt).toBeGreaterThan(10);
+    expect(ducked).toBe(leapt);
+    expect(closestOnTheGround).toBeGreaterThan(0.5);
+    expect(cat.angle).toBe(cat.home);
+  });
+
   it('stays put while the cat sits at home', () => {
     const dog = createDog();
     for (let i = 0; i < 100; i++) dog.advance(0.1, { angle: CAT_HOME, home: CAT_HOME });
@@ -116,7 +142,7 @@ describe('how the corgi spends its time', () => {
       camera.updateMatrixWorld();
       clearBar(camera, width, height, new THREE.Vector3(0, 2.65, 0), 3.7);
       const dog = buildDog(), hound = createDog();
-      hound.home = -0.58;
+      hound.home = -0.45;
       dog.update(hound, 1, 0.1, true, 'noel', 2, 0.8);
       dog.group.updateMatrixWorld(true);
       let lowest = 0;

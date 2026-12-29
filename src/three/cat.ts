@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { CatBrain, CatState } from '../lib/cat';
 import { COAT, furMaterial, paintBody, paintHead, paintRuff, paintTrunk, type Paint, type Shape, type Strands } from './catFur';
-import { bump, earGeometry, makeHeart, oval, petKit, showHeart } from './petKit';
+import { bump, earGeometry, makeHeart, oval, petKit, showHeart, towardViewer } from './petKit';
 import { DISC, SNOW_Y } from './petKit';
 
 /** How far from the trunk it walks: clear of the lowest branches, the lanterns and the other sleeper. */
@@ -30,7 +30,13 @@ export const CAT_POSES: Record<CatState, Pose> = {
   // stretched out in the warmth: long and low, chin up, paws ahead, tail trailing
   warm_loaf_rest: { ...SIT, lean: 0, y: 0.15, length: 1.7, round: 0.95, headY: 0.39, headZ: 0.47, legs: 0.3, tailLift: -0.05, tailCurl: 0.1, eyes: 0.45 },
   excited_look_up: { ...SIT, lean: -0.9, y: 0.34, headY: 0.79, nod: -0.55, tilt: 0.3, tailLift: 1.3, tailCurl: 0.2 },
+  // flat to the snow, chin out, tail low
+  stalk: { ...SIT, lean: 0.06, y: 0.25, length: 1.55, headY: 0.4, headZ: 0.47, legs: 0.68, tailLift: 0.05, tailCurl: 0.1 },
+  pounce: { ...SIT, lean: -0.3, y: 0.4, length: 1.6, headY: 0.62, headZ: 0.46, tailLift: 1.2, tailCurl: 0.2 },
+  bat: { ...SIT, lean: 0.12, y: 0.29, length: 1.5, headY: 0.43, headZ: 0.45, nod: 0.3, legs: 0.82, tailLift: 0.9, tailCurl: 0.5 },
 };
+/** How far from the trunk it keeps at that angle: a little closer in at the front, to stay above the bar along the bottom of the screen. */
+export const catRadius = (angle: number, width: number) => Math.max(RADIUS, width + 0.75) - 0.35 * Math.max(0, Math.cos(angle)) ** 2;
 
 /** Warm edge light for each season: enough to lift the outline, short of the bloom. */
 export const CAT_RIM = { noel: '#6e5230', tet: '#5c3814' } as const;
@@ -255,20 +261,26 @@ export function buildCat() {
     group.scale.setScalar(CAT_SCALE * size);
     const state = brain.state, goal = CAT_POSES[state];
     const k = still || first ? 1 : 1 - Math.exp(-7 * Math.max(delta, 0));
-    for (const key of Object.keys(now) as (keyof Pose)[]) now[key] += (goal[key] - now[key]) * k;
+    for (const key of Object.keys(now) as (keyof Pose)[]) now[key] += ((key === 'tailLift' && brain.crowded ? Math.max(goal[key], 1.1) : goal[key]) - now[key]) * k;
     const t = still ? 0 : time;
-    const walking = state === 'orbit_tree';
+    const creeping = state === 'stalk', walking = state === 'orbit_tree' || creeping;
+    const batting = state === 'bat';
 
     const a = brain.angle;
-    // a little closer in at the front, to stay above the bar along the bottom of the screen
-    const r = Math.max(RADIUS, width + 0.75) - 0.35 * Math.max(0, Math.cos(a)) ** 2;
+    const r = catRadius(a, width);
     group.position.set(Math.sin(a) * r, THREE.MathUtils.lerp(0, SNOW_Y, THREE.MathUtils.smoothstep(r, DISC - 0.1, DISC + 0.15)), Math.cos(a) * r);
     // forwards along the path, up at the tree, or else half towards whoever is looking
-    const to = walking ? Math.atan2(Math.cos(a), -Math.sin(a)) : state === 'excited_look_up' ? Math.atan2(-Math.sin(a), -Math.cos(a)) + 0.9 : -0.45;
+    const along = Math.atan2(Math.cos(a), -Math.sin(a)) + (brain.heading < 0 ? Math.PI : 0);
+    // batting, it turns a little to whoever is looking
+    const to = batting ? towardViewer(along, a)
+      : walking || state === 'pounce' ? along : state === 'excited_look_up' ? Math.atan2(-Math.sin(a), -Math.cos(a)) + 0.9 : -0.45;
     facing += Math.atan2(Math.sin(to - facing), Math.cos(to - facing)) * k;
     self.rotation.y = facing;
     stir.value = t;
-    self.position.y = state === 'excited_look_up' ? Math.abs(Math.sin(t * 7)) * 0.07 : 0;
+    // over the dog it goes high and stays up; onto the yarn it only hops
+    const over = brain.leap ?? null;
+    const leap = over !== null ? 1 - over ** 4 : state === 'pounce' ? Math.sin(Math.min(1, brain.game.t / 0.6) * Math.PI) : 0;
+    self.position.y = state === 'excited_look_up' ? Math.abs(Math.sin(t * 7)) * 0.07 : leap * (over !== null ? 0.72 : 0.3);
 
     const breathe = 1 + Math.sin(t * (state === 'curled_sleep' ? 1.3 : 2.2)) * 0.03;
     body.position.y = now.y;
@@ -301,7 +313,11 @@ export function buildCat() {
       leg.position.y = HIP * Math.max(now.legs, 0.3) * fold;
       if (!front) leg.position.z = -0.17 + 0.15 * sitting;
       // lying down, the front paws reach forward
-      leg.rotation.set(walking ? Math.sin(t * 8 + (i === 0 || i === 3 ? 0 : Math.PI)) * 0.55 : front && now.legs < 0.9 ? -1.35 : 0, 0, 0);
+      const pace = creeping ? 5 : 8, reach = creeping ? 0.3 : 0.55;
+      leg.rotation.set(walking ? Math.sin(t * pace + (i === 0 || i === 3 ? 0 : Math.PI)) * reach : front && !batting && now.legs < 0.9 ? -1.35 : 0, 0, 0);
+      // swipes, a paw at a time; in the air all four reach out
+      if (batting && front) leg.rotation.x = -Math.max(0, Math.sin(t * 6 + i * Math.PI)) * 1.3;
+      if (leap) leg.rotation.x = (front ? -1.2 : 0.9) * leap;
       // one front paw comes up to the face and goes round
       if (i === 1 && now.paws > 0.05) {
         leg.position.y = HIP + now.paws * 0.22;

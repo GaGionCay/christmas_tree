@@ -15,7 +15,7 @@ export const homeDistance = (width: number, height: number) =>
 /** The bar of hints lies over the foot of the canvas, this many pixels up. */
 export const BAR = 68;
 /** The top of the tree's star, and the snow where the front paws of a resting pet are. */
-const STAR = new THREE.Vector3(0, 5.36, 0), PAWS = new THREE.Vector3(-1.5, -0.14, 2.95);
+const STAR = new THREE.Vector3(0, 5.36, 0), PAWS = new THREE.Vector3(-1.5, -0.14, 3.15);
 
 /**
  * On a short, upright phone the pets' feet would lie behind that bar. There the picture is drawn a little

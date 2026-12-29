@@ -19,6 +19,8 @@ import { musicThemeOf } from '../services/audioEngine';
 import { buildBackdrop } from './backdrop';
 import { buildCat } from './cat';
 import type { CatBrain } from '../lib/cat';
+import { PHONE_SPOT, SPOT } from '../lib/fetch';
+import { buildToys } from './toys';
 import { buildDog } from './dog';
 import type { DogBrain } from '../lib/dog';
 import { clearBar, homeDistance, homeFov, refitCamera } from './camera';
@@ -175,6 +177,7 @@ function Content(props: SceneProps) {
   const stillMotion = useMemo(reducedMotion, []);
   const cat = useMemo(buildCat, []);
   const dog = useMemo(() => buildDog(lowPower()), []);
+  const toys = useMemo(buildToys, []);
   /** The pet under the mouse. */
   const overPet = useRef<'cat' | 'dog' | null>(null);
   useEffect(() => () => dispose(cat.group), [cat]);
@@ -236,16 +239,21 @@ function Content(props: SceneProps) {
     if (props.cat) {
       props.cat.still = stillMotion;
       props.cat.home = narrow ? 0.58 : shaped < 1.1 ? 1 : 1.55;
-      props.cat.advance(delta);
+      props.cat.throwTo = narrow ? PHONE_SPOT : SPOT;
+      props.cat.advance(delta, props.dog?.playing);
+      props.cat.hurdle = narrow && props.dog ? props.dog.angle : null;
       cat.update(props.cat, time, delta, stillMotion, width, petSize);
     }
     if (props.dog) {
       props.dog.still = stillMotion;
-      props.dog.home = narrow ? -0.58 : shaped < 1.1 ? -0.95 : -1.35;
+      props.dog.home = narrow ? -0.45 : shaped < 1.1 ? -0.95 : -1.35;
       props.dog.range = narrow ? 0.2 : 0.5;
+      props.dog.throwTo = narrow ? PHONE_SPOT : SPOT;
+      props.dog.holdsGround = narrow;
       props.dog.advance(delta, props.cat);
       dog.update(props.dog, time, delta, stillMotion, musicThemeOf(tree.occasion), width, petSize);
     }
+    toys.update(props.dog, props.cat, camera.position, dog.mouth, width, petSize);
     if (!locked) {
       topper.rotation.y = Math.sin(time) * 0.35;
       topper.scale.setScalar(1 + Math.sin(time * 2.5) * 0.06);
@@ -341,6 +349,7 @@ function Content(props: SceneProps) {
       <primitive object={backdrop.group} visible={!video} />
       <primitive object={scenery.group} />
       <primitive object={lights.object} />
+      <primitive object={toys.group} />
       {props.cat && <primitive object={cat.group} {...petEvents('cat', cat, props.onCat)} />}
       {props.dog && <primitive object={dog.group} {...petEvents('dog', dog, props.onDog)} />}
       <primitive

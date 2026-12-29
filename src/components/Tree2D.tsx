@@ -16,9 +16,9 @@ import { watchTaps } from '../lib/tap';
 import type { CatState } from '../lib/cat';
 import type { DogState } from '../lib/dog';
 
-const CAT_FACES: Record<CatState, string> = { sit: '🐈', orbit_tree: '🐈', groom_lick: '😽', face_wash: '😺', curled_sleep: '😴', warm_loaf_rest: '😌', excited_look_up: '😻' };
+const CAT_FACES: Record<CatState, string> = { sit: '🐈', orbit_tree: '🐈', groom_lick: '😽', face_wash: '😺', curled_sleep: '😴', warm_loaf_rest: '😌', excited_look_up: '😻', stalk: '🐈', pounce: '🐈', bat: '🐈' };
 
-const DOG_FACES: Record<DogState, string> = { sit: '🐕', pant: '🐶', walk: '🐕', sniff: '🐕', lie: '🐶', wiggle: '🥰' };
+const DOG_FACES: Record<DogState, string> = { sit: '🐕', pant: '🐶', walk: '🐕', sniff: '🐕', lie: '🐶', wiggle: '🥰', gnaw: '🐶', duck: '🐕' };
 
 /** Fallback for browsers without WebGL: same card positions, projected flat. */
 export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopper, onGift, onSky, onDrag, cat, onCat, dog, onDog }: SceneProps) {
@@ -38,7 +38,7 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
     // no walking here, only resting, washing and looking up
     if (cat) cat.still = true;
     if (dog) dog.still = true;
-    const clock = setInterval(() => { cat?.advance(0.25); dog?.advance(0.25); tick((n) => n + 1); }, 250);
+    const clock = setInterval(() => { cat?.advance(0.25, dog?.playing); dog?.advance(0.25); tick((n) => n + 1); }, 250);
     return () => clearInterval(clock);
   }, [cat, dog]);
   /** An emoji pet at the foot of the drawing; a tap reports where it is, for the speech bubble. */

@@ -22,6 +22,8 @@ export function createTimers<S extends string>(routine: readonly (readonly [S, n
       step = (step + 1) % routine.length;
       elapsed = 0;
     },
+    /** Gives up on this step of the routine and goes on to the next. */
+    next() { step = (step + 1) % routine.length; elapsed = 0; },
     excite() { excited = EXCITED_SECONDS; },
     touch() { poked = POKE_SECONDS; },
   };

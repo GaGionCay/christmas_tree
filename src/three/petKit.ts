@@ -33,6 +33,12 @@ export function earGeometry(width: number, height: number, depth: number, paint:
   return geometry(position, normal, color, 3, flex);
 }
 
+/** Playing, a pet is seen three parts from the front: between the way it lies and a turn to the viewer. */
+export const towardViewer = (along: number, angle: number) => {
+  const viewer = -Math.sign(angle) * 0.7;
+  return along + Math.atan2(Math.sin(viewer - along), Math.cos(viewer - along)) * 0.6;
+};
+
 export type Furry = Omit<Strands, 'soft' | 'seed'> & { detail?: number; wisps?: number };
 
 /** `merge` sends skin and under-layer to the screen in one call. */

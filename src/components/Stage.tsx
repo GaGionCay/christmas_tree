@@ -47,6 +47,11 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   const catShown = useSyncExternalStore(catVisibility.subscribe, catVisibility.get);
   const [hound] = useState(createDog);
   const dogShown = useSyncExternalStore(dogVisibility.subscribe, dogVisibility.get);
+  // a pet that is put away leaves its toy behind
+  useEffect(() => { if (!catShown) brain.game.stop(); }, [brain, catShown]);
+  useEffect(() => { if (!dogShown) hound.game.stop(); }, [hound, dogShown]);
+  const yarnOut = useSyncExternalStore(brain.game.subscribe, () => brain.playing);
+  const boneOut = useSyncExternalStore(hound.game.subscribe, () => hound.playing);
   const [bubble, setBubble] = useState<{ text: string; x?: number; y?: number } | null>(null);
   useEffect(() => {
     if (!bubble) return;
@@ -114,6 +119,19 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
           </Suspense>
         </Boundary>
       ) : flat}
+      {webglAvailable && !lost && !view.openMode && (dogShown || catShown) && (
+        // between the two pets, just above the bar along the bottom
+        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(4.75rem+var(--sab))] z-[5] flex justify-center gap-2 short:bottom-[calc(0.75rem+var(--sab))]">
+          {dogShown && (
+            <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50" disabled={boneOut}
+              onClick={() => hound.throwToy()} aria-label={t('Throw a bone', 'Ném xương')}>🦴 <span className="max-sm:sr-only">{t('Throw a bone', 'Ném xương')}</span></button>
+          )}
+          {catShown && (
+            <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50" disabled={yarnOut}
+              onClick={() => brain.throwToy()} aria-label={t('Throw yarn', 'Ném cuộn len')}>🧶 <span className="max-sm:sr-only">{t('Throw yarn', 'Ném cuộn len')}</span></button>
+          )}
+        </div>
+      )}
       {bubble && (
         <div role="status" className="glass pop pointer-events-none absolute z-20 w-max max-w-64 -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
           style={bubble.x === undefined ? { left: '50%', top: '32%' } : { left: bubble.x, top: bubble.y! - 40 }}>
