@@ -6,7 +6,7 @@ import type { CatBrain } from '../lib/cat';
 import type { DogBrain } from '../lib/dog';
 import { catRadius } from './cat';
 import { dogRadius } from './dog';
-import { DISC, SNOW_Y } from './petKit';
+import { snowHeight } from './petKit';
 
 /** Points kept in the trailing thread. */
 const THREAD = 90;
@@ -29,9 +29,7 @@ function yarnBall(wool: THREE.Material, strand: THREE.Material) {
   return ball;
 }
 
-/** The snow under a point so far out from the trunk. */
-const floor = (r: number) => THREE.MathUtils.lerp(0, SNOW_Y, THREE.MathUtils.smoothstep(r, DISC - 0.1, DISC + 0.15));
-const ground = (angle: number, r: number, out: THREE.Vector3) => out.set(Math.sin(angle) * r, floor(r), Math.cos(angle) * r);
+const ground = (angle: number, r: number, out: THREE.Vector3) => out.set(Math.sin(angle) * r, snowHeight(r), Math.cos(angle) * r);
 
 const radial = new THREE.Vector3();
 /** Where a throw comes from: the viewer's side, or past the toy's own side of the tree, never through it. */
@@ -80,7 +78,7 @@ export function buildToys() {
   const lay = (to: THREE.Vector3) => {
     const last = trail.at(-1);
     if (last && Math.hypot(to.x - last.x, to.z - last.z) < 0.035) return;
-    trail.push(new THREE.Vector3(to.x, floor(Math.hypot(to.x, to.z)) + 0.012, to.z));
+    trail.push(new THREE.Vector3(to.x, snowHeight(Math.hypot(to.x, to.z)) + 0.012, to.z));
     if (trail.length > THREAD) trail.shift();
     trail.forEach((p, i) => {
       const next = trail[Math.min(i + 1, trail.length - 1)], back = trail[Math.max(i - 1, 0)];

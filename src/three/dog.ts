@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { DogBrain, DogState } from '../lib/dog';
 import { RADIUS, CAT_RIM } from './cat';
 import { furMaterial, type Paint, type Shape, type Strands } from './petFur';
-import { DISC, SNOW_Y, earGeometry, makeHeart, oval, petKit, showHeart, towardViewer } from './petKit';
+import { earGeometry, makeHeart, oval, petKit, showHeart, snowHeight, towardViewer } from './petKit';
 
 /** The size of the whole model, beside the cat's: a little longer and much heavier than it. */
 export const DOG_SCALE = 1.7;
@@ -232,11 +232,13 @@ export function buildDog(thin = false) {
   });
   self.add(head);
 
+  const feet: THREE.Object3D[] = [];
   const legs = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([side, end]) => {
     const leg = new THREE.Group();
     part(leg, { shape: oval(0.062, 0.11, 0.07), paint: paintLeg, detail: 8, count: 190, width: 0.008, length: () => 0.025, flow: flow(0, -1, -0.2), lift: 0.2 }).position.y = -0.075;
     const paw = part(leg, { shape: oval(0.06, 0.037, 0.076), paint: paintPaw, detail: 6, count: 150, wisps: 40, width: 0.0065, length: () => 0.013, flow: flow(0, -0.4, 1), lift: 0.2 });
     paw.position.set(0, -(HIP - 0.032), 0.025);
+    feet.push(paw);
     leg.position.set(side * 0.118, HIP, end > 0 ? 0.22 : -0.22);
     self.add(leg);
     return leg;
@@ -265,7 +267,7 @@ export function buildDog(thin = false) {
     const a = brain.angle - (size < 1 ? 0.14 * aside : 0);
     aloof += ((brain.act?.out ?? 0) - aloof) * k;
     const r = dogRadius(a, width) + now.out + aloof + aside * ASIDE * size;
-    group.position.set(Math.sin(a) * r, THREE.MathUtils.lerp(0, SNOW_Y, smooth(r, DISC - 0.1, DISC + 0.15)), Math.cos(a) * r);
+    group.position.set(Math.sin(a) * r, snowHeight(r), Math.cos(a) * r);
     // out of or back into the path, along it, or else half towards whoever is looking
     const along = Math.atan2(Math.cos(a), -Math.sin(a)) + (brain.heading > 0 ? 0 : Math.PI);
     // busy with the bone, it lies along the path, turned a little to whoever is looking
@@ -341,5 +343,17 @@ export function buildDog(thin = false) {
   const mouth = (out: THREE.Vector3) => { group.updateWorldMatrix(true, true); return head.localToWorld(out.set(0, -0.085, 0.215)); };
   const above = (out: THREE.Vector3) => out.set(0, head.position.y * group.scale.x + 0.4, 0).add(group.position);
 
-  return { group, update, rim, above, mouth };
+  const spot = new THREE.Vector3();
+  /** How it stands just now, for the prints it leaves. */
+  const gait = () => ({
+    x: group.position.x, z: group.position.z, facing: self.rotation.y, lift: self.position.y * group.scale.x,
+    standing: now.front < 0.4 && now.hind < 0.4 && Math.abs(self.rotation.z) < 0.2,
+    feet: feet.map((paw) => {
+      paw.updateWorldMatrix(true, false);
+      spot.setFromMatrixPosition(paw.matrixWorld);
+      return { x: spot.x, z: spot.z };
+    }),
+  });
+
+  return { group, update, rim, above, mouth, gait };
 }

@@ -24,6 +24,7 @@ import type { CatBrain } from '../lib/cat';
 import { PHONE_SPOT, SPOT } from '../lib/fetch';
 import { MID, PHONE, wideStage, type Play } from '../lib/play';
 import { buildToys } from './toys';
+import { buildFootprints } from './footprints';
 import { buildDog } from './dog';
 import type { DogBrain } from '../lib/dog';
 import { clearBar, homeDistance, homeFov, refitCamera } from './camera';
@@ -289,6 +290,10 @@ function Content(props: SceneProps) {
   const cat = useMemo(buildCat, []);
   const dog = useMemo(() => buildDog(lowPower()), []);
   const toys = useMemo(buildToys, []);
+  const prints = useMemo(buildFootprints, []);
+  useEffect(() => () => prints.dispose(), [prints]);
+  // another theme, another ground: nothing is carried over
+  useEffect(() => prints.clear(), [prints, tree.occasion]);
   /** The pet under the mouse. */
   const overPet = useRef<'cat' | 'dog' | null>(null);
   useEffect(() => () => dispose(cat.group), [cat]);
@@ -388,6 +393,8 @@ function Content(props: SceneProps) {
       dog.update(props.dog, time, delta, stillMotion, musicThemeOf(tree.occasion), width, petSize);
     }
     toys.update(props.dog, props.cat, camera.position, dog.mouth, width, petSize);
+    // only Noel lies under snow, and only where it is drawn: a video backdrop has none
+    prints.update(delta, !tree.occasion && !video && !stillMotion, [props.cat && cat, props.dog && dog], petSize);
     if (!locked) {
       topper.rotation.y = Math.sin(time) * 0.35;
       topper.scale.setScalar(1 + Math.sin(time * 2.5) * 0.06);
@@ -517,6 +524,7 @@ function Content(props: SceneProps) {
       <primitive object={scenery.group} />
       <primitive object={lights.object} />
       <primitive object={toys.group} />
+      <primitive object={prints.mesh} />
       {props.cat && <primitive object={cat.group} {...petEvents('cat', cat, props.onCat)} />}
       {props.dog && <primitive object={dog.group} {...petEvents('dog', dog, props.onDog)} />}
       <primitive

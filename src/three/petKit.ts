@@ -5,6 +5,8 @@ import { geometry, skin, strandGeometry, type Shape, type Strands } from './petF
 
 /** The snow disc under the tree ends here; the ground beyond lies this much lower. */
 export const DISC = 2.35, SNOW_Y = -0.14;
+/** The height of the snow so far from the trunk. */
+export const snowHeight = (r: number) => THREE.MathUtils.lerp(0, SNOW_Y, THREE.MathUtils.smoothstep(r, DISC - 0.1, DISC + 0.15));
 
 /** An egg with the given half-widths. */
 export const oval = (x: number, y: number, z: number): Shape => (n, out) => out.set(n.x * x, n.y * y, n.z * z);

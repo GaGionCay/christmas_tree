@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { CatBrain, CatState } from '../lib/cat';
 import { COAT, furMaterial, paintBody, paintHead, paintRuff, paintTrunk, type Paint, type Shape, type Strands } from './catFur';
 import { bump, earGeometry, makeHeart, oval, petKit, showHeart, towardViewer } from './petKit';
-import { DISC, SNOW_Y } from './petKit';
+import { snowHeight } from './petKit';
 
 /** How far from the trunk it walks: clear of the lowest branches, the lanterns and the other sleeper. */
 export const RADIUS = 2.87;
@@ -212,6 +212,7 @@ export function buildCat() {
 
   const paintLeg: Paint = (p, out) => out.copy(COAT.base).lerp(COAT.tan, 0.3).lerp(COAT.dark, THREE.MathUtils.smoothstep(Math.sin(p.y * 13 + p.x * 2), -0.3, 0.7) * 0.85);
   const paintPaw: Paint = (p, out) => paintLeg(p, out).lerp(COAT.tan, 0.6 * THREE.MathUtils.smoothstep(p.z, 0.4, 0.95));
+  const feet: THREE.Object3D[] = [];
   const legs = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([side, end]) => {
     const leg = new THREE.Group();
     furry(leg, {
@@ -223,6 +224,7 @@ export function buildCat() {
       length: () => 0.018, flow: flow(0, -0.4, 1), lift: 0.2, droop: 0.2,
     });
     paw.position.set(0, -(HIP - 0.032), 0.022);
+    feet.push(paw);
     // the creases between the toes
     const toes: THREE.Vector3[] = [];
     for (const x of [-0.019, 0, 0.019]) toes.push(new THREE.Vector3(x, 0.01, 0.074), new THREE.Vector3(x, -0.022, 0.07));
@@ -271,7 +273,7 @@ export function buildCat() {
     // it comes back in slowly, so that going home it is past the dog before it does
     aloof += ((brain.act?.out ?? 0) - aloof) * (brain.act || still ? k : 1 - Math.exp(-1.2 * Math.max(delta, 0)));
     const r = catRadius(a, width) + aloof;
-    group.position.set(Math.sin(a) * r, THREE.MathUtils.lerp(0, SNOW_Y, THREE.MathUtils.smoothstep(r, DISC - 0.1, DISC + 0.15)), Math.cos(a) * r);
+    group.position.set(Math.sin(a) * r, snowHeight(r), Math.cos(a) * r);
     // forwards along the path, up at the tree, or else half towards whoever is looking
     const along = Math.atan2(Math.cos(a), -Math.sin(a)) + (brain.heading < 0 ? Math.PI : 0);
     // batting, it turns a little to whoever is looking
@@ -346,5 +348,16 @@ export function buildCat() {
   /** Just above its ears, where a speech bubble goes. */
   const above = (out: THREE.Vector3) => out.set(0, head.position.y * group.scale.x + 0.36, 0).add(group.position);
 
-  return { group, update, rim, above };
+  const spot = new THREE.Vector3();
+  /** How it stands just now, for the prints it leaves. */
+  const gait = () => ({
+    x: group.position.x, z: group.position.z, facing: self.rotation.y, lift: self.position.y * group.scale.x, standing: now.legs > 0.6,
+    feet: feet.map((paw) => {
+      paw.updateWorldMatrix(true, false);
+      spot.setFromMatrixPosition(paw.matrixWorld);
+      return { x: spot.x, z: spot.z };
+    }),
+  });
+
+  return { group, update, rim, above, gait };
 }
