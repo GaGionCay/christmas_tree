@@ -13,6 +13,7 @@ import WelcomeGift from './components/WelcomeGift';
 import WelcomeGuide from './components/WelcomeGuide';
 import { guideSeen, markGuideSeen } from './lib/guide';
 import LinkErrorBanner from './components/LinkErrorBanner';
+import { TREE_FILE_FEATURES } from './data/settings';
 import { setCardOpen } from './services/petVoice';
 import { TEMPLATES, applyTemplate, emptyTree, newTreeFrom, type Template } from './data/templates';
 import { concealPhotos, giftShell } from './lib/workspace';
@@ -620,7 +621,9 @@ export default function App() {
           {(notice || storageError) && (
             <p className="glass rounded-xl px-4 py-2 text-sm">
               {storageError
-                ? t('Browser storage is nearly full or blocked. Export JSON backups, then remove large photos or old saved trees.', 'Bộ nhớ trình duyệt sắp đầy hoặc bị chặn. Hãy xuất JSON để sao lưu, rồi xóa bớt ảnh hoặc cây cũ.')
+                ? TREE_FILE_FEATURES.json
+                  ? t('Browser storage is nearly full or blocked. Export JSON backups, then remove large photos or old saved trees.', 'Bộ nhớ trình duyệt sắp đầy hoặc bị chặn. Hãy xuất JSON để sao lưu, rồi xóa bớt ảnh hoặc cây cũ.')
+                  : t('Browser storage is nearly full or blocked. Remove large photos or old saved trees.', 'Bộ nhớ trình duyệt sắp đầy hoặc bị chặn. Hãy xóa bớt ảnh hoặc cây cũ.')
                 : notice === 'saved'
                   ? t('Saved to My Trees.', 'Đã lưu vào Cây đã lưu.')
                   : notice === 'track-failed'

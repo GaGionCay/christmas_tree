@@ -5,6 +5,7 @@ import type { Card } from '../types';
 import { Modal, tint, tintText } from './ui';
 import { typeOf } from '../lib/cardTypes';
 import CardImage from './CardImage';
+import { TREE_FILE_FEATURES } from '../data/settings';
 
 function Invite({ card }: { card: Card }) {
   const { t, lang, progress, answer } = useStore();
@@ -57,7 +58,9 @@ export default function CardModal({ id, onClose }: { id: string; onClose: () => 
         <h2 className="pr-10 font-serif text-2xl font-bold">{card.title}</h2>
         <p className="text-xs text-slate-400">{t('From', 'Từ')} {card.from || '♥'}{card.date && card.category !== 'invite' && ` · ${card.date}`}</p>
         {card.image && <CardImage image={card.image} alt={card.title} className="mx-auto max-h-[55dvh] max-w-full rounded-2xl border-4" style={{ borderColor: `${m.color}80` }} />}
-        {!card.image && card.imageOmitted && <p className="rounded-xl border border-amber-300/40 bg-amber-300/10 p-3 text-sm text-amber-100">📷 {t('This card has a photo that could not be sent with the link. Ask the sender for the JSON file: it keeps photos in full resolution.', 'Thiệp này có ảnh nhưng không gửi kèm link được. Hãy xin người gửi file JSON: file này giữ ảnh đúng độ phân giải gốc.')}</p>}
+        {!card.image && card.imageOmitted && <p className="rounded-xl border border-amber-300/40 bg-amber-300/10 p-3 text-sm text-amber-100">📷 {TREE_FILE_FEATURES.json
+          ? t('This card has a photo that could not be sent with the link. Ask the sender for the JSON file: it keeps photos in full resolution.', 'Thiệp này có ảnh nhưng không gửi kèm link được. Hãy xin người gửi file JSON: file này giữ ảnh đúng độ phân giải gốc.')
+          : t('This card has a photo that could not be sent with the link. Ask the sender to send you the photo.', 'Thiệp này có ảnh nhưng không gửi kèm link được. Hãy nhờ người gửi gửi riêng ảnh cho bạn.')}</p>}
         {card.message && <p className="whitespace-pre-wrap rounded-2xl border p-4 font-serif leading-relaxed" style={tint(m.color)}>{card.message}</p>}
         {card.category === 'invite' && <Invite key={card.id} card={card} />}
       </article>

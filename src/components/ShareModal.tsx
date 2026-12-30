@@ -5,6 +5,7 @@ import { remote, treeStorage } from '../services/treeStorageService';
 import { Modal } from './ui';
 import LiveLink from './LiveLink';
 import { liveEnabled } from '../services/liveShare';
+import { TREE_FILE_FEATURES } from '../data/settings';
 
 export default function ShareModal({ onClose }: { onClose: () => void }) {
   const { t, tree, setTree } = useStore();
@@ -20,7 +21,9 @@ export default function ShareModal({ onClose }: { onClose: () => void }) {
     setCloud('');
     void encodeTree(tree).then(({ data, resized, droppedMedia }) => {
       if (live) setLink({ of: tree, url: `${location.origin}${location.pathname}#tree=${data}`, code: data, resized, dropped: droppedMedia });
-    }, () => { if (live) setStatus(t('Could not make a link. Save the tree, then send its JSON file from My Trees.', 'Không tạo được link. Hãy lưu cây, rồi gửi file JSON từ Cây đã lưu.')); });
+    }, () => { if (live) setStatus(TREE_FILE_FEATURES.json
+        ? t('Could not make a link. Save the tree, then send its JSON file from My Trees.', 'Không tạo được link. Hãy lưu cây, rồi gửi file JSON từ Cây đã lưu.')
+        : t('Could not make a link. Remove some photos and try again.', 'Không tạo được link. Hãy bớt vài ảnh rồi thử lại.')); });
     return () => { live = false; };
   }, [tree]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -56,10 +59,23 @@ export default function ShareModal({ onClose }: { onClose: () => void }) {
         )}
         {link && (link.dropped > 0 || link.resized > 0 || tooBig || link.url.length > COMFORTABLE_LINK || local) && (
           <ul className="space-y-1 rounded-xl border border-amber-300/40 bg-amber-300/10 p-3 text-xs text-amber-100">
-            {tooBig && <li>{t('This tree is too large for a link. Save it, then send its JSON file from My Trees.', 'Cây quá lớn để tạo link. Hãy lưu cây, rồi gửi file JSON từ Cây đã lưu.')}</li>}
-            {link.resized > 0 && <li>{t(`${link.resized} photo(s) were made smaller to fit in the link. A JSON file saved from My Trees keeps full resolution.`, `${link.resized} ảnh đã được thu nhỏ để vừa link. File JSON xuất từ Cây đã lưu giữ nguyên độ phân giải.`)}</li>}
-            {link.dropped > 0 && <li><strong>{t(`${link.dropped} photo(s) could not fit in the link: links have a size limit${remote ? '' : ' and no photo storage is set up'}. The recipient will see a notice instead. `, `${link.dropped} ảnh không nhét vừa link: link có giới hạn dung lượng${remote ? '' : ' và chưa cấu hình nơi lưu ảnh'}. Người nhận sẽ thấy thông báo thay cho ảnh. `)}{remote ? t('Use the short link below.', 'Hãy dùng link ngắn bên dưới.') : t('Save the tree and send its JSON file from My Trees to keep them in full resolution.', 'Hãy lưu cây rồi gửi file JSON từ Cây đã lưu để giữ ảnh đúng độ phân giải.')}</strong></li>}
-            {!tooBig && link.url.length > COMFORTABLE_LINK && <li>{t('This link is very long and some chat apps may cut it. If it does not open, save the tree and send its JSON file from My Trees.', 'Link rất dài, một số ứng dụng chat có thể cắt mất. Nếu không mở được, hãy lưu cây rồi gửi file JSON từ Cây đã lưu.')}</li>}
+            {tooBig && <li>{TREE_FILE_FEATURES.json
+              ? t('This tree is too large for a link. Save it, then send its JSON file from My Trees.', 'Cây quá lớn để tạo link. Hãy lưu cây, rồi gửi file JSON từ Cây đã lưu.')
+              : liveEnabled()
+                ? t('This tree is too large for a link. Use the live link above.', 'Cây quá lớn để tạo link. Hãy dùng link trực tiếp ở trên.')
+                : t('This tree is too large for a link. Remove some photos or cards and try again.', 'Cây quá lớn để tạo link. Hãy bớt vài ảnh hoặc thiệp rồi thử lại.')}</li>}
+            {link.resized > 0 && <li>{TREE_FILE_FEATURES.json
+              ? t(`${link.resized} photo(s) were made smaller to fit in the link. A JSON file saved from My Trees keeps full resolution.`, `${link.resized} ảnh đã được thu nhỏ để vừa link. File JSON xuất từ Cây đã lưu giữ nguyên độ phân giải.`)
+              : t(`${link.resized} photo(s) were made smaller to fit in the link.`, `${link.resized} ảnh đã được thu nhỏ để vừa link.`)}</li>}
+            {link.dropped > 0 && <li><strong>{t(`${link.dropped} photo(s) could not fit in the link: links have a size limit${remote ? '' : ' and no photo storage is set up'}. The recipient will see a notice instead. `, `${link.dropped} ảnh không nhét vừa link: link có giới hạn dung lượng${remote ? '' : ' và chưa cấu hình nơi lưu ảnh'}. Người nhận sẽ thấy thông báo thay cho ảnh. `)}{remote ? t('Use the short link below.', 'Hãy dùng link ngắn bên dưới.')
+              : TREE_FILE_FEATURES.json ? t('Save the tree and send its JSON file from My Trees to keep them in full resolution.', 'Hãy lưu cây rồi gửi file JSON từ Cây đã lưu để giữ ảnh đúng độ phân giải.')
+              : liveEnabled() ? t('Use the live link above, or remove some photos.', 'Hãy dùng link trực tiếp ở trên, hoặc bớt vài ảnh.')
+              : t('Remove some photos so the rest fit.', 'Hãy bớt vài ảnh để số còn lại vừa link.')}</strong></li>}
+            {!tooBig && link.url.length > COMFORTABLE_LINK && <li>{TREE_FILE_FEATURES.json
+              ? t('This link is very long and some chat apps may cut it. If it does not open, save the tree and send its JSON file from My Trees.', 'Link rất dài, một số ứng dụng chat có thể cắt mất. Nếu không mở được, hãy lưu cây rồi gửi file JSON từ Cây đã lưu.')
+              : liveEnabled()
+                ? t('This link is very long and some chat apps may cut it. If it does not open, use the live link above.', 'Link rất dài, một số ứng dụng chat có thể cắt mất. Nếu không mở được, hãy dùng link trực tiếp ở trên.')
+                : t('This link is very long and some chat apps may cut it. If it does not open, remove some photos and copy the new link.', 'Link rất dài, một số ứng dụng chat có thể cắt mất. Nếu không mở được, hãy bớt vài ảnh rồi chép link mới.')}</li>}
             {local && <li>{t('This address only works on your own network. Deploy the app before sending links.', 'Địa chỉ này chỉ dùng được trong mạng của bạn. Hãy đưa app lên mạng trước khi gửi link.')}</li>}
           </ul>
         )}

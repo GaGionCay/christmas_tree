@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import App from './App';
 import { guideSteps, markGuideSeen } from './lib/guide';
 import { seedTree } from './data/seed';
-import { SETTINGS_FEATURES } from './data/settings';
+import { TREE_FILE_FEATURES, SETTINGS_FEATURES } from './data/settings';
 import { readShareHash } from './lib/link';
 import { MAX_LINK_DATA, encodeTree } from './lib/share';
 import { DEFAULT_TRACK, DEFAULT_TRACK_NAME, TET_TRACK, audioEngine } from './services/audioEngine';
@@ -71,7 +71,10 @@ const clearDrafts = () => new Promise<void>((resolve) => {
 // everything but the guide's own tests is a return visit
 beforeEach(() => markGuideSeen());
 // what Settings hides is kept working, so its tests run with it turned on
-beforeEach(() => Object.assign(SETTINGS_FEATURES, { backup: true, sampleTree: true }));
+beforeEach(() => {
+  Object.assign(SETTINGS_FEATURES, { backup: true, sampleTree: true });
+  TREE_FILE_FEATURES.json = true;
+});
 
 afterEach(async () => {
   cleanup();
@@ -1279,6 +1282,47 @@ describe('what Settings hides for now', () => {
     expect(screen.queryByTestId('backup-file')).toBeNull();
     expect(panel.getByRole('button', { name: /Đặt lại trạng thái đã mở/ })).toBeTruthy();
     expect(panel.getByRole('button', { name: 'Xóa toàn bộ' })).toBeTruthy();
+  });
+});
+
+describe('the JSON file of a tree hidden for now', () => {
+  beforeEach(() => { TREE_FILE_FEATURES.json = false; });
+  const noImport = () => {
+    expect(screen.queryByRole('button', { name: /Nhập file JSON/ })).toBeNull();
+    expect(document.querySelector('input[type=file][accept*=json]')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/file JSON|bản JSON/);
+  };
+
+  it('asks only for a link on the empty gift screen and in the received list', async () => {
+    await visit();
+    fireEvent.click(screen.getByRole('tab', { name: /Cây tặng/ }));
+    expect(screen.getByText(/hãy dán link vào đây/)).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Link hoặc mã' })).toBeTruthy();
+    noImport();
+  });
+
+  it('offers only a link in the saved list', async () => {
+    await visit();
+    fireEvent.click(screen.getByRole('button', { name: /^\W*Cây đã lưu$/u }));
+    await screen.findByRole('textbox', { name: 'Link hoặc mã' });
+    noImport();
+  });
+
+  it('downloads no file from a saved tree, and keeps the other buttons', async () => {
+    await visit();
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu vào Cây đã lưu' }));
+    await waitFor(async () => expect((await treeStorage.list()).length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByRole('button', { name: /^\W*Cây đã lưu$/u }));
+    await screen.findByRole('button', { name: /^Xóa / });
+    expect(screen.queryByRole('button', { name: 'JSON' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Sao' })).toBeTruthy();
+  });
+
+  it('offers only a link on a broken one', async () => {
+    await visit('#tree=broken');
+    await screen.findByRole('alert');
+    expect(screen.getByRole('textbox', { name: 'Link hoặc mã' })).toBeTruthy();
+    noImport();
   });
 });
 

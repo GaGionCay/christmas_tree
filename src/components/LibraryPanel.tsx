@@ -6,6 +6,7 @@ import { download } from '../lib/media';
 import { uid } from '../lib/id';
 import TreePreview from './TreePreview';
 import TreeImport from './TreeImport';
+import { TREE_FILE_FEATURES } from '../data/settings';
 
 export const downloadTree = (tree: Tree) =>
   download(new Blob([JSON.stringify(tree)], { type: 'application/json' }), `merryconnect-${tree.id}.json`);
@@ -43,7 +44,9 @@ export default function LibraryPanel({ onImport, onOpened, onNew }: {
       )}
       <p className="text-xs text-slate-400">
         {t('Saved in this browser with full-quality photos.', 'Lưu trong trình duyệt này, giữ nguyên chất lượng ảnh.')}
-        {remote ? t(' Also mirrored to your cloud.', ' Đồng thời lưu lên đám mây của bạn.') : t(' Keep a JSON backup: clearing browser data removes it.', ' Nên giữ bản JSON: xóa dữ liệu trình duyệt sẽ mất.')}
+        {remote ? t(' Also mirrored to your cloud.', ' Đồng thời lưu lên đám mây của bạn.') : TREE_FILE_FEATURES.json
+          ? t(' Keep a JSON backup: clearing browser data removes it.', ' Nên giữ bản JSON: xóa dữ liệu trình duyệt sẽ mất.')
+          : t(' Clearing browser data removes them.', ' Xóa dữ liệu trình duyệt sẽ mất.')}
       </p>
       {status && <p role="status" className="text-sm text-amber-200">{status}</p>}
       {shown.length === 0 && <p className="text-sm text-slate-400">{t('No saved trees yet.', 'Chưa có cây nào được lưu.')}</p>}
@@ -59,7 +62,7 @@ export default function LibraryPanel({ onImport, onOpened, onNew }: {
                 {m.id === tree.id && <p className="text-amber-200">{t('• open now', '• đang mở')}</p>}
               </div>
             </div>
-            <div className={`mt-2 grid gap-1 ${mine ? 'grid-cols-4' : 'grid-cols-3'}`}>
+            <div className={`mt-2 grid gap-1 ${['grid-cols-2', 'grid-cols-3', 'grid-cols-4'][Number(mine) + Number(TREE_FILE_FEATURES.json)]}`}>
               <button className="btn !px-1 !py-1 text-xs" disabled={m.id === tree.id} onClick={guard(async () => {
                 const r = await treeStorage.get(m.id, role);
                 if (r && (await openTree(r.tree, role))) onOpened();
@@ -70,7 +73,9 @@ export default function LibraryPanel({ onImport, onOpened, onNew }: {
                   if (r) await treeStorage.save({ ...r.tree, id: uid(), title: `${r.tree.title} ${t('(copy)', '(bản sao)')}`.slice(0, 60) }, role);
                 })}>{t('Copy', 'Sao')}</button>
               )}
-              <button className="btn !px-1 !py-1 text-xs" onClick={guard(async () => { const r = await treeStorage.get(m.id, role); if (r) downloadTree(r.tree); })}>JSON</button>
+              {TREE_FILE_FEATURES.json && (
+                <button className="btn !px-1 !py-1 text-xs" onClick={guard(async () => { const r = await treeStorage.get(m.id, role); if (r) downloadTree(r.tree); })}>JSON</button>
+              )}
               <button className="btn !px-1 !py-1 text-xs" aria-label={`${t('Delete', 'Xóa')} ${m.title}`} onClick={guard(async () => {
                 const open = m.id === tree.id;
                 const ask = mine
