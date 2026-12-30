@@ -15,9 +15,11 @@ export interface View {
 export interface Limits { min: number; max: number }
 
 export const HOME_VIEW: View = { z: 1, x: 0, y: 0 };
-/** How near and how far the camera may be, as it always could. */
-export const NEAREST = 4.5, FURTHEST = 20;
-export const limitsAt = (homeLength: number): Limits => ({ min: homeLength / FURTHEST, max: homeLength / NEAREST });
+/** How far the camera may step back, as it always could. */
+export const FURTHEST = 20;
+/** The most the lens magnifies: enough for a pet on a phone to fill half the screen. */
+export const CLOSEST = 5.5;
+export const limitsAt = (homeLength: number): Limits => ({ min: homeLength / FURTHEST, max: CLOSEST });
 
 /** How much of the zoom the lens does; below 1 the camera does the rest by stepping back. */
 export const lensOf = (view: View) => Math.max(1, view.z);

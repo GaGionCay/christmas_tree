@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { clearBar, homeDistance, homeFov } from '../three/camera';
-import { HOME_VIEW, applyView, backOf, clampView, limitsAt, panBy, zoomAt, type View } from './zoom';
+import { CLOSEST, HOME_VIEW, applyView, backOf, clampView, limitsAt, panBy, zoomAt, type View } from './zoom';
 import { DOUBLE_MS, watchZoom } from './zoomGesture';
 
 const LIMITS = limitsAt(11.25);
@@ -47,8 +47,8 @@ describe('zooming toward a point', () => {
     expect(wide(zoomAt(HOME_VIEW, 2, 0.5, 0.5, LIMITS)) / wide(HOME_VIEW)).toBeCloseTo(2, 5);
   });
 
-  it('keeps the old limits of near and far', () => {
-    expect(zoomAt(HOME_VIEW, 99, 0.5, 0.5, LIMITS).z).toBeCloseTo(11.25 / 4.5);
+  it('goes close enough for a pet, and steps no further back than before', () => {
+    expect(zoomAt(HOME_VIEW, 99, 0.5, 0.5, LIMITS).z).toBeCloseTo(CLOSEST);
     expect(zoomAt(HOME_VIEW, 0.01, 0.5, 0.5, LIMITS).z).toBeCloseTo(11.25 / 20);
   });
 

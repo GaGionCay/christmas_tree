@@ -18,6 +18,7 @@ import { makeHeart, showHearts } from './petKit';
 import { HOME_VIEW, applyView, backOf, clampView, lensOf, limitsAt, panBy, zoomAt, zoomedIn, type Framing, type View } from '../lib/zoom';
 import { watchZoom, type ZoomWatch } from '../lib/zoomGesture';
 import { createOrbit, pickCentre } from '../lib/orbit';
+import { centredOn, follow, kept, petUnder } from '../lib/focus';
 import { lowPower, reducedMotion } from '../lib/motion';
 import { occasionLook } from '../lib/occasion';
 import { musicThemeOf } from '../services/audioEngine';
@@ -77,6 +78,23 @@ const HOME_Y = 3.7;
 const TARGET = new THREE.Vector3(0, 2.65, 0);
 /** How far a double tap goes in, and how long the view takes to get there or home. */
 const DOUBLE_ZOOM = 2, GLIDE = 0.35;
+/** A double tap on a pet makes it this much of the stage's height. */
+const FILL = 0.5;
+/** How briskly the view goes after a pet it follows, per second. */
+const FOLLOW = 10;
+/** The pointer has moved this far, in pixels: it may mean something else now. */
+const ELSEWHERE = 12;
+
+/** What the last zoom was aimed at: turned about and, if a pet, followed. */
+interface Anchor {
+  pet?: 'cat' | 'dog';
+  at: THREE.Vector3;
+  /** Where the pointer was, in pixels of the canvas. */
+  x: number;
+  y: number;
+  /** Put in the middle by a double tap, so that another one lets go. */
+  focused?: boolean;
+}
 
 function cardIdOf(o: THREE.Object3D | null): string | undefined {
   for (; o; o = o.parent) if (o.userData.cardId) return o.userData.cardId as string;
@@ -137,7 +155,10 @@ function Content(props: SceneProps) {
   // the visitor's zoom; kept through resizes and turns, and undone only by them
   const lookingAt = useRef<View>(HOME_VIEW);
   const framing = useRef<Framing>({ zoom: 1, offsetY: 0 });
-  const glide = useRef<{ t: number; from: View; to: View; px: number; py: number; turn?: { at: THREE.Vector3; off: THREE.Spherical } } | null>(null);
+  const glide = useRef<{ t: number; from: View; to: View; px: number; py: number; direct?: boolean; turn?: { at: THREE.Vector3; off: THREE.Spherical } } | null>(null);
+  const anchor = useRef<Anchor | null>(null);
+  /** How far two fingers or a drag have moved the picture since the last zoom. */
+  const panned = useRef({ x: 0, y: 0 });
   const zooming = useRef<ZoomWatch | null>(null);
   /** The camera's distance from what it turns about, when nothing is zoomed. */
   const homeLength = () => Math.hypot(HOME_Y - TARGET.y, lastHome.current ?? 12);
@@ -157,17 +178,24 @@ function Content(props: SceneProps) {
   const zoomTo = (z: number, px: number, py: number) => {
     const was = lookingAt.current, next = zoomAt(was, z, px, py, limits());
     centre.current = null;
-    if (next.z >= was.z || target.distanceToSquared(TARGET) < 1e-8) return show(next);
+    if (!zoomedIn(next)) anchor.current = null;
+    const off = new THREE.Spherical().setFromVector3(camera.position.clone().sub(target));
+    const home = new THREE.Spherical().setFromVector3(new THREE.Vector3(0, HOME_Y - TARGET.y, lastHome.current ?? 12));
+    const swung = Math.atan2(Math.sin(off.theta - home.theta), Math.cos(off.theta - home.theta));
+    const turned = target.distanceToSquared(TARGET) > 1e-8 || Math.abs(swung) > 1e-4 || Math.abs(off.phi - home.phi) > 1e-4;
+    /** How much of the way from home is left. */
+    const keep = next.z >= was.z ? 1 : kept(was.z, next.z);
+    if (!turned || keep === 1) return show(next);
     const lens = camera as THREE.PerspectiveCamera;
     camera.lookAt(target);
     camera.updateMatrixWorld();
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(px * 2 - 1, 1 - py * 2), camera);
     const facing = camera.getWorldDirection(new THREE.Vector3());
-    const under = ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(facing, target), new THREE.Vector3());
-    const by = TARGET.clone().sub(target).multiplyScalar(1 - Math.max(0, next.z - 1) / Math.max(1e-6, was.z - 1));
-    target.add(by);
-    camera.position.add(by);
+    const under = ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(facing, anchor.current?.at ?? target), new THREE.Vector3());
+    target.lerp(TARGET, 1 - keep);
+    camera.position.setFromSphericalCoords(off.radius, home.phi + (off.phi - home.phi) * keep, home.theta + swung * keep).add(target);
+    camera.lookAt(target);
     show({ z: next.z, x: 0, y: 0 });
     if (!under) return show(next);
     camera.updateMatrixWorld();
@@ -199,7 +227,8 @@ function Content(props: SceneProps) {
       camera.position.setFromSpherical(s).add(target);
       camera.lookAt(target);
       show({ z, x: g.from.x * (1 - k), y: g.from.y * (1 - k) });
-    } else show(zoomAt(g.from, z, g.px, g.py, limits()));
+    } else if (g.direct) show(clampView({ z, x: g.from.x + (g.to.x - g.from.x) * k, y: g.from.y + (g.to.y - g.from.y) * k }, limits()));
+    else show(zoomAt(g.from, z, g.px, g.py, limits()));
     if (g.t === 1) glide.current = null;
   };
 
@@ -238,6 +267,14 @@ function Content(props: SceneProps) {
       zoom: (factor, x, y) => {
         moving();
         aim(...at(x, y));
+        // two fingers dragging report no change of size: that is no new aim
+        if (Math.abs(factor - 1) > 0.005) {
+          const held = anchor.current;
+          if (!held || Math.hypot(held.x - x, held.y - y) > ELSEWHERE) {
+            anchor.current = aimAt.current(x, y);
+            panned.current = { x: 0, y: 0 };
+          }
+        }
         zoomBy.current.zoomTo(lookingAt.current.z * factor, ...at(x, y));
       },
       pan: (dx, dy) => {
@@ -245,6 +282,10 @@ function Content(props: SceneProps) {
         const { show, limits } = zoomBy.current;
         const was = lookingAt.current, [fx, fy] = at(dx, dy);
         show(panBy(was, fx, fy, limits()));
+        // as a sum of where they went, so that fingers trembling in a pinch come to nothing
+        panned.current.x += dx;
+        panned.current.y += dy;
+        if (Math.hypot(panned.current.x, panned.current.y) > ELSEWHERE * 2) anchor.current = null;
         // by as much as the picture really moved
         aim(focus.current.x + (was.x - lookingAt.current.x) * lensOf(was), focus.current.y + (was.y - lookingAt.current.y) * lensOf(was));
       },
@@ -252,11 +293,7 @@ function Content(props: SceneProps) {
         leaveRef.current();
         orbit.drag(dx, dy, el.clientHeight);
       },
-      double: (x, y) => {
-        const away = Math.abs(lookingAt.current.z - 1) > 0.01;
-        aim(...(away ? [0.5, 0.5] as const : at(x, y)));
-        zoomBy.current.glideTo(DOUBLE_ZOOM, ...at(x, y), away);
-      },
+      double: (x, y) => doubled.current(x, y),
       grab: () => { touched(); orbit.stop(); },
       busy: () => !!abandonDrag.current,
     });
@@ -277,13 +314,19 @@ function Content(props: SceneProps) {
 
   useEffect(() => {
     if (!command) return;
-    if (command.type === 'reset') glideTo(1, 0.5, 0.5, true);
-    else {
+    if (command.type === 'reset') {
+      anchor.current = null;
+      glideTo(1, 0.5, 0.5, true);
+    } else {
       azimuthGoal.current = null;
       glide.current = null;
       orbit.stop();
-      aim(0.5, 0.5);
-      zoomTo(lookingAt.current.z * (command.type === 'in' ? 1.25 : 0.8), 0.5, 0.5);
+      // toward what is being watched, while it is in view; failing that the middle
+      camera.updateMatrixWorld();
+      const seen = anchor.current?.at.clone().project(camera);
+      const [px, py] = seen && Math.abs(seen.x) < 0.9 && Math.abs(seen.y) < 0.9 ? [(seen.x + 1) / 2, (1 - seen.y) / 2] : [0.5, 0.5];
+      aim(px, py);
+      zoomTo(lookingAt.current.z * (command.type === 'in' ? 1.25 : 0.8), px, py);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command]);
@@ -292,6 +335,7 @@ function Content(props: SceneProps) {
   useEffect(() => {
     const card = tree.cards.find((c) => c.id === view.focusId);
     azimuthGoal.current = card && card.id !== dropped.current ? card.pos.a : null;
+    if (azimuthGoal.current !== null) anchor.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.focusId]);
   // only the render that follows a drop is excused
@@ -340,6 +384,55 @@ function Content(props: SceneProps) {
   useEffect(() => {
     for (const model of [cat, dog]) model.group.userData.centre = () => model.above(new THREE.Vector3()).multiply(new THREE.Vector3(1, 0.6, 1));
   }, [cat, dog]);
+
+  /** The point of a pet that is watched: about the middle of it. */
+  const middle = (model: typeof cat | typeof dog) => model.group.position.clone().lerp(model.above(new THREE.Vector3()), 0.45);
+  /** What a pointer at (x, y), in pixels of the canvas, means. */
+  const pointed = (x: number, y: number): Anchor => {
+    const { clientWidth: w, clientHeight: h } = gl.domElement;
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+    const solid = [scenery.group, scenery.gifts.group, hanging.group, topper, bowls.group];
+    const shown = (o: THREE.Object3D | null): boolean => !o || (o.visible && shown(o.parent));
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((x / w) * 2 - 1, 1 - (y / h) * 2), camera);
+    const first = ray.intersectObjects(solid, true).find((hit) => !(hit.object as THREE.Points).isPoints && shown(hit.object));
+    const drawn = (at: THREE.Vector3) => { const p = at.clone().project(camera); return [((p.x + 1) / 2) * w, ((1 - p.y) / 2) * h]; };
+    const pets = ([['cat', cat], ['dog', dog]] as const).filter(([id]) => props[id]).map(([id, model]) => {
+      const at = middle(model), [px, py] = drawn(at);
+      const tall = Math.abs(drawn(model.group.position)[1] - drawn(model.above(new THREE.Vector3()))[1]);
+      return { id, at, x: px, y: py, tall, hidden: !!first && first.distance < camera.position.distanceTo(at) - 0.9 };
+    });
+    const pet = petUnder(x, y, pets);
+    if (pet) return { pet: pet.id, at: pets.find((p) => p.id === pet.id)!.at, x, y };
+    return { at: pickCentre(camera, solid.filter((o) => o.visible), x / w, y / h), x, y };
+  };
+  /** A double tap: on a pet, brings it close and to the middle; again, or elsewhere when close, goes home. */
+  const double = (x: number, y: number) => {
+    const { clientWidth: w, clientHeight: h } = gl.domElement;
+    const hit = pointed(x, y), away = Math.abs(lookingAt.current.z - 1) > 0.01;
+    const held = anchor.current;
+    if (hit.pet && !(held?.focused && held.pet === hit.pet)) {
+      const model = hit.pet === 'cat' ? cat : dog;
+      const down = (at: THREE.Vector3) => ((1 - at.clone().project(camera).y) / 2) * h;
+      const tall = Math.abs(down(model.group.position) - down(model.above(new THREE.Vector3()))) / lensOf(lookingAt.current);
+      const z = THREE.MathUtils.clamp((FILL * h) / tall, 1.5, limits().max);
+      const p = hit.at.clone().project(camera);
+      glideTo(z, 0.5, 0.5);
+      glide.current!.to = centredOn(lookingAt.current, z, (p.x + 1) / 2, (1 - p.y) / 2);
+      glide.current!.direct = true;
+      anchor.current = { ...hit, x: w / 2, y: h / 2, focused: true };
+      aim(0.5, 0.5);
+      return;
+    }
+    anchor.current = away ? null : hit;
+    aim(...(away ? [0.5, 0.5] as const : [x / w, y / h] as const));
+    glideTo(DOUBLE_ZOOM, x / w, y / h, away);
+  };
+  const aimAt = useRef(pointed);
+  aimAt.current = pointed;
+  const doubled = useRef(double);
+  doubled.current = double;
 
   const composer = useMemo(() => createComposer(gl, scene, camera, size.width, size.height), [gl, scene, camera]);
   useEffect(() => { composer.setPixelRatio(gl.getPixelRatio()); }, [composer, gl, size]);
@@ -392,11 +485,18 @@ function Content(props: SceneProps) {
       if (Math.abs(d) < 0.01) azimuthGoal.current = null;
     }
     const spins = autoRotate && goal === null && !view.hoverId && !dragged.current && !zooming.current?.active;
+    // a pet that was zoomed in on is gone after, gently
+    const watched = anchor.current;
+    if (watched?.pet && props[watched.pet] && zoomedIn(lookingAt.current)) {
+      const next = watched.at.clone().lerp(middle(watched.pet === 'cat' ? cat : dog), stillMotion ? 1 : 1 - Math.exp(-delta * FOLLOW));
+      follow(camera.position, target, watched.at, next);
+      watched.at.copy(next);
+    }
     if (!glide.current) {
       let about: THREE.Vector3 | null = null;
       if (zoomedIn(lookingAt.current) && (spins || orbit.moving)) {
         camera.lookAt(target);
-        about = centre.current ??= pickCentre(camera, [scenery.group, scenery.gifts.group, hanging.group, topper, ...(props.cat ? [cat.group] : []), ...(props.dog ? [dog.group] : [])], focus.current.x, focus.current.y);
+        about = anchor.current?.at ?? (centre.current ??= pickCentre(camera, [scenery.group, scenery.gifts.group, hanging.group, topper, ...(props.cat ? [cat.group] : []), ...(props.dog ? [dog.group] : [])], focus.current.x, focus.current.y));
       }
       orbit.step(camera.position, target, about, spins ? Math.min(delta, 0.25) : 0);
     }
