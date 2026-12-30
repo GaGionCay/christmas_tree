@@ -16,6 +16,7 @@ import { useStore } from '../store';
 import { isDesktop, watchDesktop } from '../lib/sidebar';
 import { boxNumber, wordsFor } from '../lib/gifts';
 import { probeWebgl } from '../lib/webgl';
+import PetMenu, { usePhone, type PetEntry } from './PetMenu';
 
 const WATCH: Record<PetId, [string, string]> = { cat: ['Watch Nhím', 'Ngắm Nhím'], dog: ['Watch Corgi', 'Ngắm Corgi'] };
 
@@ -195,6 +196,7 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   void catMeal; void dogMeal; void catHand; void dogHand;
   const flatView = !webglAvailable || lost;
   const desktop = useSyncExternalStore(watchDesktop, isDesktop);
+  const phone = usePhone();
   // there is nothing to watch once that pet is put away, or without the 3D view
   const watching = props.watch && !flatView && pets.some((p) => p.id === props.watch) ? props.watch : null;
   const { onWatch, watch } = props;
@@ -203,20 +205,31 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
     <>
       {dogShown && (
         <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50" disabled={boneOut || !!feed.dog.bowl}
-          onClick={() => hound.throwToy()} aria-label={t('Throw a bone', 'Ném xương')}>🦴 <span className={watching ? 'max-sm:sr-only' : view.openMode ? 'max-md:sr-only' : 'max-sm:sr-only'}>{t('Throw a bone', 'Ném xương')}</span></button>
+          onClick={() => hound.throwToy()} aria-label={t('Throw a bone', 'Ném xương')}>🦴 <span className={view.openMode && !watching ? 'max-md:sr-only' : ''}>{t('Throw a bone', 'Ném xương')}</span></button>
       )}
       {catShown && (
         <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50" disabled={yarnOut || !!feed.cat.bowl}
-          onClick={() => brain.throwToy()} aria-label={t('Throw yarn', 'Ném cuộn len cho Nhím')}>🧶 <span className={watching ? 'max-sm:sr-only' : view.openMode ? 'max-md:sr-only' : 'max-sm:sr-only'}>{t('Throw yarn', 'Ném cuộn len cho Nhím')}</span></button>
+          onClick={() => brain.throwToy()} aria-label={t('Throw yarn', 'Ném cuộn len cho Nhím')}>🧶 <span className={view.openMode && !watching ? 'max-md:sr-only' : ''}>{t('Throw yarn', 'Ném cuộn len cho Nhím')}</span></button>
       )}
     </>
   );
   const feedButton = ({ id, feeder, face }: (typeof pets)[number], named: boolean) => (
     <button key={id} type="button" disabled={!!feeder.bowl} onClick={() => setMenu(id)} aria-label={FEED_TITLE[id]} title={FEED_TITLE[id]}
       className={`btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50 ${feeder.asking ? 'hungry' : ''}`}>
-      {face}🍽️ {named && <span className="max-sm:sr-only">{FEED_TITLE[id]}</span>}
+      {face}🍽️ {named && <span>{FEED_TITLE[id]}</span>}
     </button>
   );
+  // a phone has no room for a button for each thing: one for each pet, the cat above the corgi
+  const menus: PetEntry[] = [...pets].reverse().map(({ id, face, feeder }) => ({
+    id, face, hungry: feeder.asking, label: id === 'cat' ? t('Nhím’s menu', 'Menu của Nhím') : t('Corgi’s menu', 'Menu của Corgi'),
+    actions: [
+      ...(!flatView && props.onWatch && watching !== id ? [{ icon: '👀', label: t('Watch', 'Ngắm'), run: () => props.onWatch?.(id) }] : []),
+      { icon: '🍽️', label: t('Feed', 'Cho ăn'), run: () => setMenu(id), disabled: !!feeder.bowl },
+      ...(!webglAvailable || lost ? [] : [id === 'cat'
+        ? { icon: '🧶', label: t('Throw yarn', 'Ném cuộn len'), run: () => brain.throwToy(), disabled: yarnOut || !!feed.cat.bowl }
+        : { icon: '🦴', label: t('Throw a bone', 'Ném xương'), run: () => hound.throwToy(), disabled: boneOut || !!feed.dog.bowl }]),
+    ],
+  }));
 
   return (
     <div className="absolute inset-0 overflow-clip">
@@ -283,25 +296,27 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
             ✕ {t('Exit', 'Thoát')}
           </button>
           {/* in one row along the bottom, below the pet */}
-          <div className="pointer-events-none absolute inset-x-0 bottom-[calc(0.75rem+var(--sab))] z-[5] flex justify-center gap-2 px-2">
-            {toys}
-            {pets.map((p) => feedButton(p, false))}
-          </div>
+          {!phone && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-[calc(0.75rem+var(--sab))] z-[5] flex justify-center gap-2 px-2">
+              {toys}
+              {pets.map((p) => feedButton(p, false))}
+            </div>
+          )}
         </>
-      ) : (
+      ) : !phone && (
         <>
           {webglAvailable && !lost && (dogShown || catShown) && (
-            // between the two pets, just above the bar along the bottom; a phone has no room there between a
-            // running dog and its bone, and Open Cards has its progress there: then they stand up the right-hand side
+            // between the two pets, just above the bar along the bottom; Open Cards has its progress there, and
+            // then they stand up the right-hand side
             <div className={`pointer-events-none absolute z-[5] flex gap-2 ${view.openMode
               ? 'right-[calc(0.5rem+var(--sar))] top-36 flex-col items-end short:left-[calc(0.5rem+var(--sal))] short:right-auto short:top-28'
-              : 'inset-x-0 bottom-[calc(4.75rem+var(--sab))] justify-center short:bottom-[calc(0.75rem+var(--sab))] max-sm:bottom-auto max-sm:left-auto max-sm:right-[calc(0.5rem+var(--sar))] max-sm:top-36 max-sm:flex-col'}`}>
+              : 'inset-x-0 bottom-[calc(4.75rem+var(--sab))] justify-center short:bottom-[calc(0.75rem+var(--sab))]'}`}>
               {toys}
             </div>
           )}
           {pets.length > 0 && (
-            // up the right-hand side, clear of the pets and their bowls; on a phone under the toys' buttons
-            <div className={`pointer-events-none absolute right-[calc(0.5rem+var(--sar))] top-36 z-[5] flex flex-col items-end gap-2 short:top-24 max-sm:top-60 ${view.openMode ? 'sm:top-60' : ''}`}>
+            // up the right-hand side, clear of the pets and their bowls
+            <div className={`pointer-events-none absolute right-[calc(0.5rem+var(--sar))] top-36 z-[5] flex flex-col items-end gap-2 short:top-24 ${view.openMode ? 'top-60' : ''}`}>
               {pets.map((p) => (
                 <div key={p.id} className="flex gap-1.5">
                   {!flatView && props.onWatch && (
@@ -316,6 +331,7 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
           )}
         </>
       )}
+      {phone && pets.length > 0 && <PetMenu key={`${role}:${tree.id}:${watching}`} pets={menus} />}
       {menu && (menu === 'cat' ? catShown : dogShown) && (
         <FeedMenu pet={menu} onClose={() => setMenu(null)} onPick={(food) => {
           // the games stop for a meal

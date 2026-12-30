@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto';
 // @ts-expect-error the app has no Node type definitions; only this test needs one
 import { Blob as NodeBlob } from 'node:buffer';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { PHONE } from './components/PetMenu';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
 import { guideSteps, markGuideSeen } from './lib/guide';
@@ -2186,6 +2187,48 @@ describe('feeding the pets', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Mở cây/ }));
     await screen.findByRole('progressbar');
     await feedsBoth();
+  });
+});
+
+describe('the pets’ buttons on a phone', () => {
+  beforeEach(() => { vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === PHONE, addEventListener() {}, removeEventListener() {} })); });
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+  const button = (pet: string) => screen.getByRole('button', { name: `Menu của ${pet}` });
+  const menu = (pet: string) => screen.queryByRole('group', { name: `Menu của ${pet}` });
+
+  it('keeps one button for each pet, with one menu open at a time', async () => {
+    markGuideSeen();
+    await visit();
+    expect(screen.queryByRole('button', { name: /Cho Nhím ăn|Cho cún ăn|Ném / })).toBeNull();
+    fireEvent.click(button('Nhím'));
+    expect(within(menu('Nhím')!).getByRole('button', { name: 'Cho ăn' })).toBeTruthy();
+    fireEvent.click(button('Corgi'));
+    expect(menu('Nhím')).toBeNull();
+    expect(menu('Corgi')).toBeTruthy();
+    // a tap elsewhere puts it away, and so does Escape
+    fireEvent.click(screen.getByTestId('pet-menu-backdrop'));
+    expect(menu('Corgi')).toBeNull();
+    fireEvent.click(button('Corgi'));
+    fireEvent.pointerDown(screen.getByRole('button', { name: /Cài đặt/ }));
+    expect(menu('Corgi')).toBeNull();
+    fireEvent.click(button('Corgi'));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(menu('Corgi')).toBeNull();
+  });
+
+  it('shows who is hungry on the button, and feeds from the menu', async () => {
+    markGuideSeen();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    await visit();
+    expect(button('Nhím').dataset.hungry).toBeUndefined();
+    await act(async () => { vi.advanceTimersByTime(31_000); });
+    expect(button('Nhím').dataset.hungry).toBe('true');
+    fireEvent.click(button('Nhím'));
+    fireEvent.click(within(menu('Nhím')!).getByRole('button', { name: 'Cho ăn' }));
+    expect(menu('Nhím')).toBeNull();
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Cho Nhím ăn' })).getByRole('button', { name: 'Me-O' }));
+    expect(button('Nhím').dataset.hungry).toBeUndefined();
   });
 });
 

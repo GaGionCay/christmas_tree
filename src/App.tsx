@@ -609,7 +609,7 @@ export default function App() {
         )}
 
         {openMode && (
-          <div className="glass pop absolute bottom-[calc(5rem+var(--sab))] left-1/2 w-[min(92%,360px)] -translate-x-1/2 rounded-2xl p-3 text-center short:bottom-[calc(0.75rem+var(--sab))] short:!p-2">
+          <div data-bottom-bar className="glass pop absolute bottom-[calc(5rem+var(--sab))] left-1/2 w-[min(92%,360px)] -translate-x-1/2 rounded-2xl p-3 text-center short:bottom-[calc(0.75rem+var(--sab))] short:!p-2">
             <p className="text-sm font-semibold">{t(`${opened} / ${tree.cards.length} cards opened`, `Đã mở ${opened} / ${tree.cards.length} thiệp`)}</p>
             <div role="progressbar" aria-valuenow={opened} aria-valuemin={0} aria-valuemax={tree.cards.length} className="my-2 h-1.5 overflow-hidden rounded-full bg-white/10">
               <div className="h-full bg-amber-300 transition-all" style={{ width: `${tree.cards.length ? (opened / tree.cards.length) * 100 : 0}%` }} />
@@ -621,7 +621,7 @@ export default function App() {
           </div>
         )}
 
-        <footer className={`glass absolute left-[calc(0.75rem+var(--sal))] right-[calc(0.75rem+var(--sar))] bottom-[calc(0.75rem+var(--sab))] flex items-center gap-3 rounded-2xl px-4 py-2 short:left-auto short:!p-1.5 ${gift ? 'short:hidden' : ''}`}>
+        <footer data-bottom-bar className={`glass absolute left-[calc(0.75rem+var(--sal))] right-[calc(0.75rem+var(--sar))] bottom-[calc(0.75rem+var(--sab))] flex items-center gap-3 rounded-2xl px-4 py-2 short:left-auto short:!p-1.5 ${gift ? 'short:hidden' : ''}`}>
           <p className="min-w-0 flex-1 text-xs text-slate-300 short:hidden sm:text-sm">
             {t(`Click on any glowing tag to read a holiday wish • ${tree.cards.length} tags hung`, `Chạm vào thiệp đang sáng để đọc lời chúc • ${tree.cards.length} thiệp đã treo`)}
           </p>
