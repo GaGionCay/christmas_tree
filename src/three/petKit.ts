@@ -94,3 +94,16 @@ export function showHeart(heart: THREE.Mesh, poked: number, from: number) {
   (heart.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (1 - risen) * 2);
   heart.scale.setScalar(0.9 + risen * 0.4);
 }
+
+/** A few small hearts that float up one after another while `on`; unmoving at `time` 0. */
+export function showHearts(hearts: THREE.Mesh[], on: boolean, time: number, facing: number) {
+  hearts.forEach((heart, i) => {
+    heart.visible = on;
+    if (!on) return;
+    const risen = (time * 0.6 + (i + 0.5) / hearts.length) % 1;
+    // over its head, which is out in front of it
+    heart.position.set(Math.sin(facing) * 0.36 + (i - 1) * 0.11, 0.62 + risen * 0.42, Math.cos(facing) * 0.36);
+    (heart.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (1 - risen) * 2.5, risen * 6);
+    heart.scale.setScalar(0.55 + risen * 0.3);
+  });
+}

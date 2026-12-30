@@ -19,6 +19,10 @@ export interface Act<S extends string> {
   face?: number;
   /** At a bowl: the spot it goes for, from the bowl's middle; `y` is how high pate stands there, to lick. */
   aim?: { x: number; z: number; y?: number };
+  /** Only smelling what is in the bowl. */
+  sniff?: boolean;
+  /** Eating what it likes best: hearts float up. */
+  love?: boolean;
 }
 
 /** Steps through `[name, seconds]` pairs round and round, and counts down the answers to a tap or a new tree. */

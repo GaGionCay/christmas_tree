@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { MENU } from '../data/food';
+import { FAVORITES, MENU } from '../data/food';
 import { buildCat, catRadius, CAT_SCALE } from '../three/cat';
 import { buildDog, dogRadius, DOG_SCALE } from '../three/dog';
 import { BOWL_RADIUS, bowlSpot, buildBowls, eatFace } from '../three/food';
 import { createCat, createCatFeeder } from './cat';
 import { createDog, createDogFeeder } from './dog';
-import { ASK_GAP, ASK_SECONDS, FIRST_ASK, FIRST_ASK_SECONDS, PILE } from './feeding';
+import { ASK_GAP, ASK_SECONDS, FAVORITE_PACE, FIRST_ASK, FIRST_ASK_SECONDS, PILE, REFUSE_SECONDS, SNIFF_SECONDS, type Feeder, type MealEvent } from './feeding';
 import { bare, LICK_EDGE, LICKS, PATE_R, pateHeight } from './pate';
 
 const food = { kind: 'hat' as const, ...MENU.cat[1].brands[0] };
@@ -27,7 +27,8 @@ const home = (random = () => 0) => {
     }
   };
   const until = (done: () => boolean) => { let i = 0; while (!done() && i++ < 20000) live(TICK); expect(i, String(done)).toBeLessThan(20000); };
-  return { cat, feeder, live, until };
+  const feed = (what: Parameters<typeof feeder.serve>[0] = food) => feeder.serve(what);
+  return { cat, feeder, live, until, feed };
 };
 
 describe('when a pet asks to be fed', () => {
@@ -71,8 +72,8 @@ describe('when a pet asks to be fed', () => {
 
 describe('a meal', () => {
   it('goes a piece at a time, only as each bite lands', () => {
-    const { cat, feeder, live, until } = home();
-    expect(feeder.serve(food)).toBe(true);
+    const { cat, feeder, live, until, feed } = home();
+    expect(feed()).toBe(true);
     expect(feeder.serve(food)).toBe(false);
     until(() => cat.state === 'eat');
     expect(feeder.bowl!.left).toBe(PILE.length);
@@ -90,12 +91,11 @@ describe('a meal', () => {
     until(() => cat.state === 'lick');
     until(() => feeder.opacity < 0.5);
     until(() => !feeder.bowl);
-    expect(cat.act).toBeNull();
   });
 
   it('keeps what is left when the pet is interrupted', () => {
-    const { cat, feeder, live, until } = home();
-    feeder.serve(food);
+    const { cat, feeder, live, until, feed } = home();
+    feed();
     until(() => feeder.bowl!.left === PILE.length - 4);
     cat.poke();
     live(1.5);
@@ -120,9 +120,9 @@ describe('a meal', () => {
   });
 
   it('is simply eaten with the head held down when motion is reduced', () => {
-    const { cat, feeder } = home();
+    const { cat, feeder, feed } = home();
     cat.still = true;
-    feeder.serve(food);
+    feed();
     for (let i = 0; i < 100; i++) {
       feeder.advance(TICK, cat, { face: 1.7, still: true });
       cat.advance(TICK);
@@ -132,9 +132,9 @@ describe('a meal', () => {
   });
 
   it('ends a game with a toy', () => {
-    const { cat, feeder, live } = home();
+    const { cat, feeder, live, feed } = home();
     cat.throwToy();
-    feeder.serve(food);
+    feed();
     live(0.1);
     expect(cat.playing).toBe(false);
   });
@@ -256,9 +256,9 @@ describe('pate', () => {
   });
 
   it('is what the bowl shows, with the dent left as it was when the meal is interrupted', () => {
-    const { cat, feeder, live, until } = home();
+    const { cat, feeder, live, until, feed } = home();
     const bowls = buildBowls();
-    feeder.serve(pate);
+    feed(pate);
     const dish = bowls.group.getObjectByName('cat-bowl')!;
     const mound = dish.getObjectByName('pate') as THREE.Mesh, kibble = dish.getObjectByName('kibble')!;
     const heights = () => {
@@ -275,5 +275,117 @@ describe('pate', () => {
     expect(feeder.bowl!.left).toBe(LICKS.length - 5);
     expect(heights()).toEqual(dented);
     until(() => !feeder.bowl);
+  });
+});
+
+describe('food offered before a pet has asked', () => {
+  it('is eaten, by either pet, from the moment the page opens', () => {
+    for (const [brain, feeder] of [[createCat(), createCatFeeder()], [createDog(), createDogFeeder()]] as const) {
+      expect(feeder.hungry).toBe(true);
+      feeder.serve(food);
+      for (let i = 0; i < 2000 && feeder.bowl; i++) {
+        (feeder as Feeder<string>).advance(TICK, brain as never, { face: 1.7 });
+        brain.advance(TICK);
+        expect(feeder.refusing).toBe(false);
+      }
+      expect([feeder.bowl, feeder.hungry]).toEqual([null, false]);
+    }
+  });
+});
+
+describe('food offered to a pet that is not hungry', () => {
+  it('is smelled, turned away from and taken away untouched', () => {
+    const { cat, feeder, live, until } = home();
+    feeder.serve(food);
+    until(() => !feeder.bowl);
+    until(() => !cat.act);
+    const heard: MealEvent[] = [];
+    feeder.listen((e) => heard.push(e));
+    expect(feeder.serve(food)).toBe(true);
+    until(() => cat.state === 'eat');
+    expect([cat.act!.sniff, feeder.refusing]).toEqual([true, false]);
+    live(SNIFF_SECONDS);
+    expect([cat.state, feeder.refusing, Math.sign(cat.act!.face!)]).toEqual(['refuse', true, -1]);
+    live(REFUSE_SECONDS);
+    expect([feeder.stage, feeder.bowl!.left]).toEqual(['fading', PILE.length]);
+    until(() => !feeder.bowl);
+    expect([cat.act, feeder.refusing]).toEqual([null, false]);
+    expect(heard).toEqual(['refuse']);
+  });
+
+  it('is what a pet is, straight after a meal, until it next asks', () => {
+    const { feeder, live, until, feed } = home();
+    feed();
+    expect(feeder.hungry).toBe(true);
+    until(() => !feeder.bowl);
+    expect(feeder.hungry).toBe(false);
+    // the next request is counted from the meal
+    live(ASK_GAP[0] - 1);
+    expect(feeder.asking).toBe(false);
+    live(1.2);
+    expect([feeder.asking, feeder.hungry]).toEqual([true, true]);
+  });
+});
+
+describe('a favourite', () => {
+  it('is set in one place, and is on the menu', () => {
+    for (const id of ['cat', 'dog'] as const) {
+      const { kind, brand } = FAVORITES[id];
+      expect(MENU[id].find((g) => g.kind === kind)!.brands.map((b) => b.name)).toContain(brand);
+    }
+  });
+
+  it('is eaten faster, with hearts, and no more of it than of anything else', () => {
+    const took = (served: typeof pate) => {
+      const { cat, feeder, live, feed } = home();
+      feed(served);
+      let seconds = 0, bites = 0, left = feeder.bowl!.left, love = false;
+      while (feeder.bowl!.left) {
+        live(TICK);
+        seconds += TICK;
+        love ||= !!cat.act?.love;
+        bites += left - feeder.bowl!.left;
+        left = feeder.bowl!.left;
+      }
+      return { seconds, bites, love };
+    };
+    const best = took(pate), other = took({ ...pate, name: 'Me-O' });
+    expect([best.love, other.love]).toEqual([true, false]);
+    expect([best.bites, other.bites]).toEqual([LICKS.length, LICKS.length]);
+    expect(best.seconds / other.seconds).toBeLessThan(FAVORITE_PACE + 0.1);
+  });
+});
+
+describe('after a meal', () => {
+  it('Nhím purrs and curls up for a while, then carries on', () => {
+    const { cat, feeder, live, until, feed } = home();
+    const heard: MealEvent[] = [];
+    feeder.listen((e) => heard.push(e));
+    feed();
+    until(() => cat.state === 'lick');
+    until(() => !feeder.bowl);
+    expect([cat.state, heard]).toEqual(['curled_sleep', ['after']]);
+    live(6);
+    expect(cat.state).toBe('curled_sleep');
+    live(1.5);
+    expect(cat.act).toBeNull();
+  });
+
+  it('stretches out instead at Tết, and gets up when tapped', () => {
+    const { cat, feeder, live, until, feed } = home();
+    cat.theme = 'tet';
+    feed();
+    until(() => !feeder.bowl);
+    expect(cat.state).toBe('warm_loaf_rest');
+    cat.poke();
+    live(0.1);
+    expect(cat.act).toBeNull();
+  });
+
+  it('the corgi wiggles', () => {
+    const dog = createDog(), feeder = createDogFeeder(() => 0);
+    feeder.serve({ kind: 'hat', ...MENU.dog[0].brands[0] });
+    for (let i = 0; i < 2000 && feeder.bowl; i++) { feeder.advance(TICK, dog, { face: -1.7 }); dog.advance(TICK); }
+    expect(dog.state).toBe('wiggle');
   });
 });

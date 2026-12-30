@@ -6,7 +6,7 @@ import { createTimers, petVisibility, type Act } from './pet';
 
 export { POKE_SECONDS, EXCITED_SECONDS } from './pet';
 
-export type CatState = 'sit' | 'orbit_tree' | 'groom_lick' | 'face_wash' | 'curled_sleep' | 'warm_loaf_rest' | 'excited_look_up' | 'stalk' | 'pounce' | 'bat' | 'beg' | 'eat' | 'lick';
+export type CatState = 'sit' | 'orbit_tree' | 'groom_lick' | 'face_wash' | 'curled_sleep' | 'warm_loaf_rest' | 'excited_look_up' | 'stalk' | 'pounce' | 'bat' | 'beg' | 'eat' | 'lick' | 'refuse';
 
 /** Where it sits, as an angle round the trunk (0 is the front): to the right, clear of the boxes. */
 export const CAT_HOME = 1.7;
@@ -115,6 +115,10 @@ export function createCat() {
 }
 export type CatBrain = ReturnType<typeof createCat>;
 
-export const createCatFeeder = (random?: () => number) => createFeeder<CatState>({ walk: 'orbit_tree', beg: 'beg', eat: 'eat', lick: 'lick', bite: 0.9, speed: 1.7 }, random);
+export const createCatFeeder = (random?: () => number) => createFeeder<CatState>({
+  pet: 'cat', walk: 'orbit_tree', beg: 'beg', eat: 'eat', lick: 'lick', refuse: 'refuse', bite: 0.9, speed: 1.7,
+  // full, it curls up, or stretches out where nobody curls up against the cold
+  rest: (pet) => restPose((pet as { theme?: MusicTheme }).theme ?? 'noel'), restSeconds: 7,
+}, random);
 
 export const catVisibility = petVisibility('merryconnect.v1.cat');

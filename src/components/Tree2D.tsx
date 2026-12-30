@@ -14,13 +14,13 @@ import { useStore } from '../store';
 import { tetHang } from '../lib/hanging';
 import { watchTaps } from '../lib/tap';
 import type { CatState } from '../lib/cat';
-import { HUNGRY } from './FeedMenu';
+import { FULL, HUNGRY } from './FeedMenu';
 import { portions } from '../lib/feeding';
 import type { DogState } from '../lib/dog';
 
-const CAT_FACES: Record<CatState, string> = { sit: '🐈', orbit_tree: '🐈', groom_lick: '😽', face_wash: '😺', curled_sleep: '😴', warm_loaf_rest: '😌', excited_look_up: '😻', stalk: '🐈', pounce: '🐈', bat: '🐈', beg: '😺', eat: '😽', lick: '😋' };
+const CAT_FACES: Record<CatState, string> = { sit: '🐈', orbit_tree: '🐈', groom_lick: '😽', face_wash: '😺', curled_sleep: '😴', warm_loaf_rest: '😌', excited_look_up: '😻', stalk: '🐈', pounce: '🐈', bat: '🐈', beg: '😺', eat: '😽', lick: '😋', refuse: '😼' };
 
-const DOG_FACES: Record<DogState, string> = { sit: '🐕', pant: '🐶', walk: '🐕', sniff: '🐕', lie: '🐶', wiggle: '🥰', gnaw: '🐶', duck: '🐕', roll: '🐶', beg: '🥺', eat: '🐶', lick: '😋' };
+const DOG_FACES: Record<DogState, string> = { sit: '🐕', pant: '🐶', walk: '🐕', sniff: '🐕', lie: '🐶', wiggle: '🥰', gnaw: '🐶', duck: '🐕', roll: '🐶', beg: '🥺', eat: '🐶', lick: '😋', refuse: '😌' };
 
 /** Fallback for browsers without WebGL: same card positions, projected flat. */
 export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopper, onGift, onSky, onDrag, onHover, cat, onCat, dog, onDog, feed, onFeed }: SceneProps) {
@@ -55,6 +55,8 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
       <span data-testid={`${id}-bowl`} data-left={meal.left} className="absolute flex -translate-x-1/2 translate-y-3 flex-col items-center text-[9px] leading-none" style={{ ...style, opacity: feeder.opacity }}>
         <span aria-hidden className={meal.food.kind === 'pate' ? 'h-1.5 rounded-t-full' : 'h-1 rounded-full'} style={{ width: `${(meal.left / portions(meal.food)) * 1.5}rem`, background: meal.food.kind === 'pate' ? '#b9775a' : '#9c6230' }} />
         <span aria-hidden className="h-2.5 w-7 rounded-b-full" style={{ background: meal.food.color }} />
+        {meal.favorite && !meal.refused && <span aria-label="Món khoái khẩu" className="absolute -top-4 text-sm">💕</span>}
+        {feeder.refusing && <span role="status" className="glass absolute -top-12 w-max rounded-xl px-2 py-1 text-xs">{FULL[id]}</span>}
       </span>
     );
     if (!feeder?.asking || view.openMode) return null;

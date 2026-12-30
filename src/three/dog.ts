@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { DogBrain, DogState } from '../lib/dog';
 import { RADIUS, CAT_RIM } from './cat';
 import { furMaterial, type Paint, type Shape, type Strands } from './petFur';
-import { earGeometry, makeHeart, oval, petKit, showHeart, snowHeight, towardViewer } from './petKit';
+import { earGeometry, makeHeart, oval, petKit, showHeart, showHearts, snowHeight, towardViewer } from './petKit';
 
 /** The size of the whole model, beside the cat's: a little longer and much heavier than it. */
 export const DOG_SCALE = 1.7;
@@ -43,6 +43,8 @@ export const DOG_POSES: Record<DogState, Pose> = {
   // standing, head right down in the bowl
   eat: { ...STAND, lean: 0.14, chestY: 0.28, headY: 0.25, headZ: 0.47, nod: 0.75 },
   lick: { ...SIT, nod: -0.05, tongue: 1 },
+  // no, thank you: chin up, eyes shut
+  refuse: { ...SIT, headY: 0.76, nod: -0.32 },
 };
 /** How far from the trunk it keeps at that angle: a little closer in at the front. */
 export const dogRadius = (angle: number, width: number) => Math.max(RADIUS, width + 0.75) - 0.22 * Math.max(0, Math.cos(angle)) ** 2;
@@ -249,6 +251,7 @@ export function buildDog(thin = false) {
     return leg;
   });
 
+  const hearts = [0, 1, 2].map(() => makeHeart(group));
   const heart = makeHeart(group);
   const hit = ball(group, 0.42, new THREE.MeshBasicMaterial({ visible: false }), 0, 0.42, 0);
   hit.name = 'dog-hit';
@@ -307,7 +310,7 @@ export function buildDog(thin = false) {
     // breathing swells it about its own middle
     torso.scale.set(1, breathe, 1);
     torso.position.y = now.y * (1 - breathe) + bob;
-    const shape = state === 'sit' || state === 'pant' || state === 'beg' || state === 'lick' ? 0 : state === 'lie' || state === 'gnaw' || state === 'duck' || state === 'roll' ? 1 : state === 'sniff' || state === 'eat' ? 2 : -1;
+    const shape = state === 'sit' || state === 'pant' || state === 'beg' || state === 'lick' || state === 'refuse' ? 0 : state === 'lie' || state === 'gnaw' || state === 'duck' || state === 'roll' ? 1 : state === 'sniff' || state === 'eat' ? 2 : -1;
     torso.children.forEach((child) => {
       const morph = (child as THREE.Mesh).morphTargetInfluences!;
       for (let i = 0; i < 3; i++) morph[i] += ((i === shape ? 1 : 0) - morph[i]) * k;
@@ -331,9 +334,9 @@ export function buildDog(thin = false) {
     // an eager little bounce while it asks
     if (state === 'beg') head.position.y += Math.abs(Math.sin(t * 6)) * 0.035;
     // now and then it blinks
-    const shut = !still && time % 3.7 < 0.13;
+    const shut = state === 'refuse' || (!still && time % 3.7 < 0.13);
     for (const eye of eyes) eye.scale.y = shut ? 0.12 : 1;
-    jaw.rotation.x = now.tongue * (0.3 + panting * 0.06) + Math.max(0, chew) * 0.25 + (1 - bite.dip) * 0.3 * atBowl;
+    jaw.rotation.x = now.tongue * (0.3 + panting * 0.06) + Math.max(0, chew) * 0.25 + (brain.act?.sniff ? 0 : (1 - bite.dip) * 0.3 * atBowl);
     jaw.position.y = -0.098 - now.tongue * 0.016;
     tongue.visible = now.tongue > 0.3;
     tongue.position.set(0, -0.1 - now.tongue * 0.012 + panting * 0.004, 0.185 + now.tongue * 0.018 + panting * 0.006);
@@ -356,6 +359,7 @@ export function buildDog(thin = false) {
     });
 
     showHeart(heart, brain.poked, 1.12);
+    showHearts(hearts, !!brain.act?.love, t, facing);
     first = false;
   };
   /** Where a bone held in its mouth is, in the scene. */

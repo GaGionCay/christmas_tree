@@ -2,7 +2,8 @@ import { Component, lazy, Suspense, useEffect, useRef, useState, useSyncExternal
 import { catVisibility, CAT_NAME, createCat, createCatFeeder } from '../lib/cat';
 import { dogSays } from '../services/dogVoice';
 import { createDog, createDogFeeder, dogVisibility } from '../lib/dog';
-import FeedMenu, { FEED_TITLE, HUNGRY } from './FeedMenu';
+import FeedMenu, { FEED_TITLE, FULL, HUNGRY } from './FeedMenu';
+import { voicesAwake, wakeVoices } from '../services/petVoice';
 import type { PetId } from '../data/food';
 import { createPlay } from '../lib/play';
 import { catSays } from '../services/catVoice';
@@ -60,6 +61,23 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   const catMeal = useSyncExternalStore(feed.cat.subscribe, feed.cat.snapshot);
   const dogMeal = useSyncExternalStore(feed.dog.subscribe, feed.dog.snapshot);
   const [menu, setMenu] = useState<PetId | null>(null);
+  // the pets call out on their own only once the visitor has touched the page, and never over an open card
+  const quiet = useRef(false);
+  quiet.current = view.openMode;
+  useEffect(() => {
+    const wake = () => wakeVoices();
+    window.addEventListener('pointerdown', wake, true);
+    window.addEventListener('keydown', wake, true);
+    const off = [
+      feed.cat.listen((event) => { if (!quiet.current && voicesAwake() && event !== 'refuse') catSays(event === 'ask' ? 'meow' : 'purr'); }),
+      feed.dog.listen((event) => { if (!quiet.current && voicesAwake() && event !== 'refuse') dogSays(event === 'ask' ? 'woof' : 'pant'); }),
+    ];
+    return () => {
+      window.removeEventListener('pointerdown', wake, true);
+      window.removeEventListener('keydown', wake, true);
+      off.forEach((stop) => stop());
+    };
+  }, [feed]);
   // a game needs both of them
   useEffect(() => { if (!catShown || !dogShown) romp.stop(brain, hound); }, [romp, brain, hound, catShown, dogShown]);
   const [bubble, setBubble] = useState<{ text: string; x?: number; y?: number; who?: 'cat' | 'dog' } | null>(null);
@@ -174,6 +192,13 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
           {feeder.first && <span className="text-[11px]">Chạm để cho ăn</span>}
         </button>
       ))}
+      {!flatView && !view.openMode && pets.map(({ id, feeder }) => feeder.refusing && (
+        <div key={id} role="status" ref={(el) => { follow.current[`${id}Ask`] = el; }}
+          className="glass pop pointer-events-none absolute z-20 w-max -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
+          style={{ left: id === 'cat' ? '75%' : '25%', top: '60%' }}>
+          {FULL[id]}
+        </div>
+      ))}
       {menu && !view.openMode && (menu === 'cat' ? catShown : dogShown) && (
         <FeedMenu pet={menu} onClose={() => setMenu(null)} onPick={(food) => {
           // the games stop for a meal
@@ -182,7 +207,7 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
           setMenu(null);
         }} />
       )}
-      {catShown && (bubble?.who === 'cat' || (hover?.id === 'cat' && !feed.cat.asking)) && (
+      {catShown && (bubble?.who === 'cat' || (hover?.id === 'cat' && !feed.cat.asking && !feed.cat.refusing)) && (
         // one stack, so that what is said or hinted stays above the name and never over it
         <div ref={(el) => { follow.current.cat = el; }} className="pointer-events-none absolute z-20 flex w-max -translate-x-1/2 -translate-y-full flex-col items-center gap-1"
           style={bubble?.who === 'cat' ? { left: bubble.x, top: bubble.y! - 40 } : { left: hover!.x, top: hover!.y - 10 }}>

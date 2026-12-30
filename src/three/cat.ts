@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { CatBrain, CatState } from '../lib/cat';
 import { COAT, furMaterial, paintBody, paintHead, paintRuff, paintTrunk, type Paint, type Shape, type Strands } from './catFur';
-import { bump, earGeometry, makeHeart, oval, petKit, showHeart, towardViewer } from './petKit';
+import { bump, earGeometry, makeHeart, oval, petKit, showHeart, showHearts, towardViewer } from './petKit';
 import { snowHeight } from './petKit';
 
 /** How far from the trunk it walks: clear of the lowest branches, the lanterns and the other sleeper. */
@@ -41,6 +41,8 @@ export const CAT_POSES: Record<CatState, Pose> = {
   // crouched with its mouth down in the bowl
   eat: { ...SIT, lean: 0.14, y: 0.22, length: 1.4, headY: 0.154, headZ: 0.45, nod: 0.6, legs: 0.5, tailLift: 0.25, tailCurl: 0.8, eyes: 0.7 },
   lick: { ...SIT, nod: -0.05, eyes: 0.35 },
+  // no, thank you: chin up and eyes nearly shut
+  refuse: { ...SIT, headY: 0.75, nod: -0.3, tilt: -0.12, eyes: 0.2 },
 };
 /** How far from the trunk it keeps at that angle: a little closer in at the front, to stay above the bar along the bottom of the screen. */
 export const catRadius = (angle: number, width: number) => Math.max(RADIUS, width + 0.75) - 0.35 * Math.max(0, Math.cos(angle)) ** 2;
@@ -310,6 +312,7 @@ export function buildCat() {
   });
   self.add(tail);
 
+  const hearts = [0, 1, 2].map(() => makeHeart(group));
   const heart = makeHeart(group);
 
   // a finger-sized target
@@ -424,6 +427,7 @@ export function buildCat() {
       -now.tailCurl * 0.24 + Math.sin(t * pace - i * 0.45) * flick * (i / 9), 0));
 
     showHeart(heart, brain.poked, 1.18);
+    showHearts(hearts, !!brain.act?.love, t, facing);
     first = false;
   };
   const walkBob = (walking: boolean, t: number) => (walking ? Math.sin(t * 16) * 0.012 : 0);

@@ -3,7 +3,7 @@ import { createGame, SPOT, type Step } from './fetch';
 import { createFeeder } from './feeding';
 import { createTimers, petVisibility, type Act } from './pet';
 
-export type DogState = 'sit' | 'pant' | 'walk' | 'sniff' | 'lie' | 'wiggle' | 'gnaw' | 'duck' | 'roll' | 'beg' | 'eat' | 'lick';
+export type DogState = 'sit' | 'pant' | 'walk' | 'sniff' | 'lie' | 'wiggle' | 'gnaw' | 'duck' | 'roll' | 'beg' | 'eat' | 'lick' | 'refuse';
 
 /** Where it rests, as an angle round the trunk (0 is the front): to the left, across from the cat. */
 export const DOG_HOME = -1.35;
@@ -111,6 +111,9 @@ export function createDog() {
 }
 export type DogBrain = ReturnType<typeof createDog>;
 
-export const createDogFeeder = (random?: () => number) => createFeeder<DogState>({ walk: 'walk', beg: 'beg', eat: 'eat', lick: 'lick', bite: 0.65, speed: 1 }, random);
+export const createDogFeeder = (random?: () => number) => createFeeder<DogState>({
+  pet: 'dog', walk: 'walk', beg: 'beg', eat: 'eat', lick: 'lick', refuse: 'refuse', bite: 0.65, speed: 1,
+  rest: () => 'wiggle', restSeconds: 3.5,
+}, random);
 
 export const dogVisibility = petVisibility('merryconnect.v1.dog');
