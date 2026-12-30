@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import App from './App';
 import { guideSteps, markGuideSeen } from './lib/guide';
 import { seedTree } from './data/seed';
+import { SETTINGS_FEATURES } from './data/settings';
 import { readShareHash } from './lib/link';
 import { MAX_LINK_DATA, encodeTree } from './lib/share';
 import { DEFAULT_TRACK, DEFAULT_TRACK_NAME, TET_TRACK, audioEngine } from './services/audioEngine';
@@ -69,6 +70,8 @@ const clearDrafts = () => new Promise<void>((resolve) => {
 
 // everything but the guide's own tests is a return visit
 beforeEach(() => markGuideSeen());
+// what Settings hides is kept working, so its tests run with it turned on
+beforeEach(() => Object.assign(SETTINGS_FEATURES, { backup: true, sampleTree: true }));
 
 afterEach(async () => {
   cleanup();
@@ -1260,6 +1263,22 @@ describe('Backup & Reset lives in Settings only', () => {
     const panel = settings();
     expect(panel.queryByRole('button', { name: /Mở cây mẫu|trạng thái đã mở/ })).toBeNull();
     expect(panel.getByRole('button', { name: /Xuất bản sao lưu/ })).toBeTruthy();
+  });
+});
+
+describe('what Settings hides for now', () => {
+  beforeEach(() => Object.assign(SETTINGS_FEATURES, { backup: false, sampleTree: false }));
+
+  it('shows no backup, no sample tree and no word of them, but still resets', async () => {
+    await treeStorage.saveDraft({ ...seedTree('vi'), id: 'own', title: 'Cây riêng' }, 'mine');
+    await visit();
+    fireEvent.click(screen.getByRole('button', { name: 'Cài đặt' }));
+    const panel = within(screen.getByRole('dialog', { name: 'Cài đặt' }));
+    fireEvent.click(panel.getByRole('button', { name: /Đặt lại dữ liệu/ }));
+    expect(screen.getByRole('dialog', { name: 'Cài đặt' }).textContent).not.toMatch(/JSON|sao lưu|cây mẫu/i);
+    expect(screen.queryByTestId('backup-file')).toBeNull();
+    expect(panel.getByRole('button', { name: /Đặt lại trạng thái đã mở/ })).toBeTruthy();
+    expect(panel.getByRole('button', { name: 'Xóa toàn bộ' })).toBeTruthy();
   });
 });
 

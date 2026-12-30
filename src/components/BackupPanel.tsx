@@ -4,6 +4,7 @@ import { readLive } from '../lib/liveKeys';
 import { BackupError, backupSize, parseBackup, type Backup, type RestoreMode } from '../lib/backup';
 import { download } from '../lib/media';
 import { seedTree } from '../data/seed';
+import { SETTINGS_FEATURES } from '../data/settings';
 
 /** Accents are optional: not every keyboard can type "XÓA". */
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').trim().toUpperCase();
@@ -87,48 +88,52 @@ export default function BackupPanel() {
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-slate-400">
-        {t(
-          'Your trees are stored only in this browser. Safari can clear the data of a site you have not visited for a while, so keep a JSON copy.',
-          'Cây của bạn chỉ lưu trong trình duyệt này. Safari có thể xóa dữ liệu của trang lâu không truy cập, nên hãy giữ một bản JSON.',
-        )}
-      </p>
-      {Object.keys(readLive().own).length > 0 && (
-        <p className="text-xs text-amber-200">{t('A backup holds the edit keys of your live links: anyone with the file can change them.', 'Bản sao lưu có chứa khóa sửa link trực tiếp: ai có file đều sửa được link.')}</p>
-      )}
-      <button type="button" className="btn w-full" disabled={busy} onClick={() => void save()}>⬇ {t('Export Backup (JSON)', 'Xuất bản sao lưu (JSON)')}</button>
-      <button type="button" className="btn w-full" disabled={busy} onClick={() => file.current?.click()}>⬆ {t('Import / Restore Backup (JSON)', 'Nhập / Khôi phục bản sao lưu (JSON)')}</button>
-      <input ref={file} type="file" accept="application/json,.json" hidden data-testid="backup-file" onChange={(e) => {
-        const f = e.target.files?.[0];
-        e.target.value = '';
-        if (f) void pick(f);
-      }} />
-
-      {picked && (
-        <div role="group" aria-label={t('Restore backup', 'Khôi phục bản sao lưu')} className="space-y-2 rounded-xl border border-white/10 bg-white/5 p-3">
-          <p className="text-sm">
-            {t(`This file holds ${backupSize(picked)} tree(s)`, `File này có ${backupSize(picked)} cây`)}
-            {picked.exportedAt && `, ${t('saved', 'sao lưu ngày')} ${new Date(picked.exportedAt).toLocaleDateString(lang)}`}.
+      {SETTINGS_FEATURES.backup && (
+        <>
+          <p className="text-xs text-slate-400">
+            {t(
+              'Your trees are stored only in this browser. Safari can clear the data of a site you have not visited for a while, so keep a JSON copy.',
+              'Cây của bạn chỉ lưu trong trình duyệt này. Safari có thể xóa dữ liệu của trang lâu không truy cập, nên hãy giữ một bản JSON.',
+            )}
           </p>
-          {replacing ? (
-            <>
-              <p className="text-sm text-rose-300">{t('Every tree, draft and opened card on this device will be replaced by this file.', 'Mọi cây, bản nháp và trạng thái mở thiệp trên thiết bị này sẽ được thay bằng file này.')}</p>
-              <button type="button" className="btn w-full !border-rose-400/60 !text-rose-200" disabled={busy} onClick={() => void restore('replace')}>{t('Yes, replace everything', 'Đồng ý, thay thế toàn bộ')}</button>
-            </>
-          ) : (
-            <>
-              <button type="button" className="btn btn-gold w-full" disabled={busy} onClick={() => void restore('merge')}>{t('Add to my trees', 'Thêm vào cây hiện có')}</button>
-              <button type="button" className="btn w-full" disabled={busy} onClick={() => setReplacing(true)}>{t('Replace my trees…', 'Thay thế cây hiện có…')}</button>
-            </>
+          {Object.keys(readLive().own).length > 0 && (
+            <p className="text-xs text-amber-200">{t('A backup holds the edit keys of your live links: anyone with the file can change them.', 'Bản sao lưu có chứa khóa sửa link trực tiếp: ai có file đều sửa được link.')}</p>
           )}
-          <button type="button" className="btn w-full" disabled={busy} onClick={cancel}>{t('Cancel', 'Hủy')}</button>
-        </div>
+          <button type="button" className="btn w-full" disabled={busy} onClick={() => void save()}>⬇ {t('Export Backup (JSON)', 'Xuất bản sao lưu (JSON)')}</button>
+          <button type="button" className="btn w-full" disabled={busy} onClick={() => file.current?.click()}>⬆ {t('Import / Restore Backup (JSON)', 'Nhập / Khôi phục bản sao lưu (JSON)')}</button>
+          <input ref={file} type="file" accept="application/json,.json" hidden data-testid="backup-file" onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) void pick(f);
+          }} />
+
+          {picked && (
+            <div role="group" aria-label={t('Restore backup', 'Khôi phục bản sao lưu')} className="space-y-2 rounded-xl border border-white/10 bg-white/5 p-3">
+              <p className="text-sm">
+                {t(`This file holds ${backupSize(picked)} tree(s)`, `File này có ${backupSize(picked)} cây`)}
+                {picked.exportedAt && `, ${t('saved', 'sao lưu ngày')} ${new Date(picked.exportedAt).toLocaleDateString(lang)}`}.
+              </p>
+              {replacing ? (
+                <>
+                  <p className="text-sm text-rose-300">{t('Every tree, draft and opened card on this device will be replaced by this file.', 'Mọi cây, bản nháp và trạng thái mở thiệp trên thiết bị này sẽ được thay bằng file này.')}</p>
+                  <button type="button" className="btn w-full !border-rose-400/60 !text-rose-200" disabled={busy} onClick={() => void restore('replace')}>{t('Yes, replace everything', 'Đồng ý, thay thế toàn bộ')}</button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="btn btn-gold w-full" disabled={busy} onClick={() => void restore('merge')}>{t('Add to my trees', 'Thêm vào cây hiện có')}</button>
+                  <button type="button" className="btn w-full" disabled={busy} onClick={() => setReplacing(true)}>{t('Replace my trees…', 'Thay thế cây hiện có…')}</button>
+                </>
+              )}
+              <button type="button" className="btn w-full" disabled={busy} onClick={cancel}>{t('Cancel', 'Hủy')}</button>
+            </div>
+          )}
+        </>
       )}
 
       {/* these act on your own tree, so not on a received one */}
       {canEdit && !mineEmpty && (
         <>
-          <button type="button" className="btn w-full" disabled={busy} onClick={() => void openSample()}>🎄 {t('Open the sample tree', 'Mở cây mẫu')}</button>
+          {SETTINGS_FEATURES.sampleTree && <button type="button" className="btn w-full" disabled={busy} onClick={() => void openSample()}>🎄 {t('Open the sample tree', 'Mở cây mẫu')}</button>}
           <button type="button" className="btn w-full" disabled={busy} onClick={forgetOpened}>↺ {t('Reset opened cards', 'Đặt lại trạng thái đã mở')}</button>
         </>
       )}
@@ -136,9 +141,12 @@ export default function BackupPanel() {
       {resetting ? (
         <form className="space-y-2 rounded-xl border border-rose-400/40 bg-rose-400/10 p-3" onSubmit={(e) => { e.preventDefault(); if (plain(typed) === plain(word)) void reset(); }}>
           <p className="text-sm">
-            {t(
+            {SETTINGS_FEATURES.backup ? t(
               'This deletes all saved trees, received gifts, drafts and opened cards on this device. Language and music settings stay. Links already sent and cloud copies are not deleted. This cannot be undone without a backup.',
               'Thao tác này xóa mọi cây đã lưu, quà đã nhận, bản nháp và trạng thái mở thiệp trên thiết bị này. Ngôn ngữ và cài đặt nhạc được giữ lại. Link đã gửi và bản trên đám mây không bị xóa. Không thể hoàn tác nếu không có bản sao lưu.',
+            ) : t(
+              'This deletes all saved trees, received gifts, drafts and opened cards on this device. Language and music settings stay. Links already sent and cloud copies are not deleted. This cannot be undone.',
+              'Thao tác này xóa mọi cây đã lưu, quà đã nhận, bản nháp và trạng thái mở thiệp trên thiết bị này. Ngôn ngữ và cài đặt nhạc được giữ lại. Link đã gửi và bản trên đám mây không bị xóa. Không thể hoàn tác.',
             )}
           </p>
           <label className="block">

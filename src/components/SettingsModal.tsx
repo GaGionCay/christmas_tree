@@ -4,6 +4,7 @@ import { catVisibility } from '../lib/cat';
 import { dogVisibility } from '../lib/dog';
 import AudioPanel from './AudioPanel';
 import BackupPanel from './BackupPanel';
+import { SETTINGS_FEATURES } from '../data/settings';
 import { Modal, Toggle } from './ui';
 
 export default function SettingsModal({ onClose }: { onClose: () => void }) {
@@ -23,7 +24,7 @@ export default function SettingsModal({ onClose }: { onClose: () => void }) {
           <Toggle label={t('Corgi by the tree 🐕', 'Chó cạnh cây 🐕')} checked={dog} onChange={(v) => dogVisibility.set(v)} />
         </section>
         <section aria-labelledby="settings-backup" className="space-y-3 border-t border-white/10 pt-4">
-          <h3 id="settings-backup" className="label">{t('Backup & Reset', 'Sao lưu & Đặt lại')}</h3>
+          <h3 id="settings-backup" className="label">{SETTINGS_FEATURES.backup ? t('Backup & Reset', 'Sao lưu & Đặt lại') : t('Reset', 'Đặt lại')}</h3>
           <BackupPanel />
         </section>
       </div>
