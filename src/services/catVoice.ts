@@ -1,5 +1,6 @@
-/** The cat's voice, made with Web Audio so there is no file to fail. */
-import { sound } from './petVoice';
+/** The cat's voice: her recordings, and voices made with Web Audio to stand in for them. */
+import { audioEngine } from './audioEngine';
+import { loopClip, playClip, PURR_LOOP, voicesAllowed, watchVoices, type Loop } from './petVoice';
 
 /** One "meo": a buzzy tone that rises and falls through a moving mouth-shaped filter. */
 function meow(ctx: AudioContext, out: AudioNode, at: number) {
@@ -38,11 +39,46 @@ function purr(ctx: AudioContext, out: AudioNode, at: number) {
   for (const o of [osc, chop]) { o.start(at); o.stop(at + 0.52); }
 }
 
+/** How long a tap keeps her purring. */
+export const PET_PURR_SECONDS = 3.5;
+
+// one purr at most, however many reasons there are for it
+let held = false, until = 0, purring: Loop | null = null, timer: ReturnType<typeof setTimeout> | undefined;
+
+function refresh() {
+  clearTimeout(timer);
+  const left = until - Date.now();
+  const wanted = (held || left > 0) && voicesAllowed();
+  if (wanted && !purring) purring = loopClip('purr', PURR_LOOP, purr, 0.6);
+  else if (!wanted && purring) {
+    purring.stop();
+    purring = null;
+  }
+  purring?.volume(audioEngine.getSnapshot().volume);
+  if (purring && !held) timer = setTimeout(refresh, left);
+}
+watchVoices(() => {
+  // what was cut off by a card, the mute or a hidden tab does not start again by itself
+  if (!voicesAllowed()) until = 0;
+  refresh();
+});
+
+/** Purrs for so long from now; asked again, she only goes on longer. False when she cannot be heard. */
+export function purrFor(seconds: number): boolean {
+  until = Math.max(until, Date.now() + seconds * 1000);
+  refresh();
+  return !!purring;
+}
+
+/** Purrs for as long as `on`, as while she plays with her yarn. */
+export function purrWhile(on: boolean) {
+  held = on;
+  refresh();
+}
+
 /** Call from the tap itself, or the browser keeps it silent. False when nothing could be played. */
 export function catSays(kind: 'meow' | 'purr'): boolean {
-  const [voice, gap] = kind === 'meow' ? [meow, 0.5] : [purr, 0.6];
-  return sound((ctx, out, at) => {
-    voice(ctx, out, at);
-    voice(ctx, out, at + gap);
-  });
+  if (kind === 'purr') return purrFor(PET_PURR_SECONDS);
+  // should the recording fail, the made one says it twice as it did before
+  return playClip('meow', (ctx, out, at) => { for (const gap of [0, 0.5]) meow(ctx, out, at + gap); });
 }

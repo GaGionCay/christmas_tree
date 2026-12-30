@@ -1,5 +1,5 @@
-/** The corgi's voice, made with Web Audio like the cat's. */
-import { sound } from './petVoice';
+/** The corgi's voice: a recorded bark, and voices made with Web Audio for the rest. */
+import { playClip, sound } from './petVoice';
 
 /** One "gâu": a rough tone that drops fast, through an open-mouthed filter. */
 function woof(ctx: AudioContext, out: AudioNode, at: number) {
@@ -40,8 +40,7 @@ function pant(ctx: AudioContext, out: AudioNode, at: number) {
 
 /** Call from the tap itself, or the browser keeps it silent. False when nothing could be played. */
 export function dogSays(kind: 'woof' | 'pant'): boolean {
-  return sound((ctx, out, at) => {
-    if (kind === 'woof') for (const gap of [0, 0.26]) woof(ctx, out, at + gap);
-    else for (let i = 0; i < 5; i++) pant(ctx, out, at + i * 0.17);
-  });
+  // one bark; should the recording fail, the made one says it twice as it did before
+  if (kind === 'woof') return playClip('bark', (ctx, out, at) => { for (const gap of [0, 0.26]) woof(ctx, out, at + gap); });
+  return sound((ctx, out, at) => { for (let i = 0; i < 5; i++) pant(ctx, out, at + i * 0.17); });
 }

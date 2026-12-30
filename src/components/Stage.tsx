@@ -4,9 +4,10 @@ import { dogSays } from '../services/dogVoice';
 import { createDog, createDogFeeder, dogVisibility } from '../lib/dog';
 import FeedMenu, { FEED_TITLE, FULL, HUNGRY } from './FeedMenu';
 import { voicesAwake, wakeVoices } from '../services/petVoice';
+import { createCalls } from '../lib/petCalls';
 import type { PetId } from '../data/food';
 import { createPlay } from '../lib/play';
-import { catSays } from '../services/catVoice';
+import { catSays, purrFor, purrWhile } from '../services/catVoice';
 import { musicThemeOf } from '../services/audioEngine';
 import { silhouetteOf } from '../lib/archetypes';
 import TreeFlat from './Tree2D';
@@ -61,23 +62,48 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   const catMeal = useSyncExternalStore(feed.cat.subscribe, feed.cat.snapshot);
   const dogMeal = useSyncExternalStore(feed.dog.subscribe, feed.dog.snapshot);
   const [menu, setMenu] = useState<PetId | null>(null);
-  // the pets call out on their own only once the visitor has touched the page, and never over an open card
-  const quiet = useRef(false);
-  quiet.current = view.openMode;
+  // what keeps a pet from calling out of its own accord, read afresh each time
+  const hushed = useRef({ cat: false, dog: false });
+  hushed.current = {
+    cat: !catShown || view.openMode || !!feed.cat.bowl || feed.cat.asking || yarnOut,
+    dog: !dogShown || view.openMode || !!feed.dog.bowl || feed.dog.asking,
+  };
   useEffect(() => {
     const wake = () => wakeVoices();
     window.addEventListener('pointerdown', wake, true);
     window.addEventListener('keydown', wake, true);
+    // only once the visitor has touched the page, or the browser would hold the sound back
+    const calls = createCalls((pet) => { if (voicesAwake()) { if (pet === 'cat') catSays('meow'); else dogSays('woof'); } });
+    let purrSoon: ReturnType<typeof setTimeout> | undefined;
     const off = [
-      feed.cat.listen((event) => { if (!quiet.current && voicesAwake() && event !== 'refuse') catSays(event === 'ask' ? 'meow' : 'purr'); }),
-      feed.dog.listen((event) => { if (!quiet.current && voicesAwake() && event !== 'refuse') dogSays(event === 'ask' ? 'woof' : 'pant'); }),
+      feed.cat.listen((event) => {
+        if (event === 'refuse') return;
+        calls.call('cat');
+        // a meal ends with a meow, and then she purrs
+        if (event === 'after') purrSoon = setTimeout(() => { if (voicesAwake()) purrFor(6); }, 900);
+      }),
+      feed.dog.listen((event) => { if (event !== 'refuse') calls.call('dog'); }),
     ];
+    let last = Date.now();
+    const clock = setInterval(() => {
+      const now = Date.now(), seconds = (now - last) / 1000;
+      last = now;
+      // a hidden tab is left in peace, and its time does not count
+      if (document.hidden) return calls.drop();
+      const sleeping = { cat: brain.state === 'curled_sleep' || brain.state === 'warm_loaf_rest', dog: hound.state === 'lie' };
+      calls.advance(Math.min(seconds, 1), { cat: !hushed.current.cat && !sleeping.cat, dog: !hushed.current.dog && !sleeping.dog });
+    }, 250);
     return () => {
       window.removeEventListener('pointerdown', wake, true);
       window.removeEventListener('keydown', wake, true);
       off.forEach((stop) => stop());
+      clearInterval(clock);
+      clearTimeout(purrSoon);
+      purrWhile(false);
     };
-  }, [feed]);
+  }, [feed, brain, hound]);
+  // she purrs for as long as she is at her yarn
+  useEffect(() => purrWhile(yarnOut && catShown), [yarnOut, catShown]);
   // a game needs both of them
   useEffect(() => { if (!catShown || !dogShown) romp.stop(brain, hound); }, [romp, brain, hound, catShown, dogShown]);
   const [bubble, setBubble] = useState<{ text: string; x?: number; y?: number; who?: 'cat' | 'dog' } | null>(null);
@@ -102,12 +128,14 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   }, [look]); // eslint-disable-line react-hooks/exhaustive-deps
   const petCat = (x: number, y: number) => {
     const sound = brain.poke();
-    catSays(sound);
+    // petted, she purrs, whatever the bubble says
+    catSays('purr');
     setBubble({ x, y, who: 'cat', text: sound === 'meow' ? t('🐱 Meow meow! 💕', '🐱 Meo meo! Nhím đây! 💕') : t('🐱 Purr, purr… 💤', '🐱 Gru gru… Nhím thích lắm 💤') });
   };
   const petDog = (x: number, y: number) => {
     const sound = hound.poke();
-    dogSays(sound);
+    // fussed, it barks, whatever the bubble says
+    dogSays('woof');
     setBubble({ x, y, who: 'dog', text: sound === 'woof' ? t('🐶 Woof woof! 💕', '🐶 Gâu gâu! 💕') : t('🐶 Hehe, more please! 🐾', '🐶 Hehe, thích quá! 🐾') });
   };
   const full: SceneProps = { ...props, cat: catShown ? brain : undefined, onCat: petCat, dog: dogShown ? hound : undefined, onDog: petDog, play: romp, follow, feed, onFeed: setMenu, openedGifts: progress.gifts ?? [], scope: `${role}:${props.tree.id}`, view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };

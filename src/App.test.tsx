@@ -1999,3 +1999,16 @@ describe('feeding the pets', () => {
       .toEqual(['✕', 'Royal Canin', 'SmartHeart', 'Ganador', 'Zenith']);
   });
 });
+
+describe('tapping the pets', () => {
+  it('has the corgi bark every time', async () => {
+    markGuideSeen();
+    const voice = await import('./services/dogVoice');
+    const said = vi.spyOn(voice, 'dogSays').mockReturnValue(true);
+    await visit();
+    const dog = screen.getByRole('button', { name: 'Vỗ về cún' });
+    for (let i = 0; i < 3; i++) fireEvent.click(dog);
+    expect(said.mock.calls).toEqual([['woof'], ['woof'], ['woof']]);
+    said.mockRestore();
+  });
+});

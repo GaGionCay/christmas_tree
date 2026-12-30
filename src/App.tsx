@@ -13,6 +13,7 @@ import WelcomeGift from './components/WelcomeGift';
 import WelcomeGuide from './components/WelcomeGuide';
 import { guideSeen, markGuideSeen } from './lib/guide';
 import LinkErrorBanner from './components/LinkErrorBanner';
+import { setCardOpen } from './services/petVoice';
 import { TEMPLATES, applyTemplate, emptyTree, newTreeFrom, type Template } from './data/templates';
 import { concealPhotos, giftShell } from './lib/workspace';
 import WorkspaceTabs from './components/WorkspaceTabs';
@@ -269,6 +270,10 @@ export default function App() {
     if (on) { setView('explore'); setSelectedId(null); setDrawer(false); }
     else setFocusId(null);
   };
+
+  // the pets are silent while a card, or anything opened like one, is on the screen
+  const reading = openMode || !!activeId || !!reveal || !!finale || !!welcome;
+  useEffect(() => setCardOpen(reading), [reading]);
 
   // Escape leaves Open Cards mode.
   useEffect(() => {
