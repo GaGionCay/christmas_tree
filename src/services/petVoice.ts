@@ -114,7 +114,7 @@ export function sound(play: Synth): boolean {
   }
 }
 
-export interface Loop { volume: (level: number) => void; stop: () => void }
+export interface Loop { volume: (level: number, seconds?: number) => void; stop: () => void }
 const FADE_IN = 0.4, FADE_OUT = 0.6;
 
 /** Plays a recording round and round, fading in, until stopped. Null when nothing could be played. */
@@ -149,10 +149,10 @@ export function loopClip(name: Clip, [from, to]: readonly [number, number], synt
     }
   }).catch(() => {});
   return {
-    volume: (next) => {
+    volume: (next, seconds = 0.1) => {
       if (next === level || stopped) return;
       level = next;
-      ramp(level, 0.1);
+      ramp(level, seconds);
     },
     stop: () => {
       stopped = true;

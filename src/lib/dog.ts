@@ -1,9 +1,10 @@
 /** The corgi's behaviour, apart from how it is drawn, and how it keeps out of the cat's way. */
 import { createGame, SPOT, type Step } from './fetch';
 import { createFeeder } from './feeding';
+import { createPetter } from './petting';
 import { createTimers, petVisibility, type Act } from './pet';
 
-export type DogState = 'sit' | 'pant' | 'walk' | 'sniff' | 'lie' | 'wiggle' | 'gnaw' | 'duck' | 'roll' | 'beg' | 'eat' | 'lick' | 'refuse';
+export type DogState = 'sit' | 'pant' | 'walk' | 'sniff' | 'lie' | 'wiggle' | 'gnaw' | 'duck' | 'roll' | 'beg' | 'eat' | 'lick' | 'refuse' | 'belly' | 'jump';
 
 /** Where it rests, as an angle round the trunk (0 is the front): to the left, across from the cat. */
 export const DOG_HOME = -1.35;
@@ -114,6 +115,13 @@ export type DogBrain = ReturnType<typeof createDog>;
 export const createDogFeeder = (random?: () => number) => createFeeder<DogState>({
   pet: 'dog', walk: 'walk', beg: 'beg', eat: 'eat', lick: 'lick', refuse: 'refuse', bite: 0.65, speed: 1,
   rest: () => 'wiggle', restSeconds: 3.5,
+}, random);
+
+export const createDogPetter = (random?: () => number) => createPetter<DogState>({
+  // a wag of the rear first, then over it goes
+  ask: 'belly', stroked: (warmth) => (warmth < 0.25 ? 'wiggle' : 'belly'), after: 'jump', afterSeconds: 1.2, walk: 'walk', speed: 1,
+  // lying down it is only resting: it may be stroked there, though it will not ask
+  asleep: [], calm: ['sit', 'pant', 'sniff'],
 }, random);
 
 export const dogVisibility = petVisibility('merryconnect.v1.dog');

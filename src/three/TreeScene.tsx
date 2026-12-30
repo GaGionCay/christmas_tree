@@ -12,6 +12,9 @@ import { silhouetteOf } from '../lib/archetypes';
 import { isLixi } from '../lib/gifts';
 import { watchTaps } from '../lib/tap';
 import { followDrag } from '../lib/drag';
+import { FAVORITE_SPOTS } from '../data/petting';
+import type { Petter } from '../lib/petting';
+import { makeHeart, showHearts } from './petKit';
 import { HOME_VIEW, applyView, backOf, clampView, lensOf, limitsAt, panBy, zoomAt, zoomedIn, type Framing, type View } from '../lib/zoom';
 import { watchZoom, type ZoomWatch } from '../lib/zoomGesture';
 import { createOrbit, pickCentre } from '../lib/orbit';
@@ -65,7 +68,9 @@ export interface SceneProps {
   onFeed?: (pet: 'cat' | 'dog') => void;
   onDog?: (x: number, y: number) => void;
   /** The speech bubble that stays over a pet's head, wherever the view takes it. */
-  follow?: { current: Partial<Record<'cat' | 'dog' | 'catAsk' | 'dogAsk', HTMLElement | null>> };
+  follow?: { current: Partial<Record<'cat' | 'dog' | 'catAsk' | 'dogAsk' | 'catPet' | 'dogPet', HTMLElement | null>> };
+  /** The pets' requests for a stroke, and the hand on them. */
+  petting?: { cat: Petter<CatState>; dog: Petter<DogState> };
 }
 
 const HOME_Y = 3.7;
@@ -298,6 +303,29 @@ function Content(props: SceneProps) {
   const toys = useMemo(buildToys, []);
   const bowls = useMemo(buildBowls, []);
   useEffect(() => () => dispose(bowls.group), [bowls]);
+  /** More hearts, for a hand that has found the spot. */
+  const bliss = useMemo(() => {
+    const make = () => {
+      const group = new THREE.Group(), hearts = [0, 1, 2, 3, 4].map(() => makeHeart(group));
+      group.traverse((o) => { o.raycast = () => {}; });
+      return { group, hearts };
+    };
+    return { cat: make(), dog: make() };
+  }, []);
+  useEffect(() => () => { dispose(bliss.cat.group); dispose(bliss.dog.group); }, [bliss]);
+  /** The press that may be, or is, a stroke. */
+  const press = useRef<number | null>(null);
+  const rubbed = useRef(false);
+  // ahead of the gesture watcher: a second finger ends the stroke, and the two of them then zoom
+  useEffect(() => {
+    const el = gl.domElement;
+    const down = (e: PointerEvent) => {
+      if (press.current !== null && e.pointerId !== press.current) abandonDrag.current?.();
+      else rubbed.current = false;
+    };
+    el.addEventListener('pointerdown', down, true);
+    return () => el.removeEventListener('pointerdown', down, true);
+  }, [gl]);
   // another season has other lamps, and so other shaders
   useEffect(() => bowls.warm(), [bowls, tree.occasion]);
   const prints = useMemo(buildFootprints, []);
@@ -388,17 +416,21 @@ function Content(props: SceneProps) {
     // the two play together now and then, when both are there and have nothing on
     // a meal, or a request for one, comes before any game
     const feed = props.feed;
-    const wanted = !!feed && [feed.cat, feed.dog].some((f) => f.asking || f.bowl);
+    const hands = props.petting;
+    const wanted = (!!feed && [feed.cat, feed.dog].some((f) => f.asking || f.bowl)) || (!!hands && [hands.cat, hands.dog].some((p) => p.asking || p.busy));
+    /** The way from a pet to whoever is looking. */
+    const toViewer = (at: THREE.Vector3) => Math.atan2(camera.position.x - at.x, camera.position.z - at.z);
     if (props.cat && props.dog) props.play?.advance(delta, props.cat, props.dog, narrow ? PHONE : shaped < 1.1 ? MID : wideStage(shaped), !stillMotion && !wanted);
     if (props.cat) {
       props.cat.still = stillMotion;
       props.cat.home = narrow ? 0.58 : shaped < 1.1 ? 1 : 1.55;
       props.cat.throwTo = narrow ? PHONE_SPOT : SPOT;
       feed?.cat.advance(delta, props.cat, { face: eatFace('cat', shaped >= 1.1), still: stillMotion });
-      // no lap while the other has its bowl out
-      props.cat.advance(delta, props.dog?.playing || !!feed?.dog.bowl);
+      hands?.cat.advance(delta, props.cat, { eating: !!feed?.cat.bowl, hungry: !!feed?.cat.asking, face: toViewer(cat.group.position) - 0.2, still: stillMotion });
+      // no lap while the other has its bowl out, or a hand on it
+      props.cat.advance(delta, props.dog?.playing || !!feed?.dog.bowl || !!hands?.dog.busy);
       // after a toy, too, it goes over a dog that lies between rather than through it
-      const passing = feed?.cat.stage === 'coming' || (!props.cat.act && (narrow || props.cat.playing || !!feed?.dog.bowl));
+      const passing = feed?.cat.stage === 'coming' || (!props.cat.act && (narrow || props.cat.playing || !!feed?.dog.bowl || !!hands?.dog.busy));
       props.cat.hurdle = props.dog && passing ? props.dog.angle : null;
       cat.update(props.cat, time, delta, stillMotion, width, petSize);
     }
@@ -409,8 +441,16 @@ function Content(props: SceneProps) {
       props.dog.throwTo = narrow ? PHONE_SPOT : SPOT;
       props.dog.holdsGround = narrow;
       feed?.dog.advance(delta, props.dog, { face: eatFace('dog', shaped >= 1.1), still: stillMotion });
+      // side on, so that the belly and the kicking legs are seen
+      hands?.dog.advance(delta, props.dog, { eating: !!feed?.dog.bowl, hungry: !!feed?.dog.asking, face: toViewer(dog.group.position) + 1.15, still: stillMotion });
       props.dog.advance(delta, props.cat);
       dog.update(props.dog, time, delta, stillMotion, musicThemeOf(tree.occasion), width, petSize);
+    }
+    for (const [id, model] of [['cat', cat], ['dog', dog]] as const) {
+      const { group, hearts } = bliss[id];
+      group.position.copy(model.group.position);
+      group.scale.copy(model.group.scale);
+      showHearts(hearts, !!props[id] && !!hands?.[id].blissful, stillMotion ? 0 : time * 1.7, toViewer(model.group.position) + 0.5, id === 'cat' ? 1.1 : 0.7);
     }
     toys.update(props.dog, props.cat, camera.position, dog.mouth, width, petSize);
     bowls.update('cat', props.cat && feed?.cat, props.cat?.home ?? 0, props.cat ? catRadius(props.cat.home, width) : 0, petSize, shaped >= 1.1);
@@ -422,7 +462,7 @@ function Content(props: SceneProps) {
       topper.rotation.y = Math.sin(time) * 0.35;
       topper.scale.setScalar(1 + Math.sin(time * 2.5) * 0.06);
     }
-    for (const key of ['cat', 'dog', 'catAsk', 'dogAsk'] as const) {
+    for (const key of ['cat', 'dog', 'catAsk', 'dogAsk', 'catPet', 'dogPet'] as const) {
       const bubble = props.follow?.current[key];
       const who = key.startsWith('cat') ? 'cat' : 'dog';
       if (!bubble) continue;
@@ -490,7 +530,8 @@ function Content(props: SceneProps) {
   const leaveRef = useRef(leave);
   leaveRef.current = leave;
   // while a card is held, another finger's tap opens nothing
-  const isClick = (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); return e.delta < 8 && !dragged.current; };
+  // a rub that ends where it began is no tap
+  const isClick = (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); return e.delta < 8 && !dragged.current && !rubbed.current; };
   /** Once it is sure not to be the first half of a double tap. */
   const tapped = (run: () => void) => zooming.current?.tap(run);
   /** Just above a pet's ears, in pixels of the stage and kept inside it. */
@@ -520,8 +561,51 @@ function Content(props: SceneProps) {
    * Tap and hover for a pet. Its bubble and tip go just above its ears, not over its face where the finger
    * was, and are kept inside the stage. Each pet stops its own events, so one tap never reaches two.
    */
-  const petEvents = (id: 'cat' | 'dog', model: { above: (out: THREE.Vector3) => THREE.Vector3 }, tap?: (x: number, y: number) => void) => {
+  /** A press on a pet that moves becomes a stroke; one that does not is left to be a tap. */
+  const startStroke = (id: 'cat' | 'dog', model: typeof cat | typeof dog, e: ThreeEvent<PointerEvent>) => {
+    const brain = props[id], petter = props.petting?.[id] as Petter<string> | undefined, start = e.nativeEvent;
+    const eating = () => !!props.feed?.[id].bowl;
+    if (!brain || !petter || start.button !== 0 || !start.isPrimary || abandonDrag.current || zooming.current?.panning || onlyTheBox(e) || !petter.can(brain, eating())) return;
+    // nothing behind the pet is to be picked up by this press
+    e.stopPropagation();
+    press.current = start.pointerId;
+    let last = { x: start.clientX, y: start.clientY };
+    /** Where a point of the scene is drawn, in the page. */
+    const drawn = (at: THREE.Vector3) => {
+      const box = gl.domElement.getBoundingClientRect(), p = at.clone().project(camera);
+      return { x: box.left + ((p.x + 1) / 2) * box.width, y: box.top + ((1 - p.y) / 2) * box.height };
+    };
+    abandonDrag.current = followDrag(start, {
+      move: (ev) => {
+        if (!petter.stroking) {
+          if (!petter.start(brain, eating())) return;
+          rubbed.current = true;
+          orbit.stop();
+          leaveRef.current();
+        }
+        const spot = FAVORITE_SPOTS[id];
+        const at = model.touch(spot.part, spot.at, new THREE.Vector3());
+        const middle = drawn(at), edge = drawn(at.clone().add(new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(spot.radius)));
+        const head = drawn(model.touch('head', [0, 0, 0], new THREE.Vector3()));
+        const clamp = (v: number) => THREE.MathUtils.clamp(v / 80, -1, 1);
+        petter.rub(Math.hypot(ev.clientX - last.x, ev.clientY - last.y),
+          Math.hypot(ev.clientX - middle.x, ev.clientY - middle.y) < Math.hypot(edge.x - middle.x, edge.y - middle.y),
+          { x: clamp(ev.clientX - head.x), y: clamp(head.y - ev.clientY) });
+        last = { x: ev.clientX, y: ev.clientY };
+      },
+      drop: () => petter.end(),
+      cancel: () => petter.end(),
+      end: () => {
+        petter.end();
+        press.current = null;
+        abandonDrag.current = null;
+      },
+    });
+  };
+
+  const petEvents = (id: 'cat' | 'dog', model: typeof cat | typeof dog, tap?: (x: number, y: number) => void) => {
     return {
+      onPointerDown: (e: ThreeEvent<PointerEvent>) => startStroke(id, model, e),
       onClick: (e: ThreeEvent<MouseEvent>) => {
         if (onlyTheBox(e) || !isClick(e)) return;
         tapped(() => {
@@ -532,7 +616,7 @@ function Content(props: SceneProps) {
       onPointerMove: (e: ThreeEvent<PointerEvent>) => {
         if (onlyTheBox(e)) return;
         e.stopPropagation();
-        if (e.nativeEvent.pointerType === 'touch' || dragged.current) return;
+        if (e.nativeEvent.pointerType === 'touch' || dragged.current || props.petting?.[id].stroking) return;
         gl.domElement.style.cursor = 'pointer';
         const [x, y] = overHead(model);
         overPet.current = { id, x, y };
@@ -550,6 +634,8 @@ function Content(props: SceneProps) {
       <primitive object={lights.object} />
       <primitive object={toys.group} />
       <primitive object={bowls.group} />
+      <primitive object={bliss.cat.group} />
+      <primitive object={bliss.dog.group} />
       <primitive object={prints.mesh} />
       {props.cat && <primitive object={cat.group} {...petEvents('cat', cat, props.onCat)} />}
       {props.dog && <primitive object={dog.group} {...petEvents('dog', dog, props.onDog)} />}

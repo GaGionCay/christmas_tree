@@ -1,13 +1,13 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { catVisibility, CAT_NAME, createCat, createCatFeeder } from '../lib/cat';
+import { catVisibility, CAT_NAME, createCat, createCatFeeder, createCatPetter } from '../lib/cat';
 import { dogSays } from '../services/dogVoice';
-import { createDog, createDogFeeder, dogVisibility } from '../lib/dog';
-import FeedMenu, { FEED_TITLE, FULL, HUNGRY } from './FeedMenu';
+import { createDog, createDogFeeder, createDogPetter, dogVisibility } from '../lib/dog';
+import FeedMenu, { FEED_TITLE, FULL, HUNGRY, STROKE_ME } from './FeedMenu';
 import { voicesAwake, wakeVoices } from '../services/petVoice';
 import { createCalls } from '../lib/petCalls';
 import type { PetId } from '../data/food';
 import { createPlay } from '../lib/play';
-import { catSays, purrFor, purrWhile } from '../services/catVoice';
+import { catSays, purrFor, purrStroke, purrWhile } from '../services/catVoice';
 import { musicThemeOf } from '../services/audioEngine';
 import { silhouetteOf } from '../lib/archetypes';
 import TreeFlat from './Tree2D';
@@ -30,7 +30,7 @@ export const webglAvailable = (() => {
   return probeWebgl();
 })();
 
-export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope' | 'cat' | 'onCat' | 'dog' | 'onDog' | 'play' | 'follow' | 'feed' | 'onFeed'>) {
+export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope' | 'cat' | 'onCat' | 'dog' | 'onDog' | 'play' | 'follow' | 'feed' | 'onFeed' | 'petting'>) {
   const { t, role, progress } = useStore();
   const [hover, setHover] = useState<Hover | null>(null);
   const [lost, setLost] = useState(false);
@@ -62,11 +62,27 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   const catMeal = useSyncExternalStore(feed.cat.subscribe, feed.cat.snapshot);
   const dogMeal = useSyncExternalStore(feed.dog.subscribe, feed.dog.snapshot);
   const [menu, setMenu] = useState<PetId | null>(null);
+  const [petting] = useState(() => ({ cat: createCatPetter(), dog: createDogPetter() }));
+  const catHand = useSyncExternalStore(petting.cat.subscribe, petting.cat.snapshot);
+  const dogHand = useSyncExternalStore(petting.dog.subscribe, petting.dog.snapshot);
+  // she purrs under the hand, louder as she warms to it, and dies away after
+  useEffect(() => {
+    if (!petting.cat.stroking) return;
+    const follow = () => purrStroke(petting.cat.warmth);
+    follow();
+    const clock = setInterval(follow, 100);
+    return () => {
+      clearInterval(clock);
+      purrStroke(null);
+    };
+  }, [petting, catHand]);
+  // up he jumps, with one happy bark
+  useEffect(() => petting.dog.onRelease(() => dogSays('woof')), [petting]);
   // what keeps a pet from calling out of its own accord, read afresh each time
   const hushed = useRef({ cat: false, dog: false });
   hushed.current = {
-    cat: !catShown || view.openMode || !!feed.cat.bowl || feed.cat.asking || yarnOut,
-    dog: !dogShown || view.openMode || !!feed.dog.bowl || feed.dog.asking,
+    cat: !catShown || view.openMode || !!feed.cat.bowl || feed.cat.asking || yarnOut || petting.cat.busy || petting.cat.asking,
+    dog: !dogShown || view.openMode || !!feed.dog.bowl || feed.dog.asking || petting.dog.busy || petting.dog.asking,
   };
   useEffect(() => {
     const wake = () => wakeVoices();
@@ -108,7 +124,7 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   useEffect(() => { if (!catShown || !dogShown) romp.stop(brain, hound); }, [romp, brain, hound, catShown, dogShown]);
   const [bubble, setBubble] = useState<{ text: string; x?: number; y?: number; who?: 'cat' | 'dog' } | null>(null);
   // the 3D view moves what is said over a pet, and the cat's name, along with it
-  const follow = useRef<Partial<Record<'cat' | 'dog' | 'catAsk' | 'dogAsk', HTMLElement | null>>>({});
+  const follow = useRef<Partial<Record<'cat' | 'dog' | 'catAsk' | 'dogAsk' | 'catPet' | 'dogPet', HTMLElement | null>>>({});
   useEffect(() => {
     if (!bubble) return;
     const gone = setTimeout(() => setBubble(null), 2600);
@@ -138,7 +154,7 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
     dogSays('woof');
     setBubble({ x, y, who: 'dog', text: sound === 'woof' ? t('🐶 Woof woof! 💕', '🐶 Gâu gâu! 💕') : t('🐶 Hehe, more please! 🐾', '🐶 Hehe, thích quá! 🐾') });
   };
-  const full: SceneProps = { ...props, cat: catShown ? brain : undefined, onCat: petCat, dog: dogShown ? hound : undefined, onDog: petDog, play: romp, follow, feed, onFeed: setMenu, openedGifts: progress.gifts ?? [], scope: `${role}:${props.tree.id}`, view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };
+  const full: SceneProps = { ...props, cat: catShown ? brain : undefined, onCat: petCat, dog: dogShown ? hound : undefined, onDog: petDog, play: romp, follow, feed, petting, onFeed: setMenu, openedGifts: progress.gifts ?? [], scope: `${role}:${props.tree.id}`, view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };
   const flat = <TreeFlat {...full} />;
 
   const card = hover && tree.cards.find((c) => c.id === hover.id);
@@ -172,8 +188,8 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
     { id: 'dog', shown: dogShown, feeder: feed.dog, face: '🐶' },
     { id: 'cat', shown: catShown, feeder: feed.cat, face: '🐱' },
   ] as const).filter((p) => p.shown);
-  // these two are only read so that a change in either draws them again
-  void catMeal; void dogMeal;
+  // these are only read so that a change in any draws them again
+  void catMeal; void dogMeal; void catHand; void dogHand;
   const flatView = !webglAvailable || lost;
 
   return (
@@ -227,6 +243,14 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
           {FULL[id]}
         </div>
       ))}
+      {!flatView && !view.openMode && pets.map(({ id, feeder }) => petting[id].asking && !feeder.asking && !(bubble?.who === id) && (
+        // not to be tapped: a hand goes to the pet itself
+        <div key={id} role="status" data-testid={`${id}-stroke`} ref={(el) => { follow.current[`${id}Pet`] = el; }}
+          className="glass pop pointer-events-none absolute z-20 w-max -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs font-semibold text-amber-200"
+          style={{ left: id === 'cat' ? '75%' : '25%', top: '60%' }}>
+          {STROKE_ME[id]}
+        </div>
+      ))}
       {menu && !view.openMode && (menu === 'cat' ? catShown : dogShown) && (
         <FeedMenu pet={menu} onClose={() => setMenu(null)} onPick={(food) => {
           // the games stop for a meal
@@ -235,7 +259,7 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
           setMenu(null);
         }} />
       )}
-      {catShown && (bubble?.who === 'cat' || (hover?.id === 'cat' && !feed.cat.asking && !feed.cat.refusing)) && (
+      {catShown && (bubble?.who === 'cat' || (hover?.id === 'cat' && !feed.cat.asking && !feed.cat.refusing && !petting.cat.asking)) && (
         // one stack, so that what is said or hinted stays above the name and never over it
         <div ref={(el) => { follow.current.cat = el; }} className="pointer-events-none absolute z-20 flex w-max -translate-x-1/2 -translate-y-full flex-col items-center gap-1"
           style={bubble?.who === 'cat' ? { left: bubble.x, top: bubble.y! - 40 } : { left: hover!.x, top: hover!.y - 10 }}>

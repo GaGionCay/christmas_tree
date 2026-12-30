@@ -183,6 +183,8 @@ export function watchZoom(el: HTMLElement, on: ZoomHandlers) {
   return {
     /** A finger or button is on the view. */
     get active() { return down.size > 0; },
+    /** This press moves the picture: the right button, or Space held. */
+    get panning() { return drag === 'pan'; },
     /** What a tap does: run once it is sure to be a single one, or not at all. */
     tap(run: () => void) {
       if (moved) return;

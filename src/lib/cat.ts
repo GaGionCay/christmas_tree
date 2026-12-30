@@ -2,11 +2,12 @@
 import type { MusicTheme } from '../services/audioEngine';
 import { createGame, SPOT, type Step } from './fetch';
 import { createFeeder } from './feeding';
+import { createPetter } from './petting';
 import { createTimers, petVisibility, type Act } from './pet';
 
 export { POKE_SECONDS, EXCITED_SECONDS } from './pet';
 
-export type CatState = 'sit' | 'orbit_tree' | 'groom_lick' | 'face_wash' | 'curled_sleep' | 'warm_loaf_rest' | 'excited_look_up' | 'stalk' | 'pounce' | 'bat' | 'beg' | 'eat' | 'lick' | 'refuse';
+export type CatState = 'sit' | 'orbit_tree' | 'groom_lick' | 'face_wash' | 'curled_sleep' | 'warm_loaf_rest' | 'excited_look_up' | 'stalk' | 'pounce' | 'bat' | 'beg' | 'eat' | 'lick' | 'refuse' | 'ask' | 'stroked';
 
 /** Where it sits, as an angle round the trunk (0 is the front): to the right, clear of the boxes. */
 export const CAT_HOME = 1.7;
@@ -119,6 +120,11 @@ export const createCatFeeder = (random?: () => number) => createFeeder<CatState>
   pet: 'cat', walk: 'orbit_tree', beg: 'beg', eat: 'eat', lick: 'lick', refuse: 'refuse', bite: 0.9, speed: 1.7,
   // full, it curls up, or stretches out where nobody curls up against the cold
   rest: (pet) => restPose((pet as { theme?: MusicTheme }).theme ?? 'noel'), restSeconds: 7,
+}, random);
+
+export const createCatPetter = (random?: () => number) => createPetter<CatState>({
+  ask: 'ask', stroked: () => 'stroked', after: 'stroked', afterSeconds: 0.9, walk: 'orbit_tree', speed: 1.7,
+  asleep: ['curled_sleep', 'warm_loaf_rest'], calm: ['sit', 'groom_lick', 'face_wash'],
 }, random);
 
 export const catVisibility = petVisibility('merryconnect.v1.cat');

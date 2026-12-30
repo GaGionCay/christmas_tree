@@ -5,6 +5,7 @@ import { MENU, type Food, type PetId } from '../data/food';
 export const FEED_TITLE: Record<PetId, string> = { cat: 'Cho Nhím ăn', dog: 'Cho cún ăn' };
 export const HUNGRY: Record<PetId, string> = { cat: 'Nhím đói rồi!', dog: 'Cún đói rồi!' };
 export const FULL: Record<PetId, string> = { cat: 'Nhím no rồi 😼', dog: 'Cún no rồi 🐶' };
+export const STROKE_ME: Record<PetId, string> = { cat: 'Vuốt Nhím đi 🥺', dog: 'Gãi bụng cún nào 🐶' };
 
 export default function FeedMenu({ pet, onPick, onClose }: { pet: PetId; onPick: (food: Food) => void; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);

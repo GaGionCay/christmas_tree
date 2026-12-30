@@ -21,8 +21,12 @@ export interface Act<S extends string> {
   aim?: { x: number; z: number; y?: number };
   /** Only smelling what is in the bowl. */
   sniff?: boolean;
-  /** Eating what it likes best: hearts float up. */
+  /** Eating what it likes best, or being stroked: hearts float up. */
   love?: boolean;
+  /** Under a hand: how warmed to it, 0 to 1, which way the hand is, and whether it is on the best spot. */
+  warmth?: number;
+  nudge?: { x: number; y: number };
+  bliss?: boolean;
 }
 
 /** Steps through `[name, seconds]` pairs round and round, and counts down the answers to a tap or a new tree. */

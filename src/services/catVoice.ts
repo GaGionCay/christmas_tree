@@ -44,18 +44,31 @@ export const PET_PURR_SECONDS = 3.5;
 
 // one purr at most, however many reasons there are for it
 let held = false, until = 0, purring: Loop | null = null, timer: ReturnType<typeof setTimeout> | undefined;
+/** While she is stroked, how loud she has got, 0 to 1; else null. */
+let hand: number | null = null, slowly = false;
+/** After a hand is gone the purr takes its time to die away. */
+export const STROKE_FADE = 1.8;
 
 function refresh() {
   clearTimeout(timer);
   const left = until - Date.now();
-  const wanted = (held || left > 0) && voicesAllowed();
+  const wanted = (held || hand !== null || left > 0) && voicesAllowed();
   if (wanted && !purring) purring = loopClip('purr', PURR_LOOP, purr, 0.6);
   else if (!wanted && purring) {
+    if (slowly && voicesAllowed()) {
+      // it stays the one purr while it dies away, so that a hand coming back takes it up again
+      slowly = false;
+      purring.volume(0, STROKE_FADE);
+      timer = setTimeout(refresh, STROKE_FADE * 1000);
+      return;
+    }
     purring.stop();
     purring = null;
   }
-  purring?.volume(audioEngine.getSnapshot().volume);
-  if (purring && !held) timer = setTimeout(refresh, left);
+  slowly = false;
+  // soft as the hand starts, and louder than usual once she is well warmed to it
+  purring?.volume(audioEngine.getSnapshot().volume * (hand === null ? 1 : 0.35 + 0.95 * hand));
+  if (purring && !held && hand === null) timer = setTimeout(refresh, left);
 }
 watchVoices(() => {
   // what was cut off by a card, the mute or a hidden tab does not start again by itself
@@ -68,6 +81,17 @@ export function purrFor(seconds: number): boolean {
   until = Math.max(until, Date.now() + seconds * 1000);
   refresh();
   return !!purring;
+}
+
+/** A hand on her: the purr grows with `level`, and null takes the hand away. */
+export function purrStroke(level: number | null) {
+  if (level === null) {
+    if (hand === null) return;
+    hand = null;
+    until = 0;
+    slowly = true;
+  } else hand = Math.min(1, Math.max(0, level));
+  refresh();
 }
 
 /** Purrs for as long as `on`, as while she plays with her yarn. */

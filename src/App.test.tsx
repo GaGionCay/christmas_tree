@@ -2012,3 +2012,18 @@ describe('tapping the pets', () => {
     said.mockRestore();
   });
 });
+
+describe('stroking the pets', () => {
+  it('strokes with a rub in the flat view, and does not take it for a tap', async () => {
+    markGuideSeen();
+    await visit();
+    const cat = screen.getByRole('button', { name: 'Vuốt Nhím' });
+    fireEvent.pointerDown(cat, { button: 0, isPrimary: true, pointerId: 1, clientX: 10, clientY: 10 });
+    for (const x of [60, 10, 60, 10]) fireEvent.pointerMove(window, { pointerId: 1, clientX: x, clientY: 10 });
+    expect(screen.getByTestId('cat-stroke').textContent).toBe('💕');
+    fireEvent.pointerUp(window, { pointerId: 1, clientX: 10, clientY: 10 });
+    fireEvent.click(cat);
+    expect(screen.queryByTestId('cat-stroke')).toBeNull();
+    expect(screen.queryByText(/Meo meo|Gru gru/)).toBeNull();
+  });
+});

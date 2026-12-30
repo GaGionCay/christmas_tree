@@ -159,6 +159,20 @@ describe('the recorded voices', () => {
     expect(audio.sources[0].stopped).toBe(true);
   });
 
+  it('keeps one purr when a hand comes back while it is still fading', async () => {
+    const { purrStroke, STROKE_FADE } = await load();
+    purrStroke(0.5);
+    await settle();
+    purrStroke(null);
+    await vi.advanceTimersByTimeAsync((STROKE_FADE * 1000) / 2);
+    purrStroke(0.2);
+    await vi.advanceTimersByTimeAsync(STROKE_FADE * 2000);
+    expect(audio.sources.map((s) => s.stopped)).toEqual([false]);
+    purrStroke(null);
+    await vi.advanceTimersByTimeAsync(STROKE_FADE * 1000 + 100);
+    expect(audio.sources.map((s) => s.stopped)).toEqual([true]);
+  });
+
   it('is silent when muted, with a card open or from a hidden tab', async () => {
     const { catSays, purrFor, setCardOpen, audioEngine } = await load();
     purrFor(10);

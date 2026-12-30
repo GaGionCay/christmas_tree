@@ -14,16 +14,17 @@ import { useStore } from '../store';
 import { tetHang } from '../lib/hanging';
 import { watchTaps } from '../lib/tap';
 import type { CatState } from '../lib/cat';
-import { FULL, HUNGRY } from './FeedMenu';
+import { FULL, HUNGRY, STROKE_ME } from './FeedMenu';
+import type { Petter } from '../lib/petting';
 import { portions } from '../lib/feeding';
 import type { DogState } from '../lib/dog';
 
-const CAT_FACES: Record<CatState, string> = { sit: '🐈', orbit_tree: '🐈', groom_lick: '😽', face_wash: '😺', curled_sleep: '😴', warm_loaf_rest: '😌', excited_look_up: '😻', stalk: '🐈', pounce: '🐈', bat: '🐈', beg: '😺', eat: '😽', lick: '😋', refuse: '😼' };
+const CAT_FACES: Record<CatState, string> = { sit: '🐈', orbit_tree: '🐈', groom_lick: '😽', face_wash: '😺', curled_sleep: '😴', warm_loaf_rest: '😌', excited_look_up: '😻', stalk: '🐈', pounce: '🐈', bat: '🐈', beg: '😺', eat: '😽', lick: '😋', refuse: '😼', ask: '🥺', stroked: '😻' };
 
-const DOG_FACES: Record<DogState, string> = { sit: '🐕', pant: '🐶', walk: '🐕', sniff: '🐕', lie: '🐶', wiggle: '🥰', gnaw: '🐶', duck: '🐕', roll: '🐶', beg: '🥺', eat: '🐶', lick: '😋', refuse: '😌' };
+const DOG_FACES: Record<DogState, string> = { sit: '🐕', pant: '🐶', walk: '🐕', sniff: '🐕', lie: '🐶', wiggle: '🥰', gnaw: '🐶', duck: '🐕', roll: '🐶', beg: '🥺', eat: '🐶', lick: '😋', refuse: '😌', belly: '🥰', jump: '🤩' };
 
 /** Fallback for browsers without WebGL: same card positions, projected flat. */
-export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopper, onGift, onSky, onDrag, onHover, cat, onCat, dog, onDog, feed, onFeed }: SceneProps) {
+export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopper, onGift, onSky, onDrag, onHover, cat, onCat, dog, onDog, feed, onFeed, petting }: SceneProps) {
   const { t, lang, role, progress } = useStore();
   const W = 500, H = 620;
   const px = (x: number) => W / 2 + x * 100;
@@ -41,12 +42,40 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
     if (cat) cat.still = true;
     if (dog) dog.still = true;
     const clock = setInterval(() => {
-      if (cat) { feed?.cat.advance(0.25, cat, { face: 0, still: true }); cat.advance(0.25, dog?.playing); }
-      if (dog) { feed?.dog.advance(0.25, dog, { face: 0, still: true }); dog.advance(0.25); }
+      if (cat) { feed?.cat.advance(0.25, cat, { face: 0, still: true }); petting?.cat.advance(0.25, cat, { eating: !!feed?.cat.bowl, hungry: !!feed?.cat.asking, still: true }); cat.advance(0.25, dog?.playing); }
+      if (dog) { feed?.dog.advance(0.25, dog, { face: 0, still: true }); petting?.dog.advance(0.25, dog, { eating: !!feed?.dog.bowl, hungry: !!feed?.dog.asking, still: true }); dog.advance(0.25); }
       tick((n) => n + 1);
     }, 250);
     return () => clearInterval(clock);
-  }, [cat, dog, feed]);
+  }, [cat, dog, feed, petting]);
+  const rubbed = useRef(false);
+  /** A press on a pet that moves strokes it. */
+  const stroke = (id: 'cat' | 'dog', e: React.PointerEvent) => {
+    rubbed.current = false;
+    const petter = petting?.[id] as Petter<string> | undefined, brain = id === 'cat' ? cat : dog;
+    if (!petter || !brain || e.button !== 0 || !e.isPrimary) return;
+    let last = { x: e.clientX, y: e.clientY };
+    followDrag(e.nativeEvent, {
+      move: (ev) => {
+        if (!petter.stroking && !petter.start(brain, !!feed?.[id].bowl)) return;
+        rubbed.current = true;
+        petter.rub(Math.hypot(ev.clientX - last.x, ev.clientY - last.y), false);
+        last = { x: ev.clientX, y: ev.clientY };
+        tick((n) => n + 1);
+      },
+      drop: () => petter.end(),
+      cancel: () => petter.end(),
+      end: () => { petter.end(); tick((n) => n + 1); },
+    });
+  };
+  /** The request for a stroke, or the hearts under a hand. */
+  const flatHand = (id: 'cat' | 'dog', left: string) => {
+    const petter = petting?.[id];
+    const words = petter?.stroking ? '💕' : petter?.asking && !feed?.[id].asking && !view.openMode ? STROKE_ME[id] : '';
+    return words && (
+      <span role="status" data-testid={`${id}-stroke`} className="glass pointer-events-none absolute z-20 w-max -translate-x-1/2 -translate-y-[calc(100%+1.25rem)] rounded-xl px-2 py-1 text-xs" style={{ left, top: `${(py(0.28) / H) * 100}%` }}>{words}</span>
+    );
+  };
   /** A pet's bowl beside it, or the sign that it wants one. */
   const flatBowl = (id: 'cat' | 'dog', left: string) => {
     const feeder = feed?.[id], meal = feeder?.bowl;
@@ -70,7 +99,9 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
   /** An emoji pet at the foot of the drawing; a tap reports where it is, for the speech bubble. */
   const flatPet = (label: string, face: string, left: string, data: Record<string, string>, tap?: (x: number, y: number) => void, named?: 'cat') => (
     <button type="button" aria-label={label} {...data}
+      onPointerDown={(e) => stroke('data-cat' in data ? 'cat' : 'dog', e)}
       onClick={(e) => {
+        if (rubbed.current) return;
         const box = root.current!.getBoundingClientRect(), at = e.currentTarget.getBoundingClientRect();
         tap?.(at.left + at.width / 2 - box.left, at.top - box.top + 40);
         tick((n) => n + 1);
@@ -81,7 +112,7 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
         onHover({ id: named, x: at.left + at.width / 2 - box.left, y: at.top - box.top + 10 });
       }}
       onPointerLeave={() => named && onHover(null)}
-      className="absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center text-3xl"
+      className="absolute flex h-11 w-11 touch-none select-none -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center text-3xl"
       style={{ left, top: `${(py(0.28) / H) * 100}%` }}>
       <span aria-hidden>{face}</span>
     </button>
@@ -166,6 +197,8 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
             </button>
           );
         })}
+        {cat && flatHand('cat', '92%')}
+        {dog && flatHand('dog', '8%')}
         {cat && flatBowl('cat', '92%')}
         {dog && flatBowl('dog', '8%')}
         {cat && flatPet(t('Pet the cat', 'Vuốt Nhím'), CAT_FACES[cat.state], '92%', { 'data-cat': cat.state }, onCat, 'cat')}

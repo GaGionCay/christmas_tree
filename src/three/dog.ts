@@ -43,6 +43,10 @@ export const DOG_POSES: Record<DogState, Pose> = {
   // standing, head right down in the bowl
   eat: { ...STAND, lean: 0.14, chestY: 0.28, headY: 0.25, headZ: 0.47, nod: 0.75 },
   lick: { ...SIT, nod: -0.05, tongue: 1 },
+  // on its back, asking for a scratch or getting one
+  belly: { ...STAND, y: 0.22, rumpY: 0.22, chestY: 0.22, headY: 0.42, headZ: 0.36, front: 0.35, hind: 0.7, tongue: 1 },
+  // up again, pleased with itself
+  jump: { ...STAND, headY: 0.68, nod: -0.3, tongue: 1 },
   // no, thank you: chin up, eyes shut
   refuse: { ...SIT, headY: 0.76, nod: -0.32 },
 };
@@ -299,18 +303,20 @@ export function buildDog(thin = false) {
     const breathe = 1 + Math.sin(t * (state === 'lie' ? 1.6 : 2.4)) * 0.022 + panting * 0.012;
     // over and back: onto its back, a moment with its paws in the air, then on round
     const u = state === 'roll' ? brain.act!.t : 0;
-    const goalRoll = state === 'roll' ? Math.PI * (smooth(u, 0.08, 0.36) + smooth(u, 0.64, 0.92)) : rolled > Math.PI ? Math.PI * 2 : 0;
+    const goalRoll = state === 'roll' ? Math.PI * (smooth(u, 0.08, 0.36) + smooth(u, 0.64, 0.92)) : state === 'belly' ? Math.PI : rolled > Math.PI ? Math.PI * 2 : 0;
     rolled = state === 'roll' ? goalRoll : rolled + (goalRoll - rolled) * k;
     if (state !== 'roll' && Math.abs(rolled - Math.PI * 2) < 0.02) rolled = 0;
     // about the middle of its body, not its feet
     self.rotation.z = rolled;
-    const middle = 0.24, lift = (state === 'wiggle' ? Math.abs(Math.sin(t * 6.5)) * 0.035 : 0) + (1 - Math.cos(rolled)) * 0.1;
+    const middle = 0.24, lift = (state === 'wiggle' ? Math.abs(Math.sin(t * 6.5)) * 0.035 : 0) + (1 - Math.cos(rolled)) * 0.1
+      // on its feet again first, then up (no lift at all with motion reduced)
+      + (state === 'jump' && brain.act!.lift ? Math.sin(Math.PI * THREE.MathUtils.clamp((brain.act!.t - 0.35) / 0.65, 0, 1)) * 0.36 : 0);
     self.position.set(Math.cos(facing) * middle * Math.sin(rolled), lift + middle * (1 - Math.cos(rolled)), -Math.sin(facing) * middle * Math.sin(rolled));
 
     // breathing swells it about its own middle
     torso.scale.set(1, breathe, 1);
     torso.position.y = now.y * (1 - breathe) + bob;
-    const shape = state === 'sit' || state === 'pant' || state === 'beg' || state === 'lick' || state === 'refuse' ? 0 : state === 'lie' || state === 'gnaw' || state === 'duck' || state === 'roll' ? 1 : state === 'sniff' || state === 'eat' ? 2 : -1;
+    const shape = state === 'sit' || state === 'pant' || state === 'beg' || state === 'lick' || state === 'refuse' ? 0 : state === 'lie' || state === 'gnaw' || state === 'duck' || state === 'roll' || state === 'belly' ? 1 : state === 'sniff' || state === 'eat' ? 2 : -1;
     torso.children.forEach((child) => {
       const morph = (child as THREE.Mesh).morphTargetInfluences!;
       for (let i = 0; i < 3; i++) morph[i] += ((i === shape ? 1 : 0) - morph[i]) * k;
@@ -355,7 +361,9 @@ export function buildDog(thin = false) {
       leg.scale.y = fold;
       leg.position.y = front ? HIP * (1 - 0.55 * down) + 0.02 * down : HIP * fold;
       leg.position.z = front ? 0.22 + 0.08 * down : -0.22 + 0.08 * down;
-      leg.rotation.x = (walking ? step * (i === 0 || i === 3 ? 0.5 : -0.5) : 0) - (front ? 1.45 * down : 0);
+      // on its back it kicks, harder the better the hand is
+      const kick = state === 'belly' ? Math.sin(t * (brain.act?.bliss ? 22 : 14) + i * 1.9) * (brain.act?.bliss ? 0.7 : 0.18 + 0.3 * (brain.act?.warmth ?? 0)) * (front ? 0.6 : 1) : 0;
+      leg.rotation.x = (walking ? step * (i === 0 || i === 3 ? 0.5 : -0.5) : 0) - (front ? 1.45 * down : 0) + kick;
     });
 
     showHeart(heart, brain.poked, 1.12);
@@ -378,5 +386,11 @@ export function buildDog(thin = false) {
     }),
   });
 
-  return { group, update, rim, above, mouth, gait };
+  /** A point on its head or body, in the scene. */
+  const touch = (part: 'head' | 'body', at: [number, number, number], out: THREE.Vector3) => {
+    group.updateWorldMatrix(true, true);
+    return (part === 'head' ? head : self).localToWorld(out.set(...at));
+  };
+
+  return { group, update, rim, above, mouth, gait, touch };
 }

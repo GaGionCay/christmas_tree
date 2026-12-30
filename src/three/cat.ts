@@ -41,6 +41,10 @@ export const CAT_POSES: Record<CatState, Pose> = {
   // crouched with its mouth down in the bowl
   eat: { ...SIT, lean: 0.14, y: 0.22, length: 1.4, headY: 0.154, headZ: 0.45, nod: 0.6, legs: 0.5, tailLift: 0.25, tailCurl: 0.8, eyes: 0.7 },
   lick: { ...SIT, nod: -0.05, eyes: 0.35 },
+  // looking up at whoever is there, head on one side
+  ask: { ...SIT, headY: 0.75, nod: -0.22, tilt: 0.3, tailLift: 0.7 },
+  // eyes shut, chin lifted to the hand
+  stroked: { ...SIT, headY: 0.74, nod: -0.18, eyes: 0.08, tailLift: 0.8, tailCurl: 0.7 },
   // no, thank you: chin up and eyes nearly shut
   refuse: { ...SIT, headY: 0.75, nod: -0.3, tilt: -0.12, eyes: 0.2 },
 };
@@ -394,7 +398,18 @@ export function buildCat() {
     tongue.position.x = lips * 0.022;
     tongue.position.y = chin.y - 0.004 + Math.abs(lips) * 0.012 - 0.004 * out;
     tongue.position.z = chin.z - 0.008 + 0.012 * out;
-    for (const eye of eyes) eye.scale.y = EYES * Math.max(0.1, now.eyes);
+    // asking, it shuts its eyes slowly now and then, as cats do to those they like
+    const blink = state === 'ask' && !still ? THREE.MathUtils.smoothstep(Math.sin((brain.act!.t / 2.6) * Math.PI * 2), 0.35, 0.95) : state === 'ask' ? 0.5 : 0;
+    for (const eye of eyes) eye.scale.y = EYES * Math.max(0.1, now.eyes * (1 - blink));
+    // under a hand its head leans into it, and on the best spot the chin goes right up
+    if (state === 'stroked') {
+      const lean = brain.act?.warmth ?? 0, to = brain.act?.nudge ?? { x: 0, y: 0 };
+      const rock = still ? 0 : Math.sin(t * 3.2) * 0.012;
+      head.position.x += (still ? 0 : to.x * 0.05 * lean) + rock * lean;
+      head.position.y += still ? 0 : to.y * 0.035 * lean;
+      head.rotation.z += (still ? 0 : -to.x * 0.28 * lean) + rock * 2;
+      if (brain.act?.bliss) head.rotation.x -= 0.24;
+    }
     const twitch = brain.poked > 0 || state === 'excited_look_up' ? Math.sin(t * 28) * 0.25 : 0;
     ears.forEach((ear, i) => { ear.rotation.z = (i ? -1 : 1) * 0.42 + (i ? twitch : 0); });
 
@@ -420,14 +435,15 @@ export function buildCat() {
     });
 
     // a slow wave down the tail, quicker when it is pleased; it curls round away from the tree
-    const flick = brain.poked > 0 || state === 'excited_look_up' ? 0.16 : 0.05, pace = flick > 0.1 ? 9 : 1.5;
+    const flick = brain.poked > 0 || state === 'excited_look_up' || brain.act?.bliss ? 0.16 : 0.05, pace = flick > 0.1 ? 9 : 1.5;
     tail.position.set(0, Math.max(0.08, now.y - 0.13), -0.26);
     joints.forEach((joint, i) => joint.rotation.set(
       now.tailLift * (i < 3 ? 0.38 : 0.04),
       -now.tailCurl * 0.24 + Math.sin(t * pace - i * 0.45) * flick * (i / 9), 0));
 
     showHeart(heart, brain.poked, 1.18);
-    showHearts(hearts, !!brain.act?.love, t, facing);
+    // stroked, her shut eyes are not to be hidden behind them
+    showHearts(hearts, !!brain.act?.love, t, facing, state === 'stroked' ? 1.02 : 0.62);
     first = false;
   };
   const walkBob = (walking: boolean, t: number) => (walking ? Math.sin(t * 16) * 0.012 : 0);
@@ -452,5 +468,11 @@ export function buildCat() {
   /** The end of its tongue, which is what meets the pate. */
   const tongueTip = (out: THREE.Vector3) => { group.updateWorldMatrix(true, true); return tongue.localToWorld(out.set(0, 0, 0.025)); };
 
-  return { group, update, rim, above, gait, mouth: mouthAt, tongueTip };
+  /** A point on its head or body, in the scene. */
+  const touch = (part: 'head' | 'body', at: [number, number, number], out: THREE.Vector3) => {
+    group.updateWorldMatrix(true, true);
+    return (part === 'head' ? head : self).localToWorld(out.set(...at));
+  };
+
+  return { group, update, rim, above, gait, mouth: mouthAt, tongueTip, touch };
 }
