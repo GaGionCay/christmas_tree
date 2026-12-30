@@ -66,30 +66,58 @@ const headFur = (n: THREE.Vector3) => {
 /** Height of the legs' top joint. */
 const HIP = 0.3;
 
-/** Amber #d4901e with a #8a5512 ring. Fed in deeper, so the filmic tone curve brings them out at those values. */
+/** Pale yellow-green (#cdba55), amber (#b8943c) about the pupil. Fed in deeper, so the filmic tone curve brings them out so. */
 function ringed(geo: THREE.BufferGeometry, radius: number) {
-  const at = geo.getAttribute('position'), amber = new THREE.Color('#cc7f15'), rim = new THREE.Color('#81571c'), c = new THREE.Color();
+  const at = geo.getAttribute('position'), amber = new THREE.Color(IRIS.heart), pale = new THREE.Color(IRIS.outer), rim = new THREE.Color(IRIS.rim), c = new THREE.Color();
   const color: number[] = [];
   for (let i = 0; i < at.count; i++) {
-    c.copy(amber).lerp(rim, THREE.MathUtils.smoothstep(Math.hypot(at.getX(i), at.getY(i)) / radius, 0.55, 0.85));
+    const out = Math.hypot(at.getX(i), at.getY(i)) / radius;
+    c.copy(amber).lerp(pale, THREE.MathUtils.smoothstep(out, 0.15, 0.6)).lerp(rim, THREE.MathUtils.smoothstep(out, 0.8, 0.98));
     color.push(c.r, c.g, c.b);
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+}
+const IRIS = { heart: '#a98330', outer: '#bba63c', rim: '#6d6a2a' };
+
+/**
+ * A fold's ear: a short wall standing on the head, and over its crease a flap to a point, forward and down.
+ * `u` runs across it from -1 to 1; `v` from its foot to the crease, and for the flap from crease to tip.
+ */
+const CREASE = 0.022, REACH = 0.06, DROP = 0.012;
+const wall = (u: number, v: number, z: number, out: THREE.Vector3) =>
+  out.set(u * THREE.MathUtils.lerp(0.064, 0.058, v), v * CREASE + 0.008 * v * (1 - u * u), z - 0.012 * (1 - u * u));
+const flap = (u: number, v: number, lift: number, out: THREE.Vector3) => out.set(
+  u * 0.058 * (1 - v ** 1.4),
+  CREASE + 0.008 * (1 - u * u) * (1 - v) + 0.009 * Math.sin(v * Math.PI) - DROP * v + lift,
+  REACH * Math.sin((v * Math.PI) / 2) - 0.012 * (1 - u * u) * (1 - v));
+/** A sheet of the ear, laid where `shape` puts it. */
+function sheet(shape: (u: number, v: number, out: THREE.Vector3) => THREE.Vector3, paint: (u: number, v: number, out: THREE.Color) => void) {
+  // drawn flat first, one unit high, so that each corner says where it belongs
+  const across: number[] = [];
+  const geo = earGeometry(1, 1, 0, (u, v, out) => { across.push(u, v); paint(u, v, out); });
+  const at = geo.getAttribute('position'), to = new THREE.Vector3();
+  for (let i = 0; i < at.count; i++) {
+    shape(across[i * 2], across[i * 2 + 1], to);
+    at.setXYZ(i, to.x, to.y, to.z);
+  }
+  geo.computeVertexNormals();
+  return geo;
 }
 
 export function buildCat() {
   const { mat: fur, soft, rim, time: stir } = furMaterial();
   const solid = (color: string, roughness = 0.6) => new THREE.MeshStandardMaterial({ color, roughness });
   const liner = solid('#1c1512', 0.5);
-  const nose = solid('#8a4f43', 0.8);
-  const noseEdge = solid('#4a2a26', 0.7);
+  // the warm lamps turn a truer pink to orange, so it is mixed rosier
+  const nose = solid('#ab7b80', 0.8);
+  const noseEdge = solid('#3b2622', 0.7);
   const pink = solid('#d9918c', 0.8);
   // unlit, so the amber stays amber whatever lamps the season brings
   const iris = new THREE.MeshBasicMaterial({ vertexColors: true });
   const pupil = solid('#000000', 0.35);
   const glint = new THREE.MeshBasicMaterial({ color: '#ffffff' });
   const line = (color: string, opacity: number) => new THREE.LineBasicMaterial({ color, opacity, transparent: opacity < 1 });
-  const whisker = line('#fbf7f0', 0.4);
+  const whisker = line('#ede6d8', 0.5);
   const mouth = line('#3a2a24', 1);
   const { mesh, ball, strands, furry, strokes } = petKit(fur, soft);
   const flow = (x: number, y: number, z: number): Strands['flow'] => (_, out) => out.set(x, y, z);
@@ -124,6 +152,32 @@ export function buildCat() {
     where: (at, out) => out.set(at.x / 0.175, at.y / 0.17, 0).setZ(Math.sqrt(Math.max(0.1, 1 - out.x * out.x - out.y * out.y))),
   });
   self.add(ruff);
+
+  // a thin collar, lying on the fur under the chin, with a little bell
+  const round = (a: number) => new THREE.Vector3(Math.sin(a) * 0.168, 0.062 - 0.035 * Math.max(0, Math.cos(a)) ** 2, Math.cos(a) * (Math.cos(a) > 0 ? 0.158 : 0.105));
+  const loop = new THREE.CatmullRomCurve3(Array.from({ length: 16 }, (_, i) => round((i / 16) * Math.PI * 2)), true);
+  mesh(ruff, new THREE.TubeGeometry(loop, 32, 0.0055, 5, true), solid('#6f3d36', 0.7));
+  const gold = new THREE.MeshStandardMaterial({ color: '#e8b43f', metalness: 0.55, roughness: 0.3, emissive: '#5a3a08' });
+  const bell = new THREE.Group();
+  bell.name = 'cat-bell';
+  mesh(bell, new THREE.TorusGeometry(0.008, 0.0025, 6, 12), gold, 0, 0.001, 0);
+  mesh(bell, new THREE.SphereGeometry(0.019, 12, 9), gold, 0, -0.022, 0);
+  mesh(bell, new THREE.BoxGeometry(0.025, 0.0035, 0.0035), liner, 0, -0.029, 0.017);
+  mesh(bell, new THREE.SphereGeometry(0.0045, 6, 4), liner, 0, -0.029, 0.017);
+  bell.position.copy(round(0)).z += 0.02;
+  ruff.add(bell);
+  // and a pale blue flower beside it, five round petals on one flat piece
+  const petals = new THREE.Shape(Array.from({ length: 30 }, (_, i) => {
+    const a = (i / 30) * Math.PI * 2, r = 0.022 * (0.45 + 0.55 * Math.abs(Math.cos(a * 2.5)));
+    return new THREE.Vector2(Math.sin(a) * r, Math.cos(a) * r);
+  }));
+  const charm = new THREE.Group();
+  charm.name = 'cat-charm';
+  mesh(charm, new THREE.ShapeGeometry(petals), new THREE.MeshStandardMaterial({ color: '#93c6ee', emissive: '#1d4468', roughness: 0.45, side: THREE.DoubleSide }));
+  mesh(charm, new THREE.SphereGeometry(0.0055, 6, 4), solid('#f4f1e6', 0.5), 0, 0, 0.003);
+  charm.position.copy(round(0.34)).add(new THREE.Vector3(0.004, -0.02, 0.022));
+  charm.rotation.y = 0.3;
+  ruff.add(charm);
 
   const head = new THREE.Group();
   // the fur grows away from the tip of the nose
@@ -182,36 +236,36 @@ export function buildCat() {
     return eye;
   });
 
-  const hollow = COAT.base.clone().lerp(new THREE.Color('#b98a7c'), 0.55);
+  const hollow = COAT.base.clone().lerp(new THREE.Color('#a99089'), 0.55);
   const ears = [-1, 1].map((s) => {
     const ear = new THREE.Group();
-    mesh(ear, earGeometry(0.066, 0.135, 0.035, (u, v, out) => {
-      // pinkish tan in the hollow, darkening to the rim
-      const edge = THREE.MathUtils.smoothstep(Math.max(Math.abs(u), v), 0.55, 1);
-      out.copy(hollow).lerp(COAT.dark, 0.6 * THREE.MathUtils.smoothstep(v, 0.25, 0.9)).lerp(COAT.base, edge);
-    }), fur);
-    // the furred back
-    mesh(ear, earGeometry(0.069, 0.14, 0.05, (_, v, out) => out.copy(COAT.base).lerp(COAT.dark, v * 0.6)), fur, 0, -0.001, -0.009);
-    const hair = (shape: Shape, color: THREE.Color, o: Pick<Strands, 'count' | 'flow' | 'width'> & { long: number }) => {
+    // pinkish tan in the hollow, all but hidden under the flap
+    mesh(ear, sheet((u, v, out) => wall(u, v, 0, out), (u, v, out) => out.copy(hollow).lerp(COAT.base, THREE.MathUtils.smoothstep(Math.abs(u), 0.4, 0.9))), fur);
+    mesh(ear, sheet((u, v, out) => wall(u, v, -0.014, out), (_, v, out) => out.copy(COAT.base).lerp(COAT.ash, 0.3 * v)), fur);
+    // the flap, which shows its furred back: the head's own gray and silver, darker at the point
+    mesh(ear, sheet((u, v, out) => flap(u, v, 0, out), (u, v, out) => out.copy(COAT.base).lerp(COAT.ash, 0.35 * (1 - Math.abs(u))).lerp(COAT.dark, 0.65 * THREE.MathUtils.smoothstep(v, 0.6, 1))), fur);
+    const hair = (shape: Shape, paint: Paint, o: Pick<Strands, 'count' | 'flow' | 'width'> & { long: number }) => {
       for (const see of [false, true]) {
-        strands(ear, { ...o, shape, paint: (_, out) => out.copy(color), length: () => o.long, soft: see, seed: see ? 3 : 0, lift: 0.25, droop: 0 });
+        strands(ear, { ...o, shape, paint, length: () => o.long, soft: see, seed: see ? 3 : 0, lift: 0.04, droop: 0.12 });
       }
     };
-    // long pale tufts from the inner edge across the hollow, a fine brush at the tip, fur round the foot
-    hair((n, out) => out.set(-s * 0.032 + n.x * 0.012, 0.035 + n.y * 0.03, -0.004 + n.z * 0.006), COAT.cream, { count: 90, width: 0.004, long: 0.068, flow: (_, out) => out.set(s * 0.55, 0.8, 0.3) });
-    hair((n, out) => out.set(n.x * 0.004, 0.13 + n.y * 0.006, n.z * 0.004 - 0.008), COAT.base.clone().lerp(COAT.dark, 0.6), { count: 30, width: 0.004, long: 0.045, flow: (_, out) => out.set(s * 0.25, 1, 0) });
-    hair((n, out) => out.set(n.x * 0.06, 0.004 + n.y * 0.016, -0.012 + n.z * 0.022), COAT.base, { count: 130, width: 0.008, long: 0.035, flow: (_, out) => out.set(0, 1, -0.2) });
-    ear.position.set(s * 0.09, 0.071, -0.008);
-    ear.scale.setScalar(0.88);
-    ear.rotation.y = s * 0.28;
+    // striped and silvered like the head, long enough to run into it
+    const coat: Paint = (n, out) => out.copy(COAT.base).lerp(COAT.ash, THREE.MathUtils.smoothstep(Math.sin(n.x * 31 + n.z * 23), -0.2, 0.8) * 0.8).lerp(COAT.dark, THREE.MathUtils.smoothstep(Math.sin(n.x * 13 + 2), 0.55, 0.95));
+    const scratch = new THREE.Vector3();
+    hair((n, out) => out.copy(flap(n.x * 1.06, 0.5 + n.y * 0.5, 0.001, scratch)), coat, { count: 90, width: 0.007, long: 0.024, flow: (n, out) => out.set(n.x * 0.5, -0.45, 0.9) });
+    hair((n, out) => out.copy(wall(n.x * 1.08, 0.5 + n.y * 0.5, -0.014, scratch)), coat, { count: 36, width: 0.008, long: 0.026, flow: (n, out) => out.set(n.x * 0.8, 0.2, 0.5) });
+    hair((n, out) => out.set(n.x * 0.064, n.y * 0.012, -0.008 + n.z * 0.026), coat, { count: 30, width: 0.009, long: 0.028, flow: (n, out) => out.set(n.x, 0.3, 0.7) });
+    ear.position.set(s * 0.088, 0.083, 0.012);
+    ear.rotation.set(0.28, s * 0.28, 0);
     head.add(ear);
     return ear;
   });
   head.scale.setScalar(HEAD);
   self.add(head);
 
-  const paintLeg: Paint = (p, out) => out.copy(COAT.base).lerp(COAT.tan, 0.3).lerp(COAT.dark, THREE.MathUtils.smoothstep(Math.sin(p.y * 13 + p.x * 2), -0.3, 0.7) * 0.85);
-  const paintPaw: Paint = (p, out) => paintLeg(p, out).lerp(COAT.tan, 0.6 * THREE.MathUtils.smoothstep(p.z, 0.4, 0.95));
+  const paintLeg: Paint = (p, out) => out.copy(COAT.base).lerp(COAT.tan, 0.55 * THREE.MathUtils.smoothstep(p.z, -0.1, 0.8) * THREE.MathUtils.smoothstep(Math.sin(p.y * 5 + p.x * 4), -0.4, 0.6))
+    .lerp(COAT.dark, THREE.MathUtils.smoothstep(Math.sin(p.y * 22 + p.x * 3), 0.15, 0.65) * 0.96);
+  const paintPaw: Paint = (p, out) => paintLeg(p, out).lerp(COAT.tan, 0.35 * THREE.MathUtils.smoothstep(p.z, 0.4, 0.95));
   const feet: THREE.Object3D[] = [];
   const legs = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([side, end]) => {
     const leg = new THREE.Group();

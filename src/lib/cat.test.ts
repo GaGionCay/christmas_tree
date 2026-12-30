@@ -98,6 +98,16 @@ describe('how the cat spends its time', () => {
     expect(triangles).toBeLessThan(70000);
   });
 
+  it('wears a collar with a little bell and a flower under its chin', () => {
+    const model = buildCat();
+    model.update(createCat(), 1, 0.1, false);
+    const bell = model.group.getObjectByName('cat-bell')!, eye = model.group.getObjectByName('cat-eye')!;
+    model.group.updateMatrixWorld(true);
+    expect(bell.matrixWorld.elements[13]).toBeLessThan(eye.matrixWorld.elements[13]);
+    expect(bell.matrixWorld.elements[13]).toBeGreaterThan(model.group.position.y);
+    expect(model.group.getObjectByName('cat-charm')).toBeTruthy();
+  });
+
   it('takes its edge light from the season, well short of white', () => {
     const model = buildCat(), cat = createCat();
     const seen = (['noel', 'tet'] as const).map((theme) => {
