@@ -1,6 +1,7 @@
-/** The pets' bowls and the kibble in them. A bowl stands where its pet's mouth comes down. */
+/** The pets' bowls and the food in them. A bowl stands where its pet's mouth comes down. */
 import * as THREE from 'three';
 import { PILE, type Feeder } from '../lib/feeding';
+import { bare, LICKS, PATE_R, pateHeight } from '../lib/pate';
 import type { PetId } from '../data/food';
 import { snowHeight } from './petKit';
 
@@ -23,6 +24,52 @@ export function bowlSpot(pet: PetId, home: number, r: number, size: number, face
 
 const PIECE_COLOR = ['#8a5328', '#9c6230', '#77451f'];
 
+/** Rings of the pate from its middle out, and the points round each: fine enough for the edge of a lick. */
+const RINGS = 20, ROUND = 48;
+
+/** A disc of rings, raised to the pate's height; its last ring drops under the china and closes the side. */
+function pateMesh() {
+  const geometry = new THREE.BufferGeometry();
+  const at = new Float32Array((1 + (RINGS + 1) * ROUND) * 3), shade = new Float32Array(at.length);
+  const index: number[] = [];
+  const light = new THREE.Color('#b9775a'), dark = new THREE.Color('#9a5a41'), color = new THREE.Color();
+  for (let ring = 0; ring <= RINGS + 1; ring++) {
+    for (let j = 0; j < (ring ? ROUND : 1); j++) {
+      const v = ring ? 1 + (ring - 1) * ROUND + j : 0;
+      const r = PATE_R * Math.min(1, ring / RINGS), a = (j / ROUND) * Math.PI * 2;
+      at[v * 3] = Math.cos(a) * r;
+      at[v * 3 + 2] = Math.sin(a) * r;
+      // flecked, so that it reads as food and not as a lump of clay
+      color.copy(light).lerp(dark, 0.5 + 0.5 * Math.sin(v * 12.9898) * Math.cos(v * 4.1414));
+      color.toArray(shade, v * 3);
+      const next = ring ? 1 + (ring - 1) * ROUND + ((j + 1) % ROUND) : 0;
+      if (ring === 1) index.push(0, next, v);
+      else if (ring) index.push(v - ROUND, next - ROUND, v, next - ROUND, next, v);
+    }
+  }
+  geometry.setAttribute('position', new THREE.BufferAttribute(at, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(shade, 3));
+  geometry.setIndex(index);
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ roughness: 0.45, vertexColors: true, transparent: true }));
+  mesh.name = 'pate';
+
+  let shaped = -1;
+  /** As it is with `left` licks to come; worked out afresh only when that changes. */
+  const shape = (left: number) => {
+    if (left === shaped) return;
+    shaped = left;
+    const position = geometry.attributes.position as THREE.BufferAttribute;
+    for (let v = 0; v < position.count; v++) {
+      const x = position.getX(v), z = position.getZ(v);
+      position.setY(v, v >= position.count - ROUND ? bare(x, z) : pateHeight(x, z, left));
+    }
+    position.needsUpdate = true;
+    geometry.computeVertexNormals();
+  };
+  shape(LICKS.length);
+  return { mesh, shape };
+}
+
 function bowl() {
   const group = new THREE.Group();
   // up the outside, over the rim, down to the floor inside
@@ -43,11 +90,12 @@ function bowl() {
     kibble.setColorAt(i, color.set(PIECE_COLOR[i % 3]));
   });
   kibble.name = 'kibble';
-  group.add(kibble);
+  const pate = pateMesh();
+  group.add(kibble, pate.mesh);
   group.visible = false;
   // nothing here is there to be tapped
   group.traverse((o) => { o.raycast = () => {}; });
-  return { group, kibble, band, materials: [china, band, kibble.material as THREE.Material] };
+  return { group, kibble, pate, band, materials: [china, band, kibble.material as THREE.Material, pate.mesh.material as THREE.Material] };
 }
 
 export function buildBowls() {
@@ -59,7 +107,7 @@ export function buildBowls() {
 
   /** `home` and `r` say where the pet rests; `feeder` is missing when the pet is put away. */
   const update = (pet: PetId, feeder: Feeder | undefined, home: number, r: number, size: number, wide: boolean) => {
-    const { group: dish, kibble, band, materials } = bowls[pet];
+    const { group: dish, kibble, pate, band, materials } = bowls[pet];
     const meal = feeder?.bowl;
     dish.visible = !!meal;
     if (!meal) return;
@@ -68,7 +116,11 @@ export function buildBowls() {
     // its far side leads away from the pet, as the pile is laid out
     dish.rotation.y = face;
     dish.scale.setScalar(size);
+    const wet = meal.food.kind === 'pate';
+    kibble.visible = !wet;
     kibble.count = meal.left;
+    pate.mesh.visible = wet;
+    if (wet) pate.shape(meal.left);
     band.color.set(meal.food.color);
     for (const m of materials) m.opacity = feeder.opacity;
   };
@@ -81,9 +133,9 @@ export function buildBowls() {
   const warmUp = () => {
     if (!cold) return;
     cold--;
-    for (const { group: dish } of Object.values(bowls)) {
+    for (const { group: dish, kibble, pate } of Object.values(bowls)) {
       if (dish.visible) continue;
-      dish.visible = true;
+      dish.visible = kibble.visible = pate.mesh.visible = true;
       dish.position.set(0, 0, 0);
       dish.scale.setScalar(1e-4);
     }

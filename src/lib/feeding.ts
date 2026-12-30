@@ -3,6 +3,7 @@
  * then, takes the pet to its bowl, and counts the bites. Food goes only when a bite lands.
  */
 import type { Food } from '../data/food';
+import { LICKS, pateHeight } from './pate';
 import type { Act } from './pet';
 
 export const FIRST_ASK = 30;
@@ -40,6 +41,9 @@ export interface Diner<S extends string> {
 
 export type MealStage = 'coming' | 'eating' | 'licking' | 'fading';
 
+/** How many bites, or licks of pate, a full bowl holds. */
+export const portions = (food: Food) => (food.kind === 'pate' ? LICKS.length : PILE.length);
+
 const ease = (u: number) => { const v = Math.min(1, Math.max(0, u)); return v * v * (3 - 2 * v); };
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
@@ -75,7 +79,7 @@ export function createFeeder<S extends string>({ walk, beg, eat, lick, bite, spe
     /** Says no while there is a bowl already. */
     serve(food: Food) {
       if (bowl) return false;
-      bowl = { food, left: PILE.length };
+      bowl = { food, left: portions(food) };
       asking = 0;
       stage = 'coming';
       // whatever it was doing for the request, it sets off from there
@@ -151,10 +155,19 @@ export function createFeeder<S extends string>({ walk, beg, eat, lick, bite, spe
       if (stage === 'eating') {
         const dip = still ? 1 : phase < 0 ? 0 : (1 - Math.cos(phase * Math.PI * 2)) / 2;
         // head up, it moves across from the piece it has had to the next, and is there well before the bite
-        const next = PILE[Math.max(0, landed ? bowl.left : bowl.left - 1)], had = PILE[bowl.left] ?? next;
+        const pate = bowl.food.kind === 'pate', spots = pate ? LICKS : PILE;
+        const at = Math.max(0, landed ? bowl.left : bowl.left - 1);
+        const next = spots[at], had = spots[bowl.left] ?? next;
         const way = landed ? 1 : ease(phase < 0 ? 1 + (phase * bite) / SETTLE : phase / 0.35);
         const from = phase < 0 ? { x: 0, z: 0 } : had;
-        return act(eat, { face, t: dip, aim: { x: from.x + (next.x - from.x) * way, z: from.z + (next.z - from.z) * way } });
+        const aim: NonNullable<Act<S>['aim']> = { x: from.x + (next.x - from.x) * way, z: from.z + (next.z - from.z) * way };
+        if (pate) {
+          // the tongue goes down to the pate as it stands there, before that lick takes it
+          const high = (i: number) => pateHeight(spots[i].x, spots[i].z, i + 1);
+          const before = bowl.left < spots.length ? high(bowl.left) : high(at);
+          aim.y = before + (high(at) - before) * way;
+        }
+        return act(eat, { face, t: dip, aim });
       }
       if (stage === 'licking') {
         if (t < LICK_SECONDS) return act(lick, { face });

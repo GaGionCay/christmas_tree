@@ -1984,8 +1984,9 @@ describe('feeding the pets', () => {
     await wait(31);
     fireEvent.click(screen.getByTestId('cat-hungry'));
     const menu = screen.getByRole('dialog', { name: 'Cho Nhím ăn' });
-    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['✕', 'Catsrang', "Cat's Eye", 'Whiskas']);
-    fireEvent.click(within(menu).getByRole('button', { name: 'Whiskas' }));
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['✕', 'Royal Canin', 'Whiskas', 'Me-O', 'Catsrang', "Cat's Eye", 'Whiskas']);
+    expect(within(menu).getByText(/Pate/)).toBeTruthy();
+    fireEvent.click(within(menu).getByRole('button', { name: 'Me-O' }));
     expect(screen.queryByTestId('cat-hungry')).toBeNull();
     expect(screen.getByRole('button', { name: 'Cho Nhím ăn' })).toHaveProperty('disabled', true);
     await wait(5);

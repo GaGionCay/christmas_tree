@@ -15,7 +15,7 @@ import { tetHang } from '../lib/hanging';
 import { watchTaps } from '../lib/tap';
 import type { CatState } from '../lib/cat';
 import { HUNGRY } from './FeedMenu';
-import { PILE } from '../lib/feeding';
+import { portions } from '../lib/feeding';
 import type { DogState } from '../lib/dog';
 
 const CAT_FACES: Record<CatState, string> = { sit: '🐈', orbit_tree: '🐈', groom_lick: '😽', face_wash: '😺', curled_sleep: '😴', warm_loaf_rest: '😌', excited_look_up: '😻', stalk: '🐈', pounce: '🐈', bat: '🐈', beg: '😺', eat: '😽', lick: '😋' };
@@ -53,7 +53,7 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
     const style = { left, top: `${(py(0.28) / H) * 100}%` };
     if (meal) return (
       <span data-testid={`${id}-bowl`} data-left={meal.left} className="absolute flex -translate-x-1/2 translate-y-3 flex-col items-center text-[9px] leading-none" style={{ ...style, opacity: feeder.opacity }}>
-        <span aria-hidden className="h-1 rounded-full" style={{ width: `${(meal.left / PILE.length) * 1.5}rem`, background: '#9c6230' }} />
+        <span aria-hidden className={meal.food.kind === 'pate' ? 'h-1.5 rounded-t-full' : 'h-1 rounded-full'} style={{ width: `${(meal.left / portions(meal.food)) * 1.5}rem`, background: meal.food.kind === 'pate' ? '#b9775a' : '#9c6230' }} />
         <span aria-hidden className="h-2.5 w-7 rounded-b-full" style={{ background: meal.food.color }} />
       </span>
     );

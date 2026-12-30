@@ -9,6 +9,8 @@ import { snowHeight } from './petKit';
 export const RADIUS = 2.87;
 /** Grown: the size of the whole model. */
 export const CAT_SCALE = 1.7;
+/** Licking pate: the height of it the eating pose is made for, and how far the head draws back to let the tongue reach. */
+const LAP = { y: 0.007, z: 0.0418 };
 /** Sizes of the head and the eyes against the rest of it. */
 const HEAD = 0.86, EYES = 0.88;
 
@@ -224,7 +226,7 @@ export function buildCat() {
     }
   }
   strokes(head, hairs, whisker);
-  const tongue = mesh(head, new THREE.BoxGeometry(0.03, 0.009, 0.05), pink, 0, chin.y - 0.004, chin.z - 0.008);
+  const tongue = mesh(head, new THREE.SphereGeometry(0.025, 8, 6).scale(0.6, 0.18, 1), pink, 0, chin.y - 0.004, chin.z - 0.008);
   const eyes = [-1, 1].map((s) => {
     const eye = new THREE.Group();
     ball(eye, 0.03, liner).scale.set(1.16, 0.98, 0.42);
@@ -318,7 +320,7 @@ export function buildCat() {
   const now: Pose = { ...SIT };
   let facing = 0, aloof = 0, first = true;
   /** How far it is bent to its bowl, and where the last bite had its mouth. */
-  let atBowl = 0, bite = { dip: 0, x: 0, z: 0 };
+  let atBowl = 0, bite: { dip: number; x: number; z: number; y?: number } = { dip: 0, x: 0, z: 0 };
   /** `width` is how wide the lowest branches reach, for the wider trees; `size` shrinks it on phones. */
   const update = (brain: CatBrain, time: number, delta: number, still: boolean, width = 0, size = 1) => {
     group.scale.setScalar(CAT_SCALE * size);
@@ -365,9 +367,11 @@ export function buildCat() {
     const eating = state === 'eat', dip = eating ? brain.act!.t : 0;
     if (eating) bite = { dip, ...brain.act!.aim! };
     atBowl = still || first ? Number(eating) : atBowl + (Number(eating) - atBowl) * k;
+    // pate it licks: the head stays just clear of it, and follows it down as it goes
+    const lapping = bite.y !== undefined;
     head.position.x += (bite.x / CAT_SCALE) * atBowl;
-    head.position.y += (1 - bite.dip) * 0.09 * atBowl;
-    head.position.z += (bite.z / CAT_SCALE) * atBowl;
+    head.position.y += ((1 - bite.dip) * 0.09 + (lapping ? (bite.y! - LAP.y) / CAT_SCALE : 0)) * atBowl;
+    head.position.z += (bite.z / CAT_SCALE - (lapping ? LAP.z : 0)) * atBowl;
     // the collar stays on the chest, under the chin, and flattens as the cat curls up
     // held clear of the bowl while it eats
     ruff.position.set(head.position.x * 0.5, THREE.MathUtils.lerp(head.position.y - 0.19, 0.14, atBowl), head.position.z * (0.7 - 0.25 * atBowl));
@@ -378,10 +382,15 @@ export function buildCat() {
       hip.scale.setScalar(0.6 + 0.4 * sitting);
     });
     const lips = state === 'lick' ? Math.sin(t * 7) : 0;
-    tongue.visible = (state === 'groom_lick' && licking > 0) || state === 'lick' || dip > 0.6;
+    tongue.visible = (state === 'groom_lick' && licking > 0) || state === 'lick' || dip > (lapping ? 0.2 : 0.6);
+    // at pate it comes right out, broad and curved down to the food
+    const out = lapping && eating ? dip : 0;
+    tongue.scale.set(1 + 0.6 * out, 1, 1 + 0.45 * out);
+    tongue.rotation.x = 0.12 * out;
     // round the lips after a meal
     tongue.position.x = lips * 0.022;
-    tongue.position.y = chin.y - 0.004 + Math.abs(lips) * 0.012;
+    tongue.position.y = chin.y - 0.004 + Math.abs(lips) * 0.012 - 0.004 * out;
+    tongue.position.z = chin.z - 0.008 + 0.012 * out;
     for (const eye of eyes) eye.scale.y = EYES * Math.max(0.1, now.eyes);
     const twitch = brain.poked > 0 || state === 'excited_look_up' ? Math.sin(t * 28) * 0.25 : 0;
     ears.forEach((ear, i) => { ear.rotation.z = (i ? -1 : 1) * 0.42 + (i ? twitch : 0); });
@@ -436,5 +445,8 @@ export function buildCat() {
   /** Where its mouth is, in the scene. */
   const mouthAt = (out: THREE.Vector3) => { group.updateWorldMatrix(true, true); return head.localToWorld(out.set(0, -0.066, 0.135)); };
 
-  return { group, update, rim, above, gait, mouth: mouthAt };
+  /** The end of its tongue, which is what meets the pate. */
+  const tongueTip = (out: THREE.Vector3) => { group.updateWorldMatrix(true, true); return tongue.localToWorld(out.set(0, 0, 0.025)); };
+
+  return { group, update, rim, above, gait, mouth: mouthAt, tongueTip };
 }

@@ -8,8 +8,13 @@ import { BOWL_RADIUS, bowlSpot, buildBowls, eatFace } from '../three/food';
 import { createCat, createCatFeeder } from './cat';
 import { createDog, createDogFeeder } from './dog';
 import { ASK_GAP, ASK_SECONDS, FIRST_ASK, FIRST_ASK_SECONDS, PILE } from './feeding';
+import { bare, LICK_EDGE, LICKS, PATE_R, pateHeight } from './pate';
 
-const food = { kind: 'hat' as const, ...MENU.cat[0].brands[0] };
+const food = { kind: 'hat' as const, ...MENU.cat[1].brands[0] };
+const pate = { kind: 'pate' as const, ...MENU.cat[0].brands[0] };
+/** Points all over the mound, to see what a lick takes. */
+const MOUND: [number, number][] = [];
+for (let x = -PATE_R; x <= PATE_R; x += 0.006) for (let z = -PATE_R; z <= PATE_R; z += 0.006) if (Math.hypot(x, z) <= PATE_R) MOUND.push([x, z]);
 const TICK = 0.05;
 /** A cat and its feeder, living together for so long. */
 const home = (random = () => 0) => {
@@ -166,11 +171,11 @@ describe('the bowls', () => {
   });
 
   it('are eaten from without a jerk, the head gliding from piece to piece', () => {
-    for (const id of ['cat', 'dog'] as const) {
+    for (const [id, served] of [['cat', food], ['dog', food], ['cat', pate]] as const) {
       const cat = createCat(), dog = createDog();
       const brain = id === 'cat' ? cat : dog, feeder = id === 'cat' ? createCatFeeder() : createDogFeeder();
       const model = id === 'cat' ? buildCat() : buildDog(true);
-      feeder.serve(food);
+      feeder.serve(served);
       let last: THREE.Vector3 | null = null, worst = 0;
       for (let i = 0, after = 0; after < 60 && i < 3000; i++) {
         feeder.advance(1 / 60, brain as never, { face: eatFace(id, true) });
@@ -183,7 +188,7 @@ describe('the bowls', () => {
         if (last && i > 90 && feeder.stage === 'eating') worst = Math.max(worst, at.distanceTo(last));
         last = at;
       }
-      expect(worst, id).toBeLessThan(0.04);
+      expect(worst, `${id}, ${served.kind}`).toBeLessThan(0.04);
     }
   });
 
@@ -207,5 +212,68 @@ describe('the bowls', () => {
       expect(cat.distanceTo(body(dogHome, dogR))).toBeGreaterThan(BOWL_RADIUS * size + 0.25 * DOG_SCALE * size);
       expect(dog.distanceTo(body(catHome, catR))).toBeGreaterThan(BOWL_RADIUS * size + 0.2 * CAT_SCALE * size);
     }
+  });
+});
+
+describe('pate', () => {
+  it('is lowered by every lick, only round the spot, until none is left', () => {
+    for (let left = LICKS.length; left > 0; left--) {
+      const spot = LICKS[left - 1];
+      let gone = 0;
+      for (const [x, z] of MOUND) {
+        const taken = pateHeight(x, z, left) - pateHeight(x, z, left - 1);
+        expect(taken).toBeGreaterThanOrEqual(0);
+        if (taken > 1e-9) expect(Math.hypot(x - spot.x, z - spot.z)).toBeLessThan(LICK_EDGE);
+        gone += taken;
+      }
+      expect(gone, `lick ${left - 1}`).toBeGreaterThan(0.01);
+    }
+    for (const [x, z] of MOUND) expect(pateHeight(x, z, 0)).toBeCloseTo(bare(x, z), 6);
+  });
+
+  it('goes under the tip of the tongue, as the lick lands and not before', () => {
+    const model = buildCat(), cat = createCat(), feeder = createCatFeeder(), bowls = buildBowls();
+    cat.home = 1.55;
+    feeder.serve(pate);
+    let left = LICKS.length, licks = 0;
+    for (let i = 0; i < 2000 && feeder.bowl; i++) {
+      feeder.advance(TICK, cat, { face: eatFace('cat', true) });
+      cat.advance(TICK);
+      model.update(cat, i * TICK, 1, false, 0, 1);
+      bowls.update('cat', feeder, cat.home, catRadius(cat.home, 0), 1, true);
+      const now = feeder.bowl?.left ?? 0;
+      if (now === left) continue;
+      expect(left - now).toBe(1);
+      left = now;
+      licks++;
+      const dish = bowls.group.getObjectByName('cat-bowl')!;
+      dish.updateWorldMatrix(true, false);
+      const tip = dish.worldToLocal(model.tongueTip(new THREE.Vector3())), spot = LICKS[now];
+      expect(Math.hypot(tip.x - spot.x, tip.z - spot.z), `lick ${now}`).toBeLessThan(0.015);
+      expect(Math.abs(tip.y - pateHeight(spot.x, spot.z, now + 1)), `lick ${now}`).toBeLessThan(0.012);
+    }
+    expect(licks).toBe(LICKS.length);
+  });
+
+  it('is what the bowl shows, with the dent left as it was when the meal is interrupted', () => {
+    const { cat, feeder, live, until } = home();
+    const bowls = buildBowls();
+    feeder.serve(pate);
+    const dish = bowls.group.getObjectByName('cat-bowl')!;
+    const mound = dish.getObjectByName('pate') as THREE.Mesh, kibble = dish.getObjectByName('kibble')!;
+    const heights = () => {
+      bowls.update('cat', feeder, cat.home, 3, 1, true);
+      return Array.from(mound.geometry.attributes.position.array).filter((_, i) => i % 3 === 1);
+    };
+    const full = heights();
+    expect([mound.visible, kibble.visible]).toEqual([true, false]);
+    until(() => feeder.bowl!.left === LICKS.length - 5);
+    const dented = heights();
+    expect(dented.filter((y, i) => y < full[i] - 0.001).length).toBeGreaterThan(20);
+    cat.poke();
+    live(1.5);
+    expect(feeder.bowl!.left).toBe(LICKS.length - 5);
+    expect(heights()).toEqual(dented);
+    until(() => !feeder.bowl);
   });
 });
