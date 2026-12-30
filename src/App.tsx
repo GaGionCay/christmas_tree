@@ -46,8 +46,7 @@ import ResizeHandle from './components/ResizeHandle';
 import { clampPanel, loadPanelWidth, savePanelWidth, loadPanelState, savePanelState } from './lib/panel';
 import Presence from './components/Presence';
 import MenuDock from './components/MenuDock';
-import { useMenuSlide } from './components/useMenuSlide';
-import { isDesktop } from './lib/sidebar';
+import { isDesktop, loadSidebarHidden, saveSidebarHidden, watchDesktop } from './lib/sidebar';
 import { skyLaunches, stageRules, type StageMode } from './lib/interaction';
 
 const NARROW = '(max-width: 639px)';
@@ -86,7 +85,8 @@ export default function App() {
   const [cardsTab, setCardsTab] = useState<CardsTab>('cards');
   const [drawer, setDrawer] = useState(false);
   // the menu put away, to give the tree the whole width; only where it is a column of its own
-  const menu = useMenuSlide();
+  const [menuHidden, setMenuHidden] = useState(loadSidebarHidden);
+  const desktop = useSyncExternalStore(watchDesktop, isDesktop);
   // focus that was on a control about to go moves to its opposite number
   const refocus = useRef(false);
   const [stageMode, setStageMode] = useState<StageMode>('open');
@@ -304,13 +304,15 @@ export default function App() {
 
   const toggleMenu = () => {
     refocus.current = !!document.activeElement?.closest('#app-menu, [data-menu-dock]');
-    menu.toggle();
+    saveSidebarHidden(!menuHidden);
+    setMenuHidden(!menuHidden);
   };
   useEffect(() => {
     if (!refocus.current) return;
     refocus.current = false;
-    document.getElementById(menu.hidden ? 'menu-show' : 'menu-hide')?.focus();
-  }, [menu.hidden]);
+    // the button may still be off the screen: focusing it must not scroll the page to it
+    document.getElementById(menuHidden ? 'menu-show' : 'menu-hide')?.focus({ preventScroll: true });
+  }, [menuHidden]);
   // “[” puts the menu away and brings it back
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -497,18 +499,16 @@ export default function App() {
     <div className="flex h-dvh">
       <Backdrop />
       {drawer && <div className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={() => setDrawer(false)} />}
-      <aside id="app-menu" inert={menu.hidden && !menu.slide && menu.desktop} className={`glass ${gift ? '!border-rose-400/40' : '!border-amber-300/30'} fixed inset-y-0 left-0 z-40 w-[calc(300px+env(safe-area-inset-left))] max-w-[85vw] shrink-0 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] transition-[translate,visibility] duration-300 ease-panel motion-reduce:transition-none lg:static lg:translate-x-0 ${drawer ? 'translate-x-0' : 'invisible -translate-x-full'} ${menu.slide === 'waiting' || menu.slide === 'gliding'
-        // on the move it lies over the stage, which has its full width under it
-        ? 'slid-over lg:visible lg:ml-0 lg:-mr-[calc(300px+env(safe-area-inset-left))] lg:transition-none'
-        : menu.hidden
-          // it leaves to the left and the stage follows; visibility waits for it to be gone, and returns at once
-          ? `lg:invisible lg:-ml-[calc(300px+env(safe-area-inset-left))] ${menu.eased ? 'lg:motion-safe:transition-[margin,visibility]' : ''}`
-          : `lg:visible ${menu.eased ? 'lg:motion-safe:transition-[margin]' : ''}`}`}>
+      <aside id="app-menu" inert={menuHidden && desktop} className={`glass ${gift ? '!border-rose-400/40' : '!border-amber-300/30'} fixed inset-y-0 left-0 z-40 w-[calc(300px+env(safe-area-inset-left))] max-w-[85vw] shrink-0 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] transition-[translate,visibility] duration-300 ease-panel motion-reduce:transition-none lg:static lg:translate-x-0 ${drawer ? 'translate-x-0' : 'invisible -translate-x-full'} lg:duration-[250ms] ${menuHidden
+        // its column narrows to nothing and the page beside it widens with it, so the two cannot come apart;
+        // visibility waits for it to be gone, and returns at once
+        ? 'lg:invisible lg:-ml-[calc(300px+env(safe-area-inset-left))] lg:motion-safe:transition-[margin,visibility]'
+        : 'lg:visible lg:motion-safe:transition-[margin]'}`}>
         <Sidebar view={view} onView={goto} onNewTree={() => void newTree()} onOpenCard={openCard}
           autoRotate={autoRotate} onRotate={() => setAutoRotate((v) => !v)} onZoom={zoom} onHide={toggleMenu} />
       </aside>
 
-      <main className={`flex min-w-0 flex-1 flex-col ${menu.hidden || menu.slide ? '' : 'lg:[--sal:0px]'}`}>
+      <main className={`flex min-w-0 flex-1 flex-col ${menuHidden ? '' : 'lg:[--sal:0px]'}`}>
         <div className={`glass z-20 flex items-center gap-2 border-x-0 border-t-0 pl-[calc(0.75rem+var(--sal))] pr-[calc(0.75rem+var(--sar))] pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] short:pb-1 ${gift ? '!border-b-rose-400/40' : '!border-b-amber-300/40'}`}>
           <button className="btn glass lg:hidden" onClick={() => setDrawer(true)} aria-label={t('Open menu', 'Mở menu')}>☰</button>
           <WorkspaceTabs onSwitch={switchSpace} />
@@ -527,7 +527,7 @@ export default function App() {
         <div data-testid="stage" className={`absolute inset-0 ${resizing ? '' : 'transition-[right,bottom] duration-300 ease-panel motion-reduce:transition-none'} ${!docked ? '' : collapsed ? 'max-sm:bottom-[calc(4rem+var(--sab))] max-sm:top-14' : 'max-sm:bottom-1/2 max-sm:top-14 sm:right-[calc(var(--panel)+12px+var(--sar))]'}`}>
         {/* the edge toward the panel fades into the sky behind, so the narrowed scene has no hard border */}
         <div className={`stage-edge absolute inset-0 ${docked && !collapsed ? 'stage-edge-soft' : ''}`}>
-          <Stage slide={menu.slide} tree={stageTree} locked={!unlocked} autoRotate={autoRotate} command={command}
+          <Stage tree={stageTree} locked={!unlocked} autoRotate={autoRotate} command={command}
             view={{ opened: new Set(progress.opened), openMode, focusId: view === 'cards' ? focusId ?? selectedId : focusId, hoverId: null }}
             onDrag={rules.drag ? (id, pos) => { pickCard(id); moveCard(id, pos, 'drag'); } : undefined}
             onCard={onCard} onTopper={onTopper} onGift={onGift}
@@ -686,7 +686,7 @@ export default function App() {
             <span aria-hidden>«</span>
           </button>
         )}
-        {menu.headed && <MenuDock autoRotate={autoRotate} onShow={toggleMenu} onRotate={() => setAutoRotate((v) => !v)} onZoom={zoom} />}
+        {menuHidden && <MenuDock autoRotate={autoRotate} onShow={toggleMenu} onRotate={() => setAutoRotate((v) => !v)} onZoom={zoom} />}
         </div>
       </main>
 

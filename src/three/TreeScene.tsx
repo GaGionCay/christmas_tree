@@ -145,8 +145,6 @@ function Content(props: SceneProps) {
   /** Shows `view`: the lens for going in, the camera's distance for going out. */
   const show = (view: View) => {
     lookingAt.current = view;
-    // read by whatever means to hold the canvas at another width for a moment
-    gl.domElement.toggleAttribute('data-zoomed', view.z !== 1);
     const off = camera.position.clone().sub(target);
     camera.position.copy(target).add(off.setLength(homeLength() * backOf(view)));
     const box = gl.domElement;
@@ -349,25 +347,30 @@ function Content(props: SceneProps) {
 
   // R3F hears of a new stage size only after React has rendered, a frame or more behind a sliding panel.
   // Reading it here keeps canvas, bloom and camera in step with the very frame about to be drawn.
-  const fitted = useRef<{ composer: typeof composer; width: number; height: number }>(undefined);
+  /** How much of the canvas shows: it may be wider than its stage, which cuts it off evenly at both sides. */
+  const seenWidth = () => gl.domElement.closest('[data-view-holder]')?.parentElement?.clientWidth || gl.domElement.clientWidth;
+  const fitted = useRef<{ composer: typeof composer; width: number; height: number; framed: number }>(undefined);
   const fit = () => {
     const box = gl.domElement.parentElement;
     const width = box?.clientWidth, height = box?.clientHeight;
     if (!width || !height) return;
     const now = get().size;
     if (now.width !== width || now.height !== height) get().setSize(width, height, now.top, now.left);
+    // the picture is composed for what shows; anything wider than it is tall by 1.1 is composed alike
+    const framed = Math.min(seenWidth() || width, Math.round(height * 1.1));
     const last = fitted.current;
-    if (last?.composer === composer && last.width === width && last.height === height) return;
-    fitted.current = { composer, width, height };
-    composer.setSize(width, height);
+    const resized = last?.composer !== composer || last.width !== width || last.height !== height;
+    if (!resized && last.framed === framed) return;
+    fitted.current = { composer, width, height, framed };
+    if (resized) composer.setSize(width, height);
     const lens = camera as THREE.PerspectiveCamera;
-    lens.fov = homeFov(width, height);
-    const home = homeDistance(width, height);
+    lens.fov = homeFov(framed, height);
+    const home = homeDistance(framed, height);
     refitCamera(camera, target, lastHome.current, home, HOME_Y);
     camera.lookAt(target);
     centre.current = null;
     lastHome.current = home;
-    clearBar(lens, width, height, TARGET, HOME_Y);
+    clearBar(lens, width, height, TARGET, HOME_Y, framed);
     framing.current = { zoom: lens.zoom, offsetY: lens.view?.enabled ? lens.view.offsetY : 0 };
     show(zoomAt(lookingAt.current, lookingAt.current.z, 0.5, 0.5, limits()));
   };
@@ -412,7 +415,7 @@ function Content(props: SceneProps) {
       || (over?.id === 'dog' && props.dog?.state === 'walk');
     if (walkedOff) { overPet.current = null; leave(); }
     // upright screens show little to either side: there the pets are smaller, and rest in the front corners
-    const shaped = size.width / size.height, narrow = shaped < 0.75;
+    const shaped = (seenWidth() || size.width) / size.height, narrow = shaped < 0.75;
     const petSize = narrow ? 0.8 : 1;
     const width = radiusAt(shape, 0);
     // the two play together now and then, when both are there and have nothing on
@@ -540,7 +543,8 @@ function Content(props: SceneProps) {
   const overHead = (model: { above: (out: THREE.Vector3) => THREE.Vector3 }) => {
     const at = model.above(new THREE.Vector3()).project(camera);
     const { clientWidth: w, clientHeight: h } = gl.domElement;
-    return [THREE.MathUtils.clamp(((at.x + 1) / 2) * w, 90, w - 90), THREE.MathUtils.clamp(((1 - at.y) / 2) * h, 60, h)] as const;
+    const cut = Math.max(0, (w - (seenWidth() || w)) / 2);
+    return [THREE.MathUtils.clamp(((at.x + 1) / 2) * w, cut + 90, w - cut - 90), THREE.MathUtils.clamp(((1 - at.y) / 2) * h, 60, h)] as const;
   };
 
   /**

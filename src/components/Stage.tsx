@@ -13,8 +13,7 @@ import { silhouetteOf } from '../lib/archetypes';
 import TreeFlat from './Tree2D';
 import type { Hover, SceneProps } from '../three/TreeScene';
 import { useStore } from '../store';
-import type { Slide } from './useMenuSlide';
-import { SIDEBAR } from '../lib/sidebar';
+import { isDesktop, watchDesktop } from '../lib/sidebar';
 import { boxNumber, wordsFor } from '../lib/gifts';
 import { probeWebgl } from '../lib/webgl';
 
@@ -32,7 +31,7 @@ export const webglAvailable = (() => {
   return probeWebgl();
 })();
 
-export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope' | 'cat' | 'onCat' | 'dog' | 'onDog' | 'play' | 'follow' | 'feed' | 'onFeed' | 'petting'> & { slide?: Slide }) {
+export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope' | 'cat' | 'onCat' | 'dog' | 'onDog' | 'play' | 'follow' | 'feed' | 'onFeed' | 'petting'>) {
   const { t, role, progress } = useStore();
   const [hover, setHover] = useState<Hover | null>(null);
   const [lost, setLost] = useState(false);
@@ -193,24 +192,71 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   // these are only read so that a change in any draws them again
   void catMeal; void dogMeal; void catHand; void dogHand;
   const flatView = !webglAvailable || lost;
+  const desktop = useSyncExternalStore(watchDesktop, isDesktop);
 
   return (
-    <div className={`absolute inset-0 ${props.slide ? 'holding' : ''}`}>
-      {webglAvailable && !lost ? (
-        // while the menu moves it is as wide as the window and centred on the stage: see useMenuSlide
-        <div data-view-holder className="absolute inset-y-0" style={props.slide === 'waiting' ? { left: SIDEBAR, right: 0 }
-          : props.slide ? { left: 'calc(50% - 50vw)', width: '100vw' } : { left: 0, right: 0 }}>
-        <Boundary fallback={flat}>
-          <Suspense fallback={<p className="flex h-full items-center justify-center text-slate-400">✨ {t('Lighting the tree…', 'Đang thắp đèn…')}</p>}>
-            <TreeScene {...full} />
-          </Suspense>
-        </Boundary>
-        </div>
-      ) : flat}
+    <div className="absolute inset-0 overflow-clip">
+      {/* Beside the menu the canvas is as wide as the window, centred on the stage and cut off at its edges,
+          so that it is never resized as the menu comes and goes. What is pinned to a pet lives in here too. */}
+      <div data-view-holder className="absolute inset-y-0" style={desktop && !flatView ? { left: 'calc(50% - 50vw)', width: '100vw' } : { left: 0, right: 0 }}>
+        {webglAvailable && !lost ? (
+          <Boundary fallback={flat}>
+            <Suspense fallback={<p className="flex h-full items-center justify-center text-slate-400">✨ {t('Lighting the tree…', 'Đang thắp đèn…')}</p>}>
+              <TreeScene {...full} />
+            </Suspense>
+          </Boundary>
+        ) : flat}
+        {!flatView && !view.openMode && pets.map(({ id, feeder }) => feeder.asking && !(bubble?.who === id) && (
+          // the 3D view keeps it over the pet's head
+          <button key={id} type="button" data-testid={`${id}-hungry`} ref={(el) => { follow.current[`${id}Ask`] = el; }} onClick={() => setMenu(id)}
+            className={`glass hungry absolute z-20 flex w-max -translate-x-1/2 -translate-y-full cursor-pointer flex-col items-center rounded-2xl !border-amber-300 px-3 py-1.5 ${feeder.first ? 'text-sm' : 'text-xs'}`}
+            style={{ left: id === 'cat' ? '75%' : '25%', top: '60%' }}>
+            <span className={feeder.first ? 'text-3xl' : 'text-xl'} aria-hidden>🍽️</span>
+            <span role="status" className="font-semibold text-amber-200">{HUNGRY[id]}</span>
+            {feeder.first && <span className="text-[11px]">Chạm để cho ăn</span>}
+          </button>
+        ))}
+        {!flatView && !view.openMode && pets.map(({ id, feeder }) => feeder.refusing && (
+          <div key={id} role="status" ref={(el) => { follow.current[`${id}Ask`] = el; }}
+            className="glass pop pointer-events-none absolute z-20 w-max -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
+            style={{ left: id === 'cat' ? '75%' : '25%', top: '60%' }}>
+            {FULL[id]}
+          </div>
+        ))}
+        {!flatView && !view.openMode && pets.map(({ id, feeder }) => petting[id].asking && !feeder.asking && !(bubble?.who === id) && (
+          // not to be tapped: a hand goes to the pet itself
+          <div key={id} role="status" data-testid={`${id}-stroke`} ref={(el) => { follow.current[`${id}Pet`] = el; }}
+            className="glass pop pointer-events-none absolute z-20 w-max -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs font-semibold text-amber-200"
+            style={{ left: id === 'cat' ? '75%' : '25%', top: '60%' }}>
+            {STROKE_ME[id]}
+          </div>
+        ))}
+        {catShown && (bubble?.who === 'cat' || (hover?.id === 'cat' && !feed.cat.asking && !feed.cat.refusing && !petting.cat.asking)) && (
+          // one stack, so that what is said or hinted stays above the name and never over it
+          <div ref={(el) => { follow.current.cat = el; }} className="pointer-events-none absolute z-20 flex w-max -translate-x-1/2 -translate-y-full flex-col items-center gap-1"
+            style={bubble?.who === 'cat' ? { left: bubble.x, top: bubble.y! - 40 } : { left: hover!.x, top: hover!.y - 10 }}>
+            {bubble?.who === 'cat' ? <div role="status" className="glass pop max-w-64 rounded-xl px-3 py-2 text-xs">{bubble.text}</div>
+              : !bubble && <div role="tooltip" className="glass max-w-64 rounded-xl px-3 py-2 text-xs">{tip}</div>}
+            <span data-testid="cat-name" className="glass rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">{CAT_NAME}</span>
+          </div>
+        )}
+        {bubble && bubble.who !== 'cat' && (
+          <div role="status" ref={(el) => { if (bubble.who) follow.current[bubble.who] = el; }} className="glass pop pointer-events-none absolute z-20 w-max max-w-64 -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
+            style={bubble.x === undefined ? { left: '50%', top: '32%' } : { left: bubble.x, top: bubble.y! - 40 }}>
+            {bubble.text}
+          </div>
+        )}
+        {hover && tip && hover.id !== 'cat' && !(bubble && hover.id === 'dog') && (
+          <div role="tooltip" className="glass pointer-events-none absolute z-20 max-w-64 -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
+            style={{ left: hover.x, top: hover.y - 14 }}>
+            {tip}
+          </div>
+        )}
+      </div>
       {webglAvailable && !lost && !view.openMode && (dogShown || catShown) && (
         // between the two pets, just above the bar along the bottom; a phone has no room there between a
         // running dog and its bone, so there they stand up the right-hand side, under the header
-        <div data-glide className="pointer-events-none absolute inset-x-0 bottom-[calc(4.75rem+var(--sab))] z-[5] flex justify-center gap-2 short:bottom-[calc(0.75rem+var(--sab))] max-sm:bottom-auto max-sm:left-auto max-sm:right-[calc(0.5rem+var(--sar))] max-sm:top-36 max-sm:flex-col">
+        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(4.75rem+var(--sab))] z-[5] flex justify-center gap-2 short:bottom-[calc(0.75rem+var(--sab))] max-sm:bottom-auto max-sm:left-auto max-sm:right-[calc(0.5rem+var(--sar))] max-sm:top-36 max-sm:flex-col">
           {dogShown && (
             <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50" disabled={boneOut || !!feed.dog.bowl}
               onClick={() => hound.throwToy()} aria-label={t('Throw a bone', 'Ném xương')}>🦴 <span className="max-sm:sr-only">{t('Throw a bone', 'Ném xương')}</span></button>
@@ -232,31 +278,6 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
           ))}
         </div>
       )}
-      {!flatView && !view.openMode && pets.map(({ id, feeder }) => feeder.asking && !(bubble?.who === id) && (
-        // the 3D view keeps it over the pet's head
-        <button key={id} type="button" data-testid={`${id}-hungry`} ref={(el) => { follow.current[`${id}Ask`] = el; }} onClick={() => setMenu(id)}
-          className={`glass hungry absolute z-20 flex w-max -translate-x-1/2 -translate-y-full cursor-pointer flex-col items-center rounded-2xl !border-amber-300 px-3 py-1.5 ${feeder.first ? 'text-sm' : 'text-xs'}`}
-          style={{ left: id === 'cat' ? '75%' : '25%', top: '60%' }}>
-          <span className={feeder.first ? 'text-3xl' : 'text-xl'} aria-hidden>🍽️</span>
-          <span role="status" className="font-semibold text-amber-200">{HUNGRY[id]}</span>
-          {feeder.first && <span className="text-[11px]">Chạm để cho ăn</span>}
-        </button>
-      ))}
-      {!flatView && !view.openMode && pets.map(({ id, feeder }) => feeder.refusing && (
-        <div key={id} role="status" ref={(el) => { follow.current[`${id}Ask`] = el; }}
-          className="glass pop pointer-events-none absolute z-20 w-max -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
-          style={{ left: id === 'cat' ? '75%' : '25%', top: '60%' }}>
-          {FULL[id]}
-        </div>
-      ))}
-      {!flatView && !view.openMode && pets.map(({ id, feeder }) => petting[id].asking && !feeder.asking && !(bubble?.who === id) && (
-        // not to be tapped: a hand goes to the pet itself
-        <div key={id} role="status" data-testid={`${id}-stroke`} ref={(el) => { follow.current[`${id}Pet`] = el; }}
-          className="glass pop pointer-events-none absolute z-20 w-max -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs font-semibold text-amber-200"
-          style={{ left: id === 'cat' ? '75%' : '25%', top: '60%' }}>
-          {STROKE_ME[id]}
-        </div>
-      ))}
       {menu && !view.openMode && (menu === 'cat' ? catShown : dogShown) && (
         <FeedMenu pet={menu} onClose={() => setMenu(null)} onPick={(food) => {
           // the games stop for a meal
@@ -264,27 +285,6 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
           feed[menu].serve(food);
           setMenu(null);
         }} />
-      )}
-      {catShown && (bubble?.who === 'cat' || (hover?.id === 'cat' && !feed.cat.asking && !feed.cat.refusing && !petting.cat.asking)) && (
-        // one stack, so that what is said or hinted stays above the name and never over it
-        <div ref={(el) => { follow.current.cat = el; }} className="pointer-events-none absolute z-20 flex w-max -translate-x-1/2 -translate-y-full flex-col items-center gap-1"
-          style={bubble?.who === 'cat' ? { left: bubble.x, top: bubble.y! - 40 } : { left: hover!.x, top: hover!.y - 10 }}>
-          {bubble?.who === 'cat' ? <div role="status" className="glass pop max-w-64 rounded-xl px-3 py-2 text-xs">{bubble.text}</div>
-            : !bubble && <div role="tooltip" className="glass max-w-64 rounded-xl px-3 py-2 text-xs">{tip}</div>}
-          <span data-testid="cat-name" className="glass rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">{CAT_NAME}</span>
-        </div>
-      )}
-      {bubble && bubble.who !== 'cat' && (
-        <div role="status" ref={(el) => { if (bubble.who) follow.current[bubble.who] = el; }} className="glass pop pointer-events-none absolute z-20 w-max max-w-64 -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
-          style={bubble.x === undefined ? { left: '50%', top: '32%' } : { left: bubble.x, top: bubble.y! - 40 }}>
-          {bubble.text}
-        </div>
-      )}
-      {hover && tip && hover.id !== 'cat' && !(bubble && hover.id === 'dog') && (
-        <div role="tooltip" className="glass pointer-events-none absolute z-20 max-w-64 -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
-          style={{ left: hover.x, top: hover.y - 14 }}>
-          {tip}
-        </div>
       )}
     </div>
   );

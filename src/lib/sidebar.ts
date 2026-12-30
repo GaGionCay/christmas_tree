@@ -9,20 +9,6 @@ export const watchDesktop = (changed: () => void) => {
   return () => query?.removeEventListener('change', changed);
 };
 
-/** The width of the menu's column, as in its classes. */
-export const SIDEBAR = 300;
-
-/**
- * Whether the 3D view may stay at full width while the menu moves, to be resized once rather than at every
- * step. Only where that shows the same picture: a stage wider than it is tall both ways (narrower ones are
- * framed differently), and no zoom, which is measured in shares of the width.
- */
-export function canHoldCanvas(stage: Element | null, opening: boolean): boolean {
-  if (!stage || stage.querySelector('canvas[data-zoomed]')) return false;
-  const { width, height } = stage.getBoundingClientRect();
-  return height > 0 && (width - (opening ? SIDEBAR : 0)) / height >= 1.1;
-}
-
 export function loadSidebarHidden(): boolean {
   try { return localStorage.getItem(KEY) === 'hidden'; } catch { return false; }
 }
