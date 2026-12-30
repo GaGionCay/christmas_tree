@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { HOMEWARD, centredOn, follow, kept, petUnder, type Seen } from './focus';
+import { HOMEWARD, follow, kept, petUnder, type Seen } from './focus';
 import { turnAbout } from './orbit';
 import { CLOSEST, HOME_VIEW, applyView, limitsAt, zoomAt, type View } from './zoom';
 
@@ -100,21 +100,5 @@ describe('what was zoomed in on stays put', () => {
       expect(Math.hypot(camera.position.x, camera.position.z)).toBeGreaterThan(Math.hypot(to.x, to.z) + 4);
       expect(camera.position.y).toBeGreaterThan(0);
     }
-  });
-
-  it('and comes to the middle when focused', () => {
-    const { drawn } = scene(), high = new THREE.Vector3(1.9, 1.5, 2.1), at = drawn(HOME_VIEW, high);
-    same(drawn(centredOn(HOME_VIEW, 3, at[0], at[1]), high), [0.5, 0.5]);
-    // from a view already zoomed in, too
-    const close = zoomAt(HOME_VIEW, 2, 0.6, 0.8, LIMITS), now = drawn(close, high);
-    same(drawn(centredOn(close, 3, now[0], now[1]), high), [0.5, 0.5]);
-  });
-
-  it('or as near the middle as the picture goes, for one at its very foot', () => {
-    const { drawn } = scene(), at = drawn(HOME_VIEW, pet);
-    const [x, y] = drawn(centredOn(HOME_VIEW, 3, at[0], at[1]), pet);
-    expect(x).toBeCloseTo(0.5, 5);
-    expect(y).toBeGreaterThanOrEqual(0.5);
-    expect(y).toBeLessThan(0.7);
   });
 });

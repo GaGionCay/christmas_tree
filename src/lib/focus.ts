@@ -1,9 +1,8 @@
 /**
  * What the visitor zoomed in on: which pet the pointer means, how the view goes along with it when it
- * walks, and the window that puts it in the middle.
+ * walks.
  */
 import * as THREE from 'three';
-import { lensOf, type View } from './zoom';
 
 /** A pet is meant by a pointer this near its middle, in its own heights, and never less than this in pixels. */
 const ROOM = 0.7, LEAST = 48;
@@ -43,11 +42,4 @@ export function follow(camera: THREE.Vector3, target: THREE.Vector3, from: THREE
   const by = to.clone().sub(from.clone().applyAxisAngle(UP, angle));
   camera.applyAxisAngle(UP, angle).add(by);
   target.applyAxisAngle(UP, angle).add(by);
-}
-
-/** The window at magnification `z` with what is now at (px, py), in fractions of the stage, in its middle. */
-export function centredOn(view: View, z: number, px: number, py: number): View {
-  const lens = lensOf(view), is = Math.max(1, z), room = 1 - 1 / is;
-  const place = (at: number) => Math.min(room, Math.max(0, at - 0.5 / is));
-  return { z, x: place(view.x + px / lens), y: place(view.y + py / lens) };
 }

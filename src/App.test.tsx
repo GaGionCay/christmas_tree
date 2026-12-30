@@ -2157,6 +2157,36 @@ describe('feeding the pets', () => {
     expect(within(screen.getByRole('dialog', { name: 'Cho cún ăn' })).getAllByRole('button').map((b) => b.textContent))
       .toEqual(['✕', 'Royal Canin', 'SmartHeart', 'Ganador', 'Zenith']);
   });
+
+  const feedsBoth = async () => {
+    const wait = (seconds: number) => act(async () => { vi.advanceTimersByTime(seconds * 1000); });
+    await wait(31);
+    expect(screen.getByTestId('cat-hungry')).toBeTruthy();
+    expect(screen.getByTestId('dog-hungry')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cho Nhím ăn' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Cho Nhím ăn' })).getByRole('button', { name: 'Me-O' }));
+    await wait(2);
+    expect(screen.getByTestId('cat-bowl')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cho cún ăn' })).toHaveProperty('disabled', false);
+  };
+
+  it('feeds them while Open Cards is on', async () => {
+    markGuideSeen();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    await visit();
+    fireEvent.click(screen.getByRole('button', { name: /Mở thiệp/ }));
+    expect(screen.getByRole('progressbar')).toBeTruthy();
+    await feedsBoth();
+  });
+
+  it('feeds them beside a gift opened from its link, which starts in Open Cards', async () => {
+    markGuideSeen();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    await visit(await linkTo(gift()));
+    fireEvent.click(await screen.findByRole('button', { name: /Mở cây/ }));
+    await screen.findByRole('progressbar');
+    await feedsBoth();
+  });
 });
 
 describe('tapping the pets', () => {

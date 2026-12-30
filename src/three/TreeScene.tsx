@@ -18,7 +18,9 @@ import { makeHeart, showHearts } from './petKit';
 import { HOME_VIEW, applyView, backOf, clampView, lensOf, limitsAt, panBy, zoomAt, zoomedIn, type Framing, type View } from '../lib/zoom';
 import { watchZoom, type ZoomWatch } from '../lib/zoomGesture';
 import { createOrbit, pickCentre } from '../lib/orbit';
-import { centredOn, follow, kept, petUnder } from '../lib/focus';
+import { follow, kept, petUnder } from '../lib/focus';
+import { FILL, PITCH, pinchWatch, turnWatch, watchPose, type Watching } from '../lib/watch';
+import { cut, letThrough } from './seeThrough';
 import { lowPower, reducedMotion } from '../lib/motion';
 import { occasionLook } from '../lib/occasion';
 import { musicThemeOf } from '../services/audioEngine';
@@ -44,6 +46,9 @@ export interface SceneProps {
   view: CardView;
   locked: boolean;
   autoRotate: boolean;
+  /** The pet being watched up close, if any, and how to begin or end that. */
+  watch?: 'cat' | 'dog' | null;
+  onWatch?: (pet: 'cat' | 'dog' | null) => void;
   command: CameraCommand | null;
   onHover: (h: Hover | null) => void;
   onCard: (id: string) => void;
@@ -78,8 +83,8 @@ const HOME_Y = 3.7;
 const TARGET = new THREE.Vector3(0, 2.65, 0);
 /** How far a double tap goes in, and how long the view takes to get there or home. */
 const DOUBLE_ZOOM = 2, GLIDE = 0.35;
-/** A double tap on a pet makes it this much of the stage's height. */
-const FILL = 0.5;
+/** How long the camera takes to a watched pet and back, in seconds. */
+const APPROACH = 0.6;
 /** How briskly the view goes after a pet it follows, per second. */
 const FOLLOW = 10;
 /** The pointer has moved this far, in pixels: it may mean something else now. */
@@ -92,8 +97,28 @@ interface Anchor {
   /** Where the pointer was, in pixels of the canvas. */
   x: number;
   y: number;
-  /** Put in the middle by a double tap, so that another one lets go. */
-  focused?: boolean;
+}
+
+/** All that decides the picture: where from, at what, and through which lens and window. */
+interface Pose {
+  pos: THREE.Vector3;
+  look: THREE.Vector3;
+  fov: number;
+  zoom: number;
+  offsetY: number;
+  lens: number;
+  x: number;
+  y: number;
+}
+
+/** The camera while a pet is watched, and on its way back. */
+interface Rig {
+  from: Pose;
+  t: number;
+  /** Null on the way back. */
+  watch: (Watching & { id: 'cat' | 'dog'; centre: THREE.Vector3; tall: number; angle: number }) | null;
+  /** The view to return to. */
+  back: Pose & { view: View };
 }
 
 function cardIdOf(o: THREE.Object3D | null): string | undefined {
@@ -155,7 +180,7 @@ function Content(props: SceneProps) {
   // the visitor's zoom; kept through resizes and turns, and undone only by them
   const lookingAt = useRef<View>(HOME_VIEW);
   const framing = useRef<Framing>({ zoom: 1, offsetY: 0 });
-  const glide = useRef<{ t: number; from: View; to: View; px: number; py: number; direct?: boolean; turn?: { at: THREE.Vector3; off: THREE.Spherical } } | null>(null);
+  const glide = useRef<{ t: number; from: View; to: View; px: number; py: number; turn?: { at: THREE.Vector3; off: THREE.Spherical } } | null>(null);
   const anchor = useRef<Anchor | null>(null);
   /** How far two fingers or a drag have moved the picture since the last zoom. */
   const panned = useRef({ x: 0, y: 0 });
@@ -227,8 +252,7 @@ function Content(props: SceneProps) {
       camera.position.setFromSpherical(s).add(target);
       camera.lookAt(target);
       show({ z, x: g.from.x * (1 - k), y: g.from.y * (1 - k) });
-    } else if (g.direct) show(clampView({ z, x: g.from.x + (g.to.x - g.from.x) * k, y: g.from.y + (g.to.y - g.from.y) * k }, limits()));
-    else show(zoomAt(g.from, z, g.px, g.py, limits()));
+    } else show(zoomAt(g.from, z, g.px, g.py, limits()));
     if (g.t === 1) glide.current = null;
   };
 
@@ -265,6 +289,12 @@ function Content(props: SceneProps) {
     const moving = () => { touched(); orbit.stop(); centre.current = null; leaveRef.current(); };
     const watch = watchZoom(el, {
       zoom: (factor, x, y) => {
+        // watching a pet, a pinch is always toward it
+        const r = rig.current;
+        if (r) {
+          if (r.watch) Object.assign(r.watch, pinchWatch(r.watch, factor));
+          return;
+        }
         moving();
         aim(...at(x, y));
         // two fingers dragging report no change of size: that is no new aim
@@ -278,6 +308,8 @@ function Content(props: SceneProps) {
         zoomBy.current.zoomTo(lookingAt.current.z * factor, ...at(x, y));
       },
       pan: (dx, dy) => {
+        // nothing can carry a watched pet off
+        if (rig.current) return;
         moving();
         const { show, limits } = zoomBy.current;
         const was = lookingAt.current, [fx, fy] = at(dx, dy);
@@ -291,6 +323,11 @@ function Content(props: SceneProps) {
       },
       rotate: (dx, dy) => {
         leaveRef.current();
+        const r = rig.current;
+        if (r) {
+          if (r.watch) Object.assign(r.watch, turnWatch(r.watch, dx, dy, el.parentElement?.closest('[data-view-holder]')?.parentElement?.clientWidth || el.clientWidth));
+          return;
+        }
         orbit.drag(dx, dy, el.clientHeight);
       },
       double: (x, y) => doubled.current(x, y),
@@ -314,6 +351,12 @@ function Content(props: SceneProps) {
 
   useEffect(() => {
     if (!command) return;
+    const r = rig.current;
+    if (r) {
+      if (command.type === 'reset') props.onWatch?.(null);
+      else if (r.watch) Object.assign(r.watch, pinchWatch(r.watch, command.type === 'in' ? 1.25 : 0.8));
+      return;
+    }
     if (command.type === 'reset') {
       anchor.current = null;
       glideTo(1, 0.5, 0.5, true);
@@ -407,27 +450,102 @@ function Content(props: SceneProps) {
     if (pet) return { pet: pet.id, at: pets.find((p) => p.id === pet.id)!.at, x, y };
     return { at: pickCentre(camera, solid.filter((o) => o.visible), x / w, y / h), x, y };
   };
-  /** A double tap: on a pet, brings it close and to the middle; again, or elsewhere when close, goes home. */
+  const rig = useRef<Rig | null>(null);
+  /** A double tap: on a pet, watches it; while watching, goes back, or over to the other one. */
   const double = (x: number, y: number) => {
     const { clientWidth: w, clientHeight: h } = gl.domElement;
-    const hit = pointed(x, y), away = Math.abs(lookingAt.current.z - 1) > 0.01;
-    const held = anchor.current;
-    if (hit.pet && !(held?.focused && held.pet === hit.pet)) {
-      const model = hit.pet === 'cat' ? cat : dog;
-      const down = (at: THREE.Vector3) => ((1 - at.clone().project(camera).y) / 2) * h;
-      const tall = Math.abs(down(model.group.position) - down(model.above(new THREE.Vector3()))) / lensOf(lookingAt.current);
-      const z = THREE.MathUtils.clamp((FILL * h) / tall, 1.5, limits().max);
-      const p = hit.at.clone().project(camera);
-      glideTo(z, 0.5, 0.5);
-      glide.current!.to = centredOn(lookingAt.current, z, (p.x + 1) / 2, (1 - p.y) / 2);
-      glide.current!.direct = true;
-      anchor.current = { ...hit, x: w / 2, y: h / 2, focused: true };
-      aim(0.5, 0.5);
-      return;
-    }
+    const hit = pointed(x, y), watched = rig.current?.watch;
+    if (watched) return props.onWatch?.(hit.pet && hit.pet !== watched.id ? hit.pet : null);
+    if (hit.pet && props.onWatch) return props.onWatch(hit.pet);
+    const away = Math.abs(lookingAt.current.z - 1) > 0.01;
     anchor.current = away ? null : hit;
     aim(...(away ? [0.5, 0.5] as const : [x / w, y / h] as const));
     glideTo(DOUBLE_ZOOM, x / w, y / h, away);
+  };
+
+  const poseNow = (): Pose => {
+    const lens = camera as THREE.PerspectiveCamera, view = lookingAt.current, watched = rig.current;
+    const look = watched ? camera.position.clone().add(camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(watched.watch ? camera.position.distanceTo(watched.watch.centre) : camera.position.distanceTo(target))) : target.clone();
+    // part way to or from a pet, the window is already some way open
+    const window = lens.view?.enabled ? lens.view : null;
+    return watched
+      ? { pos: camera.position.clone(), look, fov: lens.fov, zoom: lens.zoom, offsetY: 0, lens: window ? window.fullWidth / window.width : 1, x: window ? window.offsetX / window.fullWidth : 0, y: window ? window.offsetY / window.fullHeight : 0 }
+      : { pos: camera.position.clone(), look, fov: lens.fov, zoom: framing.current.zoom, offsetY: framing.current.offsetY, lens: lensOf(view), x: view.x, y: view.y };
+  };
+
+  const watching = props.watch ?? null;
+  useEffect(() => {
+    const was = rig.current;
+    if (!watching) {
+      if (was?.watch) rig.current = { ...was, from: poseNow(), t: 0, watch: null };
+      return;
+    }
+    if (was?.watch?.id === watching) return;
+    const model = watching === 'cat' ? cat : dog, brain = props[watching];
+    if (!brain) return;
+    anchor.current = null;
+    glide.current = null;
+    azimuthGoal.current = null;
+    orbit.stop();
+    // a game between the two is over: this one is to stay put
+    if (props.cat && props.dog) props.play?.stop(props.cat, props.dog);
+    const from = poseNow(), centre = middle(model);
+    const tall = Math.max(0.75, model.above(new THREE.Vector3()).y - model.group.position.y);
+    const theta = Math.atan2(camera.position.x - centre.x, camera.position.z - centre.z);
+    rig.current = { from, t: 0, back: was?.back ?? { ...from, view: lookingAt.current }, watch: { id: watching, centre, tall, angle: brain.angle, theta, phi: PITCH, fill: FILL } };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watching]);
+
+  /** The act that keeps a watched pet where it is, sitting: breathing and blinking go on. */
+  const stay = useMemo(() => ({ state: 'sit' as const, angle: 0, heading: 1, lift: 0, t: 0, run: false, out: 0 }), []);
+  useEffect(() => {
+    if (!watching) return;
+    const brain = props[watching];
+    return () => { if (brain?.act === stay) brain.act = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watching]);
+
+  /** Nothing of these stands in the way of a watched pet. */
+  const spared = useMemo(() => new Set<THREE.Object3D>(), []);
+  const stepRig = (seconds: number, auto: boolean) => {
+    const r = rig.current;
+    if (!r) {
+      cut.uCut.value = 0;
+      return;
+    }
+    const lens = camera as THREE.PerspectiveCamera, { clientWidth: w, clientHeight: h } = gl.domElement;
+    r.t = stillMotion ? 1 : Math.min(1, r.t + seconds / APPROACH);
+    const k = r.t * r.t * (3 - 2 * r.t);
+    let goal: Pose = r.back;
+    if (r.watch) {
+      const model = r.watch.id === 'cat' ? cat : dog;
+      r.watch.centre.lerp(middle(model), stillMotion ? 1 : 1 - Math.exp(-seconds * FOLLOW));
+      if (auto) r.watch.theta -= seconds * 0.4;
+      const { position, fov } = watchPose(r.watch.centre, r.watch.tall, r.watch);
+      goal = { pos: position, look: r.watch.centre, fov, zoom: 1, offsetY: 0, lens: 1, x: 0, y: 0 };
+    }
+    const mix = (a: number, b: number) => a + (b - a) * k;
+    camera.position.lerpVectors(r.from.pos, goal.pos, k);
+    camera.lookAt(r.from.look.clone().lerp(goal.look, k));
+    lens.fov = mix(r.from.fov, goal.fov);
+    applyView(lens, w, h, { zoom: mix(r.from.zoom, goal.zoom), offsetY: mix(r.from.offsetY, goal.offsetY) }, { z: mix(r.from.lens, goal.lens), x: mix(r.from.x, goal.x), y: mix(r.from.y, goal.y) });
+    cut.uCut.value = r.watch ? k : 1 - k;
+    if (r.watch) {
+      spared.clear();
+      for (const o of [cat.group, dog.group, toys.group, bowls.group, bliss.cat.group, bliss.dog.group, prints.mesh, backdrop.group]) spared.add(o);
+      letThrough(scene, spared);
+      cut.uCutNear.value = camera.position.distanceTo(r.watch.centre) - r.watch.tall * 0.45;
+      const tall = r.watch.fill * 1.25;
+      cut.uCutAt.value.set(0, 0);
+      cut.uCutSize.value.set(Math.min(1.1, tall * (h / w) * 1.1), tall);
+    } else if (r.t === 1) {
+      rig.current = null;
+      target.copy(r.back.look);
+      camera.position.copy(r.back.pos);
+      lookingAt.current = r.back.view;
+      // the lens and framing are worked out again for the stage as it is now
+      fitted.current = undefined;
+    }
   };
   const aimAt = useRef(pointed);
   aimAt.current = pointed;
@@ -486,13 +604,13 @@ function Content(props: SceneProps) {
     }
     const spins = autoRotate && goal === null && !view.hoverId && !dragged.current && !zooming.current?.active;
     // a pet that was zoomed in on is gone after, gently
-    const watched = anchor.current;
+    const watched = rig.current ? null : anchor.current;
     if (watched?.pet && props[watched.pet] && zoomedIn(lookingAt.current)) {
       const next = watched.at.clone().lerp(middle(watched.pet === 'cat' ? cat : dog), stillMotion ? 1 : 1 - Math.exp(-delta * FOLLOW));
       follow(camera.position, target, watched.at, next);
       watched.at.copy(next);
     }
-    if (!glide.current) {
+    if (!glide.current && !rig.current) {
       let about: THREE.Vector3 | null = null;
       if (zoomedIn(lookingAt.current) && (spins || orbit.moving)) {
         camera.lookAt(target);
@@ -500,7 +618,7 @@ function Content(props: SceneProps) {
       }
       orbit.step(camera.position, target, about, spins ? Math.min(delta, 0.25) : 0);
     }
-    camera.lookAt(target);
+    if (!rig.current) camera.lookAt(target);
     scenery.setDim(view.openMode ? 0.42 : 1);
     if (!stillMotion && !lite && !video) backdrop.update(time);
     backdrop.view?.(camera.position);
@@ -522,13 +640,20 @@ function Content(props: SceneProps) {
     // a meal, or a request for one, comes before any game
     const feed = props.feed;
     const hands = props.petting;
-    const wanted = (!!feed && [feed.cat, feed.dog].some((f) => f.asking || f.bowl)) || (!!hands && [hands.cat, hands.dog].some((p) => p.asking || p.busy));
+    const held = rig.current?.watch;
+    const wanted = !!held || (!!feed && [feed.cat, feed.dog].some((f) => f.asking || f.bowl)) || (!!hands && [hands.cat, hands.dog].some((p) => p.asking || p.busy));
     /** The way from a pet to whoever is looking. */
     const toViewer = (at: THREE.Vector3) => Math.atan2(camera.position.x - at.x, camera.position.z - at.z);
     if (props.cat && props.dog) props.play?.advance(delta, props.cat, props.dog, narrow ? PHONE : shaped < 1.1 ? MID : wideStage(shaped), !stillMotion && !wanted);
+    // it sits where it is, unless a meal, a hand or a toy has it doing something else
+    const pinned = held && props[held.id];
+    if (pinned && !pinned.act) {
+      stay.angle = held.angle;
+      pinned.act = stay;
+    }
     if (props.cat) {
       props.cat.still = stillMotion;
-      props.cat.home = narrow ? 0.58 : shaped < 1.1 ? 1 : 1.55;
+      props.cat.home = held?.id === 'cat' ? held.angle : narrow ? 0.58 : shaped < 1.1 ? 1 : 1.55;
       props.cat.throwTo = narrow ? PHONE_SPOT : SPOT;
       feed?.cat.advance(delta, props.cat, { face: eatFace('cat', shaped >= 1.1), still: stillMotion });
       hands?.cat.advance(delta, props.cat, { eating: !!feed?.cat.bowl, hungry: !!feed?.cat.asking, face: toViewer(cat.group.position) - 0.2, still: stillMotion });
@@ -541,7 +666,7 @@ function Content(props: SceneProps) {
     }
     if (props.dog) {
       props.dog.still = stillMotion;
-      props.dog.home = narrow ? -0.45 : shaped < 1.1 ? -0.95 : -1.35;
+      props.dog.home = held?.id === 'dog' ? held.angle : narrow ? -0.45 : shaped < 1.1 ? -0.95 : -1.35;
       props.dog.range = narrow ? 0.2 : 0.5;
       props.dog.throwTo = narrow ? PHONE_SPOT : SPOT;
       props.dog.holdsGround = narrow;
@@ -567,6 +692,7 @@ function Content(props: SceneProps) {
       topper.rotation.y = Math.sin(time) * 0.35;
       topper.scale.setScalar(1 + Math.sin(time * 2.5) * 0.06);
     }
+    stepRig(delta, autoRotate);
     for (const key of ['cat', 'dog', 'catAsk', 'dogAsk', 'catPet', 'dogPet'] as const) {
       const bubble = props.follow?.current[key];
       const who = key.startsWith('cat') ? 'cat' : 'dog';
@@ -745,31 +871,32 @@ function Content(props: SceneProps) {
       <primitive object={prints.mesh} />
       {props.cat && <primitive object={cat.group} {...petEvents('cat', cat, props.onCat)} />}
       {props.dog && <primitive object={dog.group} {...petEvents('dog', dog, props.onDog)} />}
+      {/* a watched pet is seen through the tree, so then nothing of the tree takes a tap or a press */}
       <primitive
         object={scenery.gifts.group}
-        onClick={(e: ThreeEvent<MouseEvent>) => { const slot = giftSlotOf(e.object); if (isClick(e) && slot !== undefined) tapped(() => props.onGift(slot)); }}
-        onPointerMove={(e: ThreeEvent<PointerEvent>) => { const slot = giftSlotOf(e.object); hover(e, slot === undefined ? undefined : `gift:${slot}`); }}
-        onPointerOut={leave}
+        onClick={watching ? undefined : (e: ThreeEvent<MouseEvent>) => { const slot = giftSlotOf(e.object); if (isClick(e) && slot !== undefined) tapped(() => props.onGift(slot)); }}
+        onPointerMove={watching ? undefined : (e: ThreeEvent<PointerEvent>) => { const slot = giftSlotOf(e.object); hover(e, slot === undefined ? undefined : `gift:${slot}`); }}
+        onPointerOut={watching ? undefined : leave}
       />
       <primitive
         object={hanging.group}
-        onClick={(e: ThreeEvent<MouseEvent>) => { const id = cardIdOf(e.object); if (isClick(e) && id) tapped(() => props.onCard(id)); }}
-        onPointerDown={startDrag}
-        onPointerMove={(e: ThreeEvent<PointerEvent>) => hover(e, cardIdOf(e.object))}
-        onPointerOut={leave}
+        onClick={watching ? undefined : (e: ThreeEvent<MouseEvent>) => { const id = cardIdOf(e.object); if (isClick(e) && id) tapped(() => props.onCard(id)); }}
+        onPointerDown={watching ? undefined : startDrag}
+        onPointerMove={watching ? undefined : (e: ThreeEvent<PointerEvent>) => hover(e, cardIdOf(e.object))}
+        onPointerOut={watching ? undefined : leave}
       />
       <primitive
         object={topper}
-        onClick={(e: ThreeEvent<MouseEvent>) => { if (isClick(e)) tapped(() => props.onTopper()); }}
-        onPointerMove={(e: ThreeEvent<PointerEvent>) => hover(e, 'topper')}
-        onPointerOut={leave}
+        onClick={watching ? undefined : (e: ThreeEvent<MouseEvent>) => { if (isClick(e)) tapped(() => props.onTopper()); }}
+        onPointerMove={watching ? undefined : (e: ThreeEvent<PointerEvent>) => hover(e, 'topper')}
+        onPointerOut={watching ? undefined : leave}
       />
       {/* invisible hull: blocks clicks on cards behind the tree, and is what a dragged card slides over */}
       <mesh
         ref={hull}
         position={[0, BOTTOM_Y + bodyH / 2, 0]}
-        onClick={(e) => e.stopPropagation()}
-        onPointerMove={(e) => e.stopPropagation()}
+        onClick={watching ? undefined : (e) => e.stopPropagation()}
+        onPointerMove={watching ? undefined : (e) => e.stopPropagation()}
       >
         <cylinderGeometry args={[hullRadius(shape, 1), hullRadius(shape, 0), bodyH, 24, 1, true]} />
         <meshBasicMaterial visible={false} />

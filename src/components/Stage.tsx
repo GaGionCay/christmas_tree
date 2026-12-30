@@ -17,6 +17,8 @@ import { isDesktop, watchDesktop } from '../lib/sidebar';
 import { boxNumber, wordsFor } from '../lib/gifts';
 import { probeWebgl } from '../lib/webgl';
 
+const WATCH: Record<PetId, [string, string]> = { cat: ['Watch Nhím', 'Ngắm Nhím'], dog: ['Watch Corgi', 'Ngắm Corgi'] };
+
 const TreeScene = lazy(() => import('../three/TreeScene'));
 
 class Boundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
@@ -193,6 +195,28 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   void catMeal; void dogMeal; void catHand; void dogHand;
   const flatView = !webglAvailable || lost;
   const desktop = useSyncExternalStore(watchDesktop, isDesktop);
+  // there is nothing to watch once that pet is put away, or without the 3D view
+  const watching = props.watch && !flatView && pets.some((p) => p.id === props.watch) ? props.watch : null;
+  const { onWatch, watch } = props;
+  useEffect(() => { if (watch && !watching) onWatch?.(null); }, [watch, watching, onWatch]);
+  const toys = (
+    <>
+      {dogShown && (
+        <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50" disabled={boneOut || !!feed.dog.bowl}
+          onClick={() => hound.throwToy()} aria-label={t('Throw a bone', 'Ném xương')}>🦴 <span className={watching ? 'max-sm:sr-only' : view.openMode ? 'max-md:sr-only' : 'max-sm:sr-only'}>{t('Throw a bone', 'Ném xương')}</span></button>
+      )}
+      {catShown && (
+        <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50" disabled={yarnOut || !!feed.cat.bowl}
+          onClick={() => brain.throwToy()} aria-label={t('Throw yarn', 'Ném cuộn len cho Nhím')}>🧶 <span className={watching ? 'max-sm:sr-only' : view.openMode ? 'max-md:sr-only' : 'max-sm:sr-only'}>{t('Throw yarn', 'Ném cuộn len cho Nhím')}</span></button>
+      )}
+    </>
+  );
+  const feedButton = ({ id, feeder, face }: (typeof pets)[number], named: boolean) => (
+    <button key={id} type="button" disabled={!!feeder.bowl} onClick={() => setMenu(id)} aria-label={FEED_TITLE[id]} title={FEED_TITLE[id]}
+      className={`btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50 ${feeder.asking ? 'hungry' : ''}`}>
+      {face}🍽️ {named && <span className="max-sm:sr-only">{FEED_TITLE[id]}</span>}
+    </button>
+  );
 
   return (
     <div className="absolute inset-0 overflow-clip">
@@ -206,7 +230,7 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
             </Suspense>
           </Boundary>
         ) : flat}
-        {!flatView && !view.openMode && pets.map(({ id, feeder }) => feeder.asking && !(bubble?.who === id) && (
+        {!flatView && pets.map(({ id, feeder }) => feeder.asking && !(bubble?.who === id) && (
           // the 3D view keeps it over the pet's head
           <button key={id} type="button" data-testid={`${id}-hungry`} ref={(el) => { follow.current[`${id}Ask`] = el; }} onClick={() => setMenu(id)}
             className={`glass hungry absolute z-20 flex w-max -translate-x-1/2 -translate-y-full cursor-pointer flex-col items-center rounded-2xl !border-amber-300 px-3 py-1.5 ${feeder.first ? 'text-sm' : 'text-xs'}`}
@@ -216,14 +240,14 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
             {feeder.first && <span className="text-[11px]">Chạm để cho ăn</span>}
           </button>
         ))}
-        {!flatView && !view.openMode && pets.map(({ id, feeder }) => feeder.refusing && (
+        {!flatView && pets.map(({ id, feeder }) => feeder.refusing && (
           <div key={id} role="status" ref={(el) => { follow.current[`${id}Ask`] = el; }}
             className="glass pop pointer-events-none absolute z-20 w-max -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs"
             style={{ left: id === 'cat' ? '75%' : '25%', top: '60%' }}>
             {FULL[id]}
           </div>
         ))}
-        {!flatView && !view.openMode && pets.map(({ id, feeder }) => petting[id].asking && !feeder.asking && !(bubble?.who === id) && (
+        {!flatView && pets.map(({ id, feeder }) => petting[id].asking && !feeder.asking && !(bubble?.who === id) && (
           // not to be tapped: a hand goes to the pet itself
           <div key={id} role="status" data-testid={`${id}-stroke`} ref={(el) => { follow.current[`${id}Pet`] = el; }}
             className="glass pop pointer-events-none absolute z-20 w-max -translate-x-1/2 -translate-y-full rounded-xl px-3 py-2 text-xs font-semibold text-amber-200"
@@ -253,32 +277,46 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
           </div>
         )}
       </div>
-      {webglAvailable && !lost && !view.openMode && (dogShown || catShown) && (
-        // between the two pets, just above the bar along the bottom; a phone has no room there between a
-        // running dog and its bone, so there they stand up the right-hand side, under the header
-        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(4.75rem+var(--sab))] z-[5] flex justify-center gap-2 short:bottom-[calc(0.75rem+var(--sab))] max-sm:bottom-auto max-sm:left-auto max-sm:right-[calc(0.5rem+var(--sar))] max-sm:top-36 max-sm:flex-col">
-          {dogShown && (
-            <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50" disabled={boneOut || !!feed.dog.bowl}
-              onClick={() => hound.throwToy()} aria-label={t('Throw a bone', 'Ném xương')}>🦴 <span className="max-sm:sr-only">{t('Throw a bone', 'Ném xương')}</span></button>
+      {watching ? (
+        <>
+          <button type="button" className="btn btn-gold absolute left-1/2 top-3 z-20 min-h-12 -translate-x-1/2 px-8 text-base font-bold shadow-lg" onClick={() => props.onWatch?.(null)}>
+            ✕ {t('Exit', 'Thoát')}
+          </button>
+          {/* in one row along the bottom, below the pet */}
+          <div className="pointer-events-none absolute inset-x-0 bottom-[calc(0.75rem+var(--sab))] z-[5] flex justify-center gap-2 px-2">
+            {toys}
+            {pets.map((p) => feedButton(p, false))}
+          </div>
+        </>
+      ) : (
+        <>
+          {webglAvailable && !lost && (dogShown || catShown) && (
+            // between the two pets, just above the bar along the bottom; a phone has no room there between a
+            // running dog and its bone, and Open Cards has its progress there: then they stand up the right-hand side
+            <div className={`pointer-events-none absolute z-[5] flex gap-2 ${view.openMode
+              ? 'right-[calc(0.5rem+var(--sar))] top-36 flex-col items-end short:left-[calc(0.5rem+var(--sal))] short:right-auto short:top-28'
+              : 'inset-x-0 bottom-[calc(4.75rem+var(--sab))] justify-center short:bottom-[calc(0.75rem+var(--sab))] max-sm:bottom-auto max-sm:left-auto max-sm:right-[calc(0.5rem+var(--sar))] max-sm:top-36 max-sm:flex-col'}`}>
+              {toys}
+            </div>
           )}
-          {catShown && (
-            <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50" disabled={yarnOut || !!feed.cat.bowl}
-              onClick={() => brain.throwToy()} aria-label={t('Throw yarn', 'Ném cuộn len cho Nhím')}>🧶 <span className="max-sm:sr-only">{t('Throw yarn', 'Ném cuộn len cho Nhím')}</span></button>
+          {pets.length > 0 && (
+            // up the right-hand side, clear of the pets and their bowls; on a phone under the toys' buttons
+            <div className={`pointer-events-none absolute right-[calc(0.5rem+var(--sar))] top-36 z-[5] flex flex-col items-end gap-2 short:top-24 max-sm:top-60 ${view.openMode ? 'sm:top-60' : ''}`}>
+              {pets.map((p) => (
+                <div key={p.id} className="flex gap-1.5">
+                  {!flatView && props.onWatch && (
+                    <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs" onClick={() => props.onWatch?.(p.id)}>
+                      👀 {t(WATCH[p.id][0], WATCH[p.id][1])}
+                    </button>
+                  )}
+                  {feedButton(p, true)}
+                </div>
+              ))}
+            </div>
           )}
-        </div>
+        </>
       )}
-      {!view.openMode && pets.length > 0 && (
-        // up the right-hand side, clear of the pets and their bowls; on a phone under the toys' buttons
-        <div className="pointer-events-none absolute right-[calc(0.5rem+var(--sar))] top-36 z-[5] flex flex-col items-end gap-2 max-sm:top-60 short:top-24">
-          {pets.map(({ id, feeder, face }) => (
-            <button key={id} type="button" disabled={!!feeder.bowl} onClick={() => setMenu(id)} aria-label={FEED_TITLE[id]} title={FEED_TITLE[id]}
-              className={`btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50 ${feeder.asking ? 'hungry' : ''}`}>
-              {face}🍽️ <span className="max-sm:sr-only">{FEED_TITLE[id]}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {menu && !view.openMode && (menu === 'cat' ? catShown : dogShown) && (
+      {menu && (menu === 'cat' ? catShown : dogShown) && (
         <FeedMenu pet={menu} onClose={() => setMenu(null)} onPick={(food) => {
           // the games stop for a meal
           romp.stop(brain, hound);

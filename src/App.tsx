@@ -76,6 +76,8 @@ export default function App() {
   const [restored] = useState(() => (canEdit && !fresh ? loadPanelState() : null));
   const [view, setView] = useState<View>(restored?.view ?? 'explore');
   const [openMode, setOpenMode] = useState(false);
+  /** The pet being watched up close: then only the pet's own controls stay over the 3D view. */
+  const [watching, setWatching] = useState<'cat' | 'dog' | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -282,6 +284,15 @@ export default function App() {
   // the pets are silent while a card, or anything opened like one, is on the screen
   const reading = openMode || !!activeId || !!reveal || !!finale || !!welcome;
   useEffect(() => setCardOpen(reading), [reading]);
+
+  // another tree, tab or tool, or cards to open: the watching is over
+  useEffect(() => setWatching(null), [role, view, tree.id, openMode]);
+  useEffect(() => {
+    if (!watching) return;
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setWatching(null);
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [watching]);
 
   // Escape leaves Open Cards mode.
   useEffect(() => {
@@ -514,7 +525,7 @@ export default function App() {
           <button className="btn glass lg:hidden" onClick={() => setDrawer(true)} aria-label={t('Open menu', 'Mở menu')}>☰</button>
           <WorkspaceTabs onSwitch={switchSpace} />
           {/* a phone's bar has no room for it, so there it hangs below, clear of Open Cards; under a gift's banner, on the other side */}
-          <button className={`btn glass shrink-0 font-bold max-sm:absolute max-sm:top-full max-sm:!rounded-full max-sm:!bg-slate-900/55 ${gift && view === 'explore' ? 'max-sm:left-[calc(0.75rem+var(--sal))] max-sm:mt-40' : 'max-sm:right-[calc(0.75rem+var(--sar))] max-sm:mt-16'} ${linkError ? 'max-sm:hidden' : ''}`}
+          <button className={`btn glass shrink-0 font-bold max-sm:absolute max-sm:top-full max-sm:!rounded-full max-sm:!bg-slate-900/55 ${gift && view === 'explore' ? 'max-sm:left-[calc(0.75rem+var(--sal))] max-sm:mt-40' : 'max-sm:right-[calc(0.75rem+var(--sar))] max-sm:mt-16'} ${linkError ? 'max-sm:hidden' : ''} ${watching ? 'max-sm:hidden' : ''}`}
             onClick={() => setGuide(true)} aria-haspopup="dialog" aria-label={t('How to use', 'Hướng dẫn')} title={t('How to use', 'Hướng dẫn')}>?</button>
           <button className="btn glass shrink-0" onClick={() => setSettings(true)} aria-haspopup="dialog" aria-label={t('Settings', 'Cài đặt')}>⚙️ <span className="max-md:hidden">{t('Settings', 'Cài đặt')}</span></button>
         </div>
@@ -528,23 +539,23 @@ export default function App() {
         <div data-testid="stage" className={`absolute inset-0 ${resizing ? '' : 'transition-[right,bottom] duration-300 ease-panel motion-reduce:transition-none'} ${!docked ? '' : collapsed ? 'max-sm:bottom-[calc(4rem+var(--sab))] max-sm:top-14' : 'max-sm:bottom-1/2 max-sm:top-14 sm:right-[calc(var(--panel)+12px+var(--sar))]'}`}>
         {/* the edge toward the panel fades into the sky behind, so the narrowed scene has no hard border */}
         <div className={`stage-edge absolute inset-0 ${docked && !collapsed ? 'stage-edge-soft' : ''}`}>
-          <Stage tree={stageTree} locked={!unlocked} autoRotate={autoRotate} command={command}
+          <Stage tree={stageTree} locked={!unlocked} autoRotate={autoRotate} command={command} watch={watching} onWatch={setWatching}
             view={{ opened: new Set(progress.opened), openMode, focusId: view === 'cards' ? focusId ?? selectedId : focusId, hoverId: null }}
             onDrag={rules.drag ? (id, pos) => { pickCard(id); moveCard(id, pos, 'drag'); } : undefined}
             onCard={onCard} onTopper={onTopper} onGift={onGift}
             onSky={skyLaunches({ occasion: tree.occasion, view, canEdit, mode: stageMode }) ? (x, y) => fireworks.current?.launch(x, y) : undefined} />
         </div>
-        {tree.occasion && (
+        {tree.occasion && !watching && (
           <>
             <Fireworks key={space} ref={fireworks} colors={occasionLook(tree.occasion).fireworks} distant={occasionLook(tree.occasion).distant} />
             {/* halfway down the side, clear of the header, the gift banner and the footer at every size */}
-            <button type="button" className="btn glass absolute right-[calc(0.5rem+var(--sar))] top-1/2 z-10 -translate-y-1/2" onClick={() => fireworks.current?.volley()} aria-label={t('Firework Show', 'Bắn pháo hoa')}>
+            <button type="button" className="btn glass absolute right-[calc(0.5rem+var(--sar))] top-1/2 z-10 -translate-y-1/2 max-sm:left-[calc(0.5rem+var(--sal))] max-sm:right-auto" onClick={() => fireworks.current?.volley()} aria-label={t('Firework Show', 'Bắn pháo hoa')}>
               🎆 <span className="max-md:hidden">{t('Firework Show', 'Bắn pháo hoa')}</span>
             </button>
           </>
         )}
         {/* in Build Tree the second mode is for gift boxes, so it is only offered when there are some */}
-        {docked && canEdit && (view === 'cards' || tree.decor.includes('gifts')) && (
+        {!watching && docked && canEdit && (view === 'cards' || tree.decor.includes('gifts')) && (
           <div role="group" aria-label={t('Tapping the tree', 'Khi chạm vào cây')} className="glass absolute left-[calc(0.5rem+var(--sal))] top-1 z-10 flex gap-1 rounded-2xl p-1 sm:top-[4.5rem] short:top-14">
             {([
               ['open', view === 'cards' ? `👆 ${t('Select', 'Chọn')}` : `👆 ${t('Open', 'Mở xem')}`],
@@ -557,7 +568,7 @@ export default function App() {
             ))}
           </div>
         )}
-        {canUndo && (
+        {canUndo && !watching && (
           // under the mode switch, clear of the tree and the panel
           <button type="button" className="btn glass absolute left-[calc(0.5rem+var(--sal))] top-14 z-10 !py-1 text-xs !bg-slate-900/55 sm:top-[7.75rem] short:top-[6.5rem]" onClick={undoMove}>
             ↶ {t('Undo move', 'Hoàn tác di chuyển')}
@@ -566,6 +577,8 @@ export default function App() {
         </div>
         <Particles occasion={tree.occasion} />
 
+        {/* watching a pet, the page's own bars are out of its way */}
+        <div className={watching ? 'hidden' : 'contents'}>
         <header className="pointer-events-none absolute inset-x-0 top-0 flex items-start gap-2 py-3 pl-[calc(0.75rem+var(--sal))] pr-[calc(0.75rem+var(--sar))]">
           <div className="min-w-0 flex-1">
             <h2 className="truncate font-serif text-lg font-semibold [text-shadow:0_1px_6px_rgb(20_10_40/0.75)] sm:text-2xl">{tree.title}</h2>
@@ -614,6 +627,7 @@ export default function App() {
           </p>
           {!gift && <button className="btn btn-gold shrink-0" onClick={() => setRendering(true)}>✨ <span className="max-sm:sr-only">{t('Generate 3D Image', 'Tạo ảnh 3D')}</span></button>}
         </footer>
+        </div>
         </>
         )}
 

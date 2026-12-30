@@ -71,7 +71,7 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
   /** The request for a stroke, or the hearts under a hand. */
   const flatHand = (id: 'cat' | 'dog', left: string) => {
     const petter = petting?.[id];
-    const words = petter?.stroking ? '💕' : petter?.asking && !feed?.[id].asking && !view.openMode ? STROKE_ME[id] : '';
+    const words = petter?.stroking ? '💕' : petter?.asking && !feed?.[id].asking ? STROKE_ME[id] : '';
     return words && (
       <span role="status" data-testid={`${id}-stroke`} className="glass pointer-events-none absolute z-20 w-max -translate-x-1/2 -translate-y-[calc(100%+1.25rem)] rounded-xl px-2 py-1 text-xs" style={{ left, top: `${(py(0.28) / H) * 100}%` }}>{words}</span>
     );
@@ -88,7 +88,7 @@ export default function Tree2D({ tree, view, locked, openedGifts, onCard, onTopp
         {feeder.refusing && <span role="status" className="glass absolute -top-12 w-max rounded-xl px-2 py-1 text-xs">{FULL[id]}</span>}
       </span>
     );
-    if (!feeder?.asking || view.openMode) return null;
+    if (!feeder?.asking) return null;
     return (
       <button type="button" data-testid={`${id}-hungry`} onClick={() => onFeed?.(id)} style={style}
         className="glass hungry absolute z-20 flex w-max -translate-x-1/2 -translate-y-[calc(100%+1.25rem)] cursor-pointer flex-col items-center rounded-2xl !border-amber-300 px-2 py-1 text-xs">
