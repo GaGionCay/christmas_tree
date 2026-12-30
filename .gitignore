@@ -6,3 +6,6 @@ dist
 
 # large media: keep out of git
 *.mp4
+
+# kept on this computer only, such as the original recordings
+local-assets/

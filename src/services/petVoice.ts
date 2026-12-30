@@ -5,7 +5,7 @@
  */
 import { audioEngine } from './audioEngine';
 
-/** Trimmed and balanced copies of the recordings in public/media/sounds. */
+/** Trimmed and balanced copies; the original recordings are not part of the app or the repository. */
 export const CLIPS = { meow: './media/sounds/pets/meow.mp3', bark: './media/sounds/pets/bark.mp3', purr: './media/sounds/pets/purr.mp3' };
 export type Clip = keyof typeof CLIPS;
 /** The part of the purr's file that goes round, in seconds. */
