@@ -46,7 +46,10 @@ describe('scenery behind the tree', () => {
         expect(material.depthTest).toBe(true);
         if (material.transparent) expect(material.depthWrite).toBe(false);
         const at = mesh.geometry.attributes.position;
-        if (!(mesh as THREE.InstancedMesh).isInstancedMesh) for (let i = 0; i < at.count; i++) if (at.getY(i) > 0.5) expect(Math.hypot(at.getX(i), at.getZ(i))).toBeGreaterThan(14);
+        // one assertion per mesh: one for every vertex of a town takes seconds
+        let nearest = Infinity;
+        if (!(mesh as THREE.InstancedMesh).isInstancedMesh) for (let i = 0; i < at.count; i++) if (at.getY(i) > 0.5) nearest = Math.min(nearest, Math.hypot(at.getX(i), at.getZ(i)));
+        expect(nearest).toBeGreaterThan(14);
       }
       scene.view!(new THREE.Vector3(0, 5, 19));
       const slices: THREE.Object3D[] = [];
