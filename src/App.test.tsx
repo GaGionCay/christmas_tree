@@ -1282,6 +1282,92 @@ describe('what Settings hides for now', () => {
   });
 });
 
+describe('putting the menu away on a wide screen', () => {
+  const KEY = 'merryconnect.v1.sidebar';
+  const menu = () => document.getElementById('app-menu')!;
+  const hide = () => fireEvent.click(screen.getByRole('button', { name: 'Ẩn menu' }));
+  const show = () => screen.queryByRole('button', { name: 'Hiện menu' });
+  const press = (target: Element = document.body, more = {}) => fireEvent.keyDown(target, { key: '[', ...more });
+
+  it('is open to begin with, and leaves the controls behind when put away', async () => {
+    await visit();
+    expect(show()).toBeNull();
+    expect(menu().className).toContain('lg:visible');
+    hide();
+    expect(menu().className).toContain('lg:invisible');
+    expect(menu().hasAttribute('inert')).toBe(true);
+    const dock = within(screen.getByRole('group', { name: 'Điều khiển nhanh' }));
+    for (const name of ['Phát nhạc', 'Tắt tiếng', 'Phóng to', 'Thu nhỏ', 'Đặt lại góc nhìn', '360°']) expect(dock.getByRole('button', { name })).toBeTruthy();
+    fireEvent.click(dock.getByRole('button', { name: '360°' }));
+    expect(dock.getByRole('button', { name: '360°' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(show()!);
+    expect(show()).toBeNull();
+    expect(menu().hasAttribute('inert')).toBe(false);
+  });
+
+  it('leaves the music playing', async () => {
+    await visit();
+    const inMenu = within(menu());
+    await act(async () => { fireEvent.click(inMenu.getByRole('button', { name: 'Phát nhạc' })); });
+    hide();
+    expect(audioEngine.getSnapshot().playing).toBe(true);
+    const dock = within(screen.getByRole('group', { name: 'Điều khiển nhanh' }));
+    await act(async () => { fireEvent.click(dock.getByRole('button', { name: 'Tạm dừng nhạc' })); });
+    expect(audioEngine.getSnapshot().playing).toBe(false);
+  });
+
+  it('moves focus to the opposite button', async () => {
+    await visit();
+    screen.getByRole('button', { name: 'Ẩn menu' }).focus();
+    hide();
+    expect(document.activeElement).toBe(show());
+    fireEvent.click(show()!);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Ẩn menu' }));
+  });
+
+  it('answers to “[”, but not while typing, with a dialog open or with a modifier', async () => {
+    await visit();
+    press();
+    expect(show()).toBeTruthy();
+    press();
+    expect(show()).toBeNull();
+    press(document.body, { ctrlKey: true });
+    const field = document.body.appendChild(document.createElement('input'));
+    press(field);
+    field.remove();
+    fireEvent.click(screen.getByRole('button', { name: 'Cài đặt' }));
+    press();
+    expect(show()).toBeNull();
+  });
+
+  it('is remembered after a reload', async () => {
+    await visit();
+    hide();
+    expect(localStorage.getItem(KEY)).toBe('hidden');
+    cleanup();
+    await visit();
+    expect(show()).toBeTruthy();
+    fireEvent.click(show()!);
+    expect(localStorage.getItem(KEY)).toBe('open');
+  });
+
+  it('works when storage cannot be used', async () => {
+    const read = Storage.prototype.getItem, write = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key) {
+      if (key === KEY) throw new Error('blocked');
+      return read.call(this, key);
+    });
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (key === KEY) throw new Error('blocked');
+      write.call(this, key, value);
+    });
+    await visit();
+    hide();
+    expect(show()).toBeTruthy();
+    vi.restoreAllMocks();
+  });
+});
+
 describe('tree kinds', () => {
   const mine = async () => (await treeStorage.loadDraft('mine'))!.tree;
 

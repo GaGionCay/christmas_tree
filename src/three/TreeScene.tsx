@@ -145,6 +145,8 @@ function Content(props: SceneProps) {
   /** Shows `view`: the lens for going in, the camera's distance for going out. */
   const show = (view: View) => {
     lookingAt.current = view;
+    // read by whatever means to hold the canvas at another width for a moment
+    gl.domElement.toggleAttribute('data-zoomed', view.z !== 1);
     const off = camera.position.clone().sub(target);
     camera.position.copy(target).add(off.setLength(homeLength() * backOf(view)));
     const box = gl.domElement;

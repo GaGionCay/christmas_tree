@@ -15,6 +15,8 @@ export interface SidebarProps {
   autoRotate: boolean;
   onRotate: () => void;
   onZoom: (type: 'in' | 'out' | 'reset') => void;
+  /** Puts the menu away, where it is a column beside the tree. */
+  onHide: () => void;
 }
 
 export default function Sidebar(p: SidebarProps) {
@@ -38,14 +40,18 @@ export default function Sidebar(p: SidebarProps) {
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto overscroll-contain p-4 short:gap-2">
-      <header className="flex items-center gap-3">
+      <header className="flex items-center gap-3 lg:gap-2">
         <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-300/15 text-2xl text-amber-300 drop-shadow-[0_0_10px_#fcd34d]">★</span>
         <div className="min-w-0 flex-1">
-          <h1 className="font-serif text-xl font-bold leading-tight">MerryConnect</h1>
+          <h1 className="font-serif text-xl font-bold leading-tight lg:text-lg">MerryConnect</h1>
           <p className="text-xs text-slate-400">{t('Holiday Wishes', 'Lời chúc mùa lễ')}</p>
         </div>
         <button className="btn !px-2 !py-1 text-xs" onClick={() => setLang(lang === 'en' ? 'vi' : 'en')} aria-label={t('Switch to Vietnamese', 'Chuyển sang tiếng Anh')}>
           {lang === 'en' ? 'VI' : 'EN'}
+        </button>
+        <button type="button" id="menu-hide" className="btn !px-2 !py-1 text-xs max-lg:hidden" onClick={p.onHide} aria-label={t('Hide menu', 'Ẩn menu')}
+          title={`${t('Hide menu', 'Ẩn menu')} ([)`} aria-expanded aria-controls="app-menu" aria-keyshortcuts="[">
+          <span aria-hidden>«</span>
         </button>
       </header>
 

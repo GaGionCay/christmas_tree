@@ -31,6 +31,8 @@ body {
 @media (width < 40rem) { .stage-edge-soft { mask-image: linear-gradient(to bottom, transparent, #000 56px); } }
 
 @layer components {
+  /* what is pinned to a point of the 3D view waits out the moment it is wider than its stage */
+  .holding :is([role="status"], [role="tooltip"], [data-testid="cat-name"], [data-testid$="-hungry"]) { visibility: hidden; }
   .glass { @apply border border-white/10 bg-slate-900/70 shadow-2xl shadow-black/40 backdrop-blur-xl; }
   .btn { @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm font-medium transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40; }
   .btn-gold { @apply border-amber-200/50 bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 shadow-lg shadow-amber-500/20 hover:from-amber-200 hover:to-amber-400; }

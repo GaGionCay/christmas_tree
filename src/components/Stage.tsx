@@ -30,7 +30,7 @@ export const webglAvailable = (() => {
   return probeWebgl();
 })();
 
-export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope' | 'cat' | 'onCat' | 'dog' | 'onDog' | 'play' | 'follow' | 'feed' | 'onFeed' | 'petting'>) {
+export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope' | 'cat' | 'onCat' | 'dog' | 'onDog' | 'play' | 'follow' | 'feed' | 'onFeed' | 'petting'> & { hold?: boolean }) {
   const { t, role, progress } = useStore();
   const [hover, setHover] = useState<Hover | null>(null);
   const [lost, setLost] = useState(false);
@@ -193,13 +193,16 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   const flatView = !webglAvailable || lost;
 
   return (
-    <div className="absolute inset-0">
+    <div className={`absolute inset-0 ${props.hold ? 'holding' : ''}`}>
       {webglAvailable && !lost ? (
+        // held, it is as wide as the window and centred on the stage, so that the tree glides with it
+        <div className="absolute inset-y-0" style={props.hold ? { left: 'calc(50% - 50vw)', width: '100vw' } : { left: 0, right: 0 }}>
         <Boundary fallback={flat}>
           <Suspense fallback={<p className="flex h-full items-center justify-center text-slate-400">✨ {t('Lighting the tree…', 'Đang thắp đèn…')}</p>}>
             <TreeScene {...full} />
           </Suspense>
         </Boundary>
+        </div>
       ) : flat}
       {webglAvailable && !lost && !view.openMode && (dogShown || catShown) && (
         // between the two pets, just above the bar along the bottom; a phone has no room there between a
