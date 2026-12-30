@@ -20,6 +20,11 @@ body {
   overflow: hidden;
 }
 
+/* lying over the stage as it slides, the menu keeps the colour it has at rest, with the page behind it */
+@media (width >= 64rem) {
+  .slid-over { background: linear-gradient(color-mix(in srgb, #0f172b 70%, transparent) 0 0), linear-gradient(180deg, #0b1324, #132238); backdrop-filter: none; }
+}
+
 /* the stage's edge beside the panel is soft; it turns solid only once a leaving panel has gone, so no hard line sweeps the scene */
 @property --edge { syntax: '<number>'; inherits: false; initial-value: 1; }
 @media (width >= 40rem) {
@@ -33,6 +38,8 @@ body {
 @layer components {
   /* what is pinned to a point of the 3D view waits out the moment it is wider than its stage */
   .holding :is([role="status"], [role="tooltip"], [data-testid="cat-name"], [data-testid$="-hungry"]) { visibility: hidden; }
+  /* the canvas keeps to the middle of its box in the frame or two before it is redrawn at a new size */
+  [data-view-holder] canvas { position: absolute; left: 50%; translate: -50%; }
   .glass { @apply border border-white/10 bg-slate-900/70 shadow-2xl shadow-black/40 backdrop-blur-xl; }
   .btn { @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm font-medium transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40; }
   .btn-gold { @apply border-amber-200/50 bg-gradient-to-r from-amber-300 to-amber-500 text-slate-950 shadow-lg shadow-amber-500/20 hover:from-amber-200 hover:to-amber-400; }

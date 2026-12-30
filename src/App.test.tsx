@@ -1351,6 +1351,30 @@ describe('putting the menu away on a wide screen', () => {
     expect(localStorage.getItem(KEY)).toBe('open');
   });
 
+  it('sets the menu moving in the click itself', async () => {
+    const moved: string[] = [];
+    let arrive = () => {};
+    const arrived = new Promise<void>((r) => { arrive = r; });
+    Element.prototype.animate = function (this: Element) {
+      moved.push(this.id || (this.hasAttribute('data-view-holder') ? 'view' : 'other'));
+      return { finished: arrived, cancel() {} } as unknown as Animation;
+    };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, left: 0, top: 0, right: 1066, bottom: 700, width: 1066, height: 700 } as DOMRect);
+    try {
+      await visit();
+      hide();
+      // no frame has passed, and the menu is already on its way
+      expect(moved).toEqual(['app-menu']);
+      expect(menu().className).toContain('lg:-mr-');
+      await act(async () => arrive());
+      await waitFor(() => expect(menu().className).toContain('lg:invisible'));
+      expect(menu().className).not.toContain('transition-[margin');
+    } finally {
+      delete (Element.prototype as { animate?: unknown }).animate;
+      vi.restoreAllMocks();
+    }
+  });
+
   it('works when storage cannot be used', async () => {
     const read = Storage.prototype.getItem, write = Storage.prototype.setItem;
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key) {

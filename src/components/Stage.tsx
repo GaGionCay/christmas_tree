@@ -13,6 +13,8 @@ import { silhouetteOf } from '../lib/archetypes';
 import TreeFlat from './Tree2D';
 import type { Hover, SceneProps } from '../three/TreeScene';
 import { useStore } from '../store';
+import type { Slide } from './useMenuSlide';
+import { SIDEBAR } from '../lib/sidebar';
 import { boxNumber, wordsFor } from '../lib/gifts';
 import { probeWebgl } from '../lib/webgl';
 
@@ -30,7 +32,7 @@ export const webglAvailable = (() => {
   return probeWebgl();
 })();
 
-export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope' | 'cat' | 'onCat' | 'dog' | 'onDog' | 'play' | 'follow' | 'feed' | 'onFeed' | 'petting'> & { hold?: boolean }) {
+export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope' | 'cat' | 'onCat' | 'dog' | 'onDog' | 'play' | 'follow' | 'feed' | 'onFeed' | 'petting'> & { slide?: Slide }) {
   const { t, role, progress } = useStore();
   const [hover, setHover] = useState<Hover | null>(null);
   const [lost, setLost] = useState(false);
@@ -193,10 +195,11 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   const flatView = !webglAvailable || lost;
 
   return (
-    <div className={`absolute inset-0 ${props.hold ? 'holding' : ''}`}>
+    <div className={`absolute inset-0 ${props.slide ? 'holding' : ''}`}>
       {webglAvailable && !lost ? (
-        // held, it is as wide as the window and centred on the stage, so that the tree glides with it
-        <div className="absolute inset-y-0" style={props.hold ? { left: 'calc(50% - 50vw)', width: '100vw' } : { left: 0, right: 0 }}>
+        // while the menu moves it is as wide as the window and centred on the stage: see useMenuSlide
+        <div data-view-holder className="absolute inset-y-0" style={props.slide === 'waiting' ? { left: SIDEBAR, right: 0 }
+          : props.slide ? { left: 'calc(50% - 50vw)', width: '100vw' } : { left: 0, right: 0 }}>
         <Boundary fallback={flat}>
           <Suspense fallback={<p className="flex h-full items-center justify-center text-slate-400">✨ {t('Lighting the tree…', 'Đang thắp đèn…')}</p>}>
             <TreeScene {...full} />
@@ -207,7 +210,7 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
       {webglAvailable && !lost && !view.openMode && (dogShown || catShown) && (
         // between the two pets, just above the bar along the bottom; a phone has no room there between a
         // running dog and its bone, so there they stand up the right-hand side, under the header
-        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(4.75rem+var(--sab))] z-[5] flex justify-center gap-2 short:bottom-[calc(0.75rem+var(--sab))] max-sm:bottom-auto max-sm:left-auto max-sm:right-[calc(0.5rem+var(--sar))] max-sm:top-36 max-sm:flex-col">
+        <div data-glide className="pointer-events-none absolute inset-x-0 bottom-[calc(4.75rem+var(--sab))] z-[5] flex justify-center gap-2 short:bottom-[calc(0.75rem+var(--sab))] max-sm:bottom-auto max-sm:left-auto max-sm:right-[calc(0.5rem+var(--sar))] max-sm:top-36 max-sm:flex-col">
           {dogShown && (
             <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50" disabled={boneOut || !!feed.dog.bowl}
               onClick={() => hound.throwToy()} aria-label={t('Throw a bone', 'Ném xương')}>🦴 <span className="max-sm:sr-only">{t('Throw a bone', 'Ném xương')}</span></button>
