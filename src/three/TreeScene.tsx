@@ -19,14 +19,16 @@ import { lowPower, reducedMotion } from '../lib/motion';
 import { occasionLook } from '../lib/occasion';
 import { musicThemeOf } from '../services/audioEngine';
 import { buildBackdrop } from './backdrop';
-import { buildCat } from './cat';
-import type { CatBrain } from '../lib/cat';
+import { buildCat, catRadius } from './cat';
+import type { CatBrain, CatState } from '../lib/cat';
 import { PHONE_SPOT, SPOT } from '../lib/fetch';
 import { MID, PHONE, wideStage, type Play } from '../lib/play';
 import { buildToys } from './toys';
+import { buildBowls, eatFace } from './food';
+import type { Feeder } from '../lib/feeding';
 import { buildFootprints } from './footprints';
-import { buildDog } from './dog';
-import type { DogBrain } from '../lib/dog';
+import { buildDog, dogRadius } from './dog';
+import type { DogBrain, DogState } from '../lib/dog';
 import { clearBar, homeDistance, homeFov, refitCamera } from './camera';
 import { watchContext } from '../lib/webgl';
 
@@ -57,9 +59,13 @@ export interface SceneProps {
   /** The corgi, the same way. */
   dog?: DogBrain;
   play?: Play;
+  /** The pets' hunger and bowls. */
+  feed?: { cat: Feeder<CatState>; dog: Feeder<DogState> };
+  /** A pet's 🍽️ sign was tapped; only the flat view needs telling. */
+  onFeed?: (pet: 'cat' | 'dog') => void;
   onDog?: (x: number, y: number) => void;
   /** The speech bubble that stays over a pet's head, wherever the view takes it. */
-  follow?: { current: Partial<Record<'cat' | 'dog', HTMLElement | null>> };
+  follow?: { current: Partial<Record<'cat' | 'dog' | 'catAsk' | 'dogAsk', HTMLElement | null>> };
 }
 
 const HOME_Y = 3.7;
@@ -290,6 +296,10 @@ function Content(props: SceneProps) {
   const cat = useMemo(buildCat, []);
   const dog = useMemo(() => buildDog(lowPower()), []);
   const toys = useMemo(buildToys, []);
+  const bowls = useMemo(buildBowls, []);
+  useEffect(() => () => dispose(bowls.group), [bowls]);
+  // another season has other lamps, and so other shaders
+  useEffect(() => bowls.warm(), [bowls, tree.occasion]);
   const prints = useMemo(buildFootprints, []);
   useEffect(() => () => prints.dispose(), [prints]);
   // another theme, another ground: nothing is carried over
@@ -376,14 +386,20 @@ function Content(props: SceneProps) {
     const petSize = narrow ? 0.8 : 1;
     const width = radiusAt(shape, 0);
     // the two play together now and then, when both are there and have nothing on
-    if (props.cat && props.dog) props.play?.advance(delta, props.cat, props.dog, narrow ? PHONE : shaped < 1.1 ? MID : wideStage(shaped), !stillMotion);
+    // a meal, or a request for one, comes before any game
+    const feed = props.feed;
+    const wanted = !!feed && [feed.cat, feed.dog].some((f) => f.asking || f.bowl);
+    if (props.cat && props.dog) props.play?.advance(delta, props.cat, props.dog, narrow ? PHONE : shaped < 1.1 ? MID : wideStage(shaped), !stillMotion && !wanted);
     if (props.cat) {
       props.cat.still = stillMotion;
       props.cat.home = narrow ? 0.58 : shaped < 1.1 ? 1 : 1.55;
       props.cat.throwTo = narrow ? PHONE_SPOT : SPOT;
-      props.cat.advance(delta, props.dog?.playing);
+      feed?.cat.advance(delta, props.cat, { face: eatFace('cat', shaped >= 1.1), still: stillMotion });
+      // no lap while the other has its bowl out
+      props.cat.advance(delta, props.dog?.playing || !!feed?.dog.bowl);
       // after a toy, too, it goes over a dog that lies between rather than through it
-      props.cat.hurdle = props.dog && !props.cat.act && (narrow || props.cat.playing) ? props.dog.angle : null;
+      const passing = feed?.cat.stage === 'coming' || (!props.cat.act && (narrow || props.cat.playing || !!feed?.dog.bowl));
+      props.cat.hurdle = props.dog && passing ? props.dog.angle : null;
       cat.update(props.cat, time, delta, stillMotion, width, petSize);
     }
     if (props.dog) {
@@ -392,18 +408,23 @@ function Content(props: SceneProps) {
       props.dog.range = narrow ? 0.2 : 0.5;
       props.dog.throwTo = narrow ? PHONE_SPOT : SPOT;
       props.dog.holdsGround = narrow;
+      feed?.dog.advance(delta, props.dog, { face: eatFace('dog', shaped >= 1.1), still: stillMotion });
       props.dog.advance(delta, props.cat);
       dog.update(props.dog, time, delta, stillMotion, musicThemeOf(tree.occasion), width, petSize);
     }
     toys.update(props.dog, props.cat, camera.position, dog.mouth, width, petSize);
+    bowls.update('cat', props.cat && feed?.cat, props.cat?.home ?? 0, props.cat ? catRadius(props.cat.home, width) : 0, petSize, shaped >= 1.1);
+    bowls.update('dog', props.dog && feed?.dog, props.dog?.home ?? 0, props.dog ? dogRadius(props.dog.home, width) : 0, petSize, shaped >= 1.1);
+    bowls.warmUp();
     // only Noel lies under snow, and only where it is drawn: a video backdrop has none
     prints.update(delta, !tree.occasion && !video && !stillMotion, [props.cat && cat, props.dog && dog], petSize);
     if (!locked) {
       topper.rotation.y = Math.sin(time) * 0.35;
       topper.scale.setScalar(1 + Math.sin(time * 2.5) * 0.06);
     }
-    for (const who of ['cat', 'dog'] as const) {
-      const bubble = props.follow?.current[who];
+    for (const key of ['cat', 'dog', 'catAsk', 'dogAsk'] as const) {
+      const bubble = props.follow?.current[key];
+      const who = key.startsWith('cat') ? 'cat' : 'dog';
       if (!bubble) continue;
       camera.updateMatrixWorld();
       const model = who === 'cat' ? cat : dog, [x, y] = overHead(model);
@@ -528,6 +549,7 @@ function Content(props: SceneProps) {
       <primitive object={scenery.group} />
       <primitive object={lights.object} />
       <primitive object={toys.group} />
+      <primitive object={bowls.group} />
       <primitive object={prints.mesh} />
       {props.cat && <primitive object={cat.group} {...petEvents('cat', cat, props.onCat)} />}
       {props.dog && <primitive object={dog.group} {...petEvents('dog', dog, props.onDog)} />}

@@ -17,6 +17,8 @@ export interface Act<S extends string> {
   out: number;
   /** Turned this way, when the other pet is what it looks at. */
   face?: number;
+  /** At a bowl: the piece it goes for, from the bowl's middle. */
+  aim?: { x: number; z: number };
 }
 
 /** Steps through `[name, seconds]` pairs round and round, and counts down the answers to a tap or a new tree. */

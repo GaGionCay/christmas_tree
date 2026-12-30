@@ -1,8 +1,9 @@
 /** The corgi's behaviour, apart from how it is drawn, and how it keeps out of the cat's way. */
 import { createGame, SPOT, type Step } from './fetch';
+import { createFeeder } from './feeding';
 import { createTimers, petVisibility, type Act } from './pet';
 
-export type DogState = 'sit' | 'pant' | 'walk' | 'sniff' | 'lie' | 'wiggle' | 'gnaw' | 'duck' | 'roll';
+export type DogState = 'sit' | 'pant' | 'walk' | 'sniff' | 'lie' | 'wiggle' | 'gnaw' | 'duck' | 'roll' | 'beg' | 'eat' | 'lick';
 
 /** Where it rests, as an angle round the trunk (0 is the front): to the left, across from the cat. */
 export const DOG_HOME = -1.35;
@@ -74,6 +75,8 @@ export function createDog() {
     /** The bone it has been thrown, while the game lasts. */
     game,
     get playing() { return game.active; },
+    /** Gives up a walk it was on. */
+    settle() { if (clock.name === 'walk') clock.next(); },
     /** Where its toy lands, against `home`; see `SPOT`. */
     throwTo: SPOT,
     /** Says no while there is a bone already. */
@@ -107,5 +110,7 @@ export function createDog() {
   return dog;
 }
 export type DogBrain = ReturnType<typeof createDog>;
+
+export const createDogFeeder = (random?: () => number) => createFeeder<DogState>({ walk: 'walk', beg: 'beg', eat: 'eat', lick: 'lick', bite: 0.65, speed: 1 }, random);
 
 export const dogVisibility = petVisibility('merryconnect.v1.dog');

@@ -38,6 +38,11 @@ export const DOG_POSES: Record<DogState, Pose> = {
   roll: { ...STAND, y: 0.22, rumpY: 0.22, chestY: 0.22, headY: 0.42, headZ: 0.36, front: 0.35, hind: 0.95, tongue: 1, out: 0.08 },
   // lying, head down over what is between its paws
   gnaw: { ...STAND, y: 0.21, rumpY: 0.21, chestY: 0.21, headY: 0.38, headZ: 0.4, nod: 0.3, front: 1, hind: 1, out: 0.12 },
+  // sitting up and looking at whoever holds the food
+  beg: { ...SIT, headY: 0.76, nod: -0.35, tongue: 1 },
+  // standing, head right down in the bowl
+  eat: { ...STAND, lean: 0.14, chestY: 0.28, headY: 0.25, headZ: 0.47, nod: 0.75 },
+  lick: { ...SIT, nod: -0.05, tongue: 1 },
 };
 /** How far from the trunk it keeps at that angle: a little closer in at the front. */
 export const dogRadius = (angle: number, width: number) => Math.max(RADIUS, width + 0.75) - 0.22 * Math.max(0, Math.cos(angle)) ** 2;
@@ -251,6 +256,8 @@ export function buildDog(thin = false) {
 
   const now: Pose = { ...SIT };
   let facing = 0.45, rolled = 0, aloof = 0, first = true;
+  /** How far it is bent to its bowl, and where the last bite had its mouth. */
+  let atBowl = 0, bite = { dip: 0, x: 0, z: 0 };
   /** `width` is how wide the lowest branches reach; `size` shrinks it on phones. */
   const update = (brain: DogBrain, time: number, delta: number, still: boolean, theme: 'noel' | 'tet' = 'noel', width = 0, size = 1) => {
     group.scale.setScalar(DOG_SCALE * size);
@@ -300,7 +307,7 @@ export function buildDog(thin = false) {
     // breathing swells it about its own middle
     torso.scale.set(1, breathe, 1);
     torso.position.y = now.y * (1 - breathe) + bob;
-    const shape = state === 'sit' || state === 'pant' ? 0 : state === 'lie' || state === 'gnaw' || state === 'duck' || state === 'roll' ? 1 : state === 'sniff' ? 2 : -1;
+    const shape = state === 'sit' || state === 'pant' || state === 'beg' || state === 'lick' ? 0 : state === 'lie' || state === 'gnaw' || state === 'duck' || state === 'roll' ? 1 : state === 'sniff' || state === 'eat' ? 2 : -1;
     torso.children.forEach((child) => {
       const morph = (child as THREE.Mesh).morphTargetInfluences!;
       for (let i = 0; i < 3; i++) morph[i] += ((i === shape ? 1 : 0) - morph[i]) * k;
@@ -313,15 +320,27 @@ export function buildDog(thin = false) {
     const sniffing = state === 'sniff' ? Math.sin(t * 10) : 0;
     head.position.set(sniffing * 0.012, now.headY + bob + sniffing * 0.006, now.headZ);
     head.rotation.set(now.nod + chew * 0.05, sniffing * 0.12 + (state === 'pant' ? Math.sin(t * 0.7) * 0.15 : 0), chew * 0.09);
+    // at the bowl its head comes down with each bite, on the very piece it takes
+    // eased in and out, so that the head never jumps as a meal begins or ends
+    const eating = state === 'eat';
+    if (eating) bite = { dip: brain.act!.t, ...brain.act!.aim! };
+    atBowl = still || first ? Number(eating) : atBowl + (Number(eating) - atBowl) * k;
+    head.position.x += (bite.x / DOG_SCALE) * atBowl;
+    head.position.y += (1 - bite.dip) * 0.09 * atBowl;
+    head.position.z += (bite.z / DOG_SCALE) * atBowl;
+    // an eager little bounce while it asks
+    if (state === 'beg') head.position.y += Math.abs(Math.sin(t * 6)) * 0.035;
     // now and then it blinks
     const shut = !still && time % 3.7 < 0.13;
     for (const eye of eyes) eye.scale.y = shut ? 0.12 : 1;
-    jaw.rotation.x = now.tongue * (0.3 + panting * 0.06) + Math.max(0, chew) * 0.25;
+    jaw.rotation.x = now.tongue * (0.3 + panting * 0.06) + Math.max(0, chew) * 0.25 + (1 - bite.dip) * 0.3 * atBowl;
     jaw.position.y = -0.098 - now.tongue * 0.016;
     tongue.visible = now.tongue > 0.3;
     tongue.position.set(0, -0.1 - now.tongue * 0.012 + panting * 0.004, 0.185 + now.tongue * 0.018 + panting * 0.006);
     tongue.scale.set(0.85, 0.32, 1.45);
     tongue.rotation.x = 0.35;
+    // round the lips after a meal
+    if (state === 'lick') tongue.position.x = Math.sin(t * 7) * 0.035;
     const perk = brain.poked > 0 ? Math.sin(t * 24) * 0.12 : 0;
     ears.forEach((ear, i) => { ear.rotation.z = (i ? -1 : 1) * 0.3 + (i ? perk : -perk); });
 

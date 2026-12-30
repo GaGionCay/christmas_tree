@@ -1,0 +1,211 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { MENU } from '../data/food';
+import { buildCat, catRadius, CAT_SCALE } from '../three/cat';
+import { buildDog, dogRadius, DOG_SCALE } from '../three/dog';
+import { BOWL_RADIUS, bowlSpot, buildBowls, eatFace } from '../three/food';
+import { createCat, createCatFeeder } from './cat';
+import { createDog, createDogFeeder } from './dog';
+import { ASK_GAP, ASK_SECONDS, FIRST_ASK, FIRST_ASK_SECONDS, PILE } from './feeding';
+
+const food = { kind: 'hat' as const, ...MENU.cat[0].brands[0] };
+const TICK = 0.05;
+/** A cat and its feeder, living together for so long. */
+const home = (random = () => 0) => {
+  const cat = createCat(), feeder = createCatFeeder(random);
+  const live = (seconds: number, each?: () => void) => {
+    for (let i = 0; i < Math.round(seconds / TICK); i++) {
+      feeder.advance(TICK, cat, { face: 1.7 });
+      cat.advance(TICK);
+      each?.();
+    }
+  };
+  const until = (done: () => boolean) => { let i = 0; while (!done() && i++ < 20000) live(TICK); expect(i, String(done)).toBeLessThan(20000); };
+  return { cat, feeder, live, until };
+};
+
+describe('when a pet asks to be fed', () => {
+  it('first asks after half a minute, for longer than later, and then only now and then', () => {
+    const { feeder, live } = home();
+    live(FIRST_ASK - 1);
+    expect(feeder.asking).toBe(false);
+    live(1.1);
+    expect([feeder.asking, feeder.first]).toEqual([true, true]);
+    live(FIRST_ASK_SECONDS);
+    expect(feeder.asking).toBe(false);
+    live(ASK_GAP[0] - FIRST_ASK_SECONDS + 0.5);
+    expect([feeder.asking, feeder.first]).toEqual([true, false]);
+    live(ASK_SECONDS);
+    expect(feeder.asking).toBe(false);
+  });
+
+  it('gives each pet its own wait', () => {
+    const quick = home(() => 0), slow = home(() => 0.999);
+    for (const pet of [quick, slow]) pet.live(FIRST_ASK + FIRST_ASK_SECONDS + 1);
+    for (const pet of [quick, slow]) pet.live(ASK_GAP[0] - FIRST_ASK_SECONDS);
+    expect([quick.feeder.asking, slow.feeder.asking]).toEqual([true, false]);
+  });
+
+  it('begs, then goes back to its own life when nobody answers', () => {
+    const { cat, feeder, live, until } = home();
+    until(() => cat.state === 'beg');
+    expect(feeder.asking).toBe(true);
+    live(FIRST_ASK_SECONDS + 0.2);
+    expect([cat.act, cat.state === 'beg']).toEqual([null, false]);
+  });
+
+  it('tells whoever is listening as the sign comes and goes', () => {
+    const { feeder, live } = home();
+    let told = 0;
+    feeder.subscribe(() => told++);
+    live(FIRST_ASK + FIRST_ASK_SECONDS + 1);
+    expect(told).toBe(2);
+  });
+});
+
+describe('a meal', () => {
+  it('goes a piece at a time, only as each bite lands', () => {
+    const { cat, feeder, live, until } = home();
+    expect(feeder.serve(food)).toBe(true);
+    expect(feeder.serve(food)).toBe(false);
+    until(() => cat.state === 'eat');
+    expect(feeder.bowl!.left).toBe(PILE.length);
+    let left = PILE.length;
+    until(() => {
+      live(TICK);
+      const now = feeder.bowl!.left;
+      if (now === left) return false;
+      // one at a time, with the mouth right down
+      expect(left - now).toBe(1);
+      expect(cat.act!.t).toBeGreaterThan(0.95);
+      left = now;
+      return !now;
+    });
+    until(() => cat.state === 'lick');
+    until(() => feeder.opacity < 0.5);
+    until(() => !feeder.bowl);
+    expect(cat.act).toBeNull();
+  });
+
+  it('keeps what is left when the pet is interrupted', () => {
+    const { cat, feeder, live, until } = home();
+    feeder.serve(food);
+    until(() => feeder.bowl!.left === PILE.length - 4);
+    cat.poke();
+    live(1.5);
+    expect([cat.state === 'eat', feeder.bowl!.left]).toEqual([false, PILE.length - 4]);
+    until(() => cat.state === 'eat');
+    expect(feeder.bowl!.left).toBe(PILE.length - 4);
+    until(() => !feeder.bowl);
+  });
+
+  it('is come home for from half way round the tree, without a jump', () => {
+    const { cat, feeder, live, until } = home();
+    until(() => cat.state === 'orbit_tree' && Math.abs(Math.atan2(Math.sin(cat.angle - cat.home), Math.cos(cat.angle - cat.home))) > 2);
+    feeder.serve(food);
+    let last = cat.angle;
+    live(4, () => {
+      expect(Math.abs(Math.atan2(Math.sin(cat.angle - last), Math.cos(cat.angle - last)))).toBeLessThan(0.1);
+      last = cat.angle;
+    });
+    until(() => cat.state === 'eat');
+    until(() => !feeder.bowl);
+    expect(cat.angle).toBe(cat.home);
+  });
+
+  it('is simply eaten with the head held down when motion is reduced', () => {
+    const { cat, feeder } = home();
+    cat.still = true;
+    feeder.serve(food);
+    for (let i = 0; i < 100; i++) {
+      feeder.advance(TICK, cat, { face: 1.7, still: true });
+      cat.advance(TICK);
+      expect([cat.state, cat.act!.t, cat.angle]).toEqual(['eat', 1, cat.home]);
+    }
+    expect(feeder.bowl!.left).toBeLessThan(PILE.length);
+  });
+
+  it('ends a game with a toy', () => {
+    const { cat, feeder, live } = home();
+    cat.throwToy();
+    feeder.serve(food);
+    live(0.1);
+    expect(cat.playing).toBe(false);
+  });
+});
+
+describe('the bowls', () => {
+  it('lie where each mouth comes down, piece by piece', () => {
+    const pets = [
+      { id: 'cat' as const, model: buildCat(), brain: createCat(), feeder: createCatFeeder(), r: catRadius(1.55, 0) },
+      { id: 'dog' as const, model: buildDog(true), brain: createDog(), feeder: createDogFeeder(), r: dogRadius(-1.35, 0) },
+    ];
+    const bowls = buildBowls();
+    for (const { id, model, brain, feeder, r } of pets) {
+      brain.home = id === 'cat' ? 1.55 : -1.35;
+      feeder.serve(food);
+      let left = PILE.length, bites = 0;
+      for (let i = 0; i < 2000 && feeder.bowl; i++) {
+        feeder.advance(TICK, brain as never, { face: eatFace(id, true) });
+        brain.advance(TICK);
+        if (id === 'cat') (model as ReturnType<typeof buildCat>).update(brain as ReturnType<typeof createCat>, i * TICK, 1, false, 0, 1);
+        else (model as ReturnType<typeof buildDog>).update(brain as ReturnType<typeof createDog>, i * TICK, 1, false, 'noel', 0, 1);
+        const now = feeder.bowl?.left ?? 0;
+        if (now === left) continue;
+        left = now;
+        bites++;
+        bowls.update(id, feeder, brain.home, r, 1, true);
+        const dish = bowls.group.getObjectByName(`${id}-bowl`)!;
+        dish.updateWorldMatrix(true, false);
+        const piece = dish.localToWorld(new THREE.Vector3(PILE[now].x, PILE[now].y, PILE[now].z));
+        expect(model.mouth(new THREE.Vector3()).distanceTo(piece), `${id}, piece ${now}`).toBeLessThan(0.06);
+      }
+      expect(bites).toBe(PILE.length);
+    }
+  });
+
+  it('are eaten from without a jerk, the head gliding from piece to piece', () => {
+    for (const id of ['cat', 'dog'] as const) {
+      const cat = createCat(), dog = createDog();
+      const brain = id === 'cat' ? cat : dog, feeder = id === 'cat' ? createCatFeeder() : createDogFeeder();
+      const model = id === 'cat' ? buildCat() : buildDog(true);
+      feeder.serve(food);
+      let last: THREE.Vector3 | null = null, worst = 0;
+      for (let i = 0, after = 0; after < 60 && i < 3000; i++) {
+        feeder.advance(1 / 60, brain as never, { face: eatFace(id, true) });
+        brain.advance(1 / 60);
+        if (!feeder.bowl) after++;
+        if (id === 'cat') (model as ReturnType<typeof buildCat>).update(cat, i / 60, 1 / 60, false, 0, 1);
+        else (model as ReturnType<typeof buildDog>).update(dog, i / 60, 1 / 60, false, 'noel', 0, 1);
+        const at = model.mouth(new THREE.Vector3());
+        // getting down to the bowl and up from it are changes of pose like any other
+        if (last && i > 90 && feeder.stage === 'eating') worst = Math.max(worst, at.distanceTo(last));
+        last = at;
+      }
+      expect(worst, id).toBeLessThan(0.04);
+    }
+  });
+
+  it('have their shaders made before the first one is wanted', () => {
+    const bowls = buildBowls();
+    bowls.warmUp();
+    const dishes = ['cat-bowl', 'dog-bowl'].map((n) => bowls.group.getObjectByName(n)!);
+    expect(dishes.map((d) => [d.visible, d.scale.x < 0.001])).toEqual([[true, true], [true, true]]);
+  });
+
+  it('stand clear of the tree, its gifts and the other pet on every width of screen', () => {
+    // [home angle, size] as the scene has them for a phone, a tablet and a wide screen
+    for (const [catHome, dogHome, size, wide] of [[0.58, -0.45, 0.8, false], [1, -0.95, 1, false], [1.55, -1.35, 1, true]] as const) {
+      const spot = (id: 'cat' | 'dog', at: number, r: number) => bowlSpot(id, at, r, size, eatFace(id, wide), new THREE.Vector3()).setY(0);
+      const catR = catRadius(catHome, 0), dogR = dogRadius(dogHome, 0);
+      const cat = spot('cat', catHome, catR), dog = spot('dog', dogHome, dogR);
+      // gifts stand within 1.75 of the trunk
+      for (const bowl of [cat, dog]) expect(bowl.length() - BOWL_RADIUS * size).toBeGreaterThan(1.75);
+      expect(cat.distanceTo(dog)).toBeGreaterThan(BOWL_RADIUS * 2 * size);
+      const body = (at: number, r: number) => new THREE.Vector3(Math.sin(at) * r, 0, Math.cos(at) * r);
+      expect(cat.distanceTo(body(dogHome, dogR))).toBeGreaterThan(BOWL_RADIUS * size + 0.25 * DOG_SCALE * size);
+      expect(dog.distanceTo(body(catHome, catR))).toBeGreaterThan(BOWL_RADIUS * size + 0.2 * CAT_SCALE * size);
+    }
+  });
+});

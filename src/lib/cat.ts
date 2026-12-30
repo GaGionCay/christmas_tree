@@ -1,11 +1,12 @@
 /** The cat's behaviour, apart from how it is drawn: the 3D scene and the flat view share it. */
 import type { MusicTheme } from '../services/audioEngine';
 import { createGame, SPOT, type Step } from './fetch';
+import { createFeeder } from './feeding';
 import { createTimers, petVisibility, type Act } from './pet';
 
 export { POKE_SECONDS, EXCITED_SECONDS } from './pet';
 
-export type CatState = 'sit' | 'orbit_tree' | 'groom_lick' | 'face_wash' | 'curled_sleep' | 'warm_loaf_rest' | 'excited_look_up' | 'stalk' | 'pounce' | 'bat';
+export type CatState = 'sit' | 'orbit_tree' | 'groom_lick' | 'face_wash' | 'curled_sleep' | 'warm_loaf_rest' | 'excited_look_up' | 'stalk' | 'pounce' | 'bat' | 'beg' | 'eat' | 'lick';
 
 /** Where it sits, as an angle round the trunk (0 is the front): to the right, clear of the boxes. */
 export const CAT_HOME = 1.7;
@@ -83,6 +84,8 @@ export function createCat() {
     /** The yarn it has been thrown, while the game lasts. */
     game,
     get playing() { return game.active; },
+    /** Gives up a lap it was on. */
+    settle() { if (clock.name === 'orbit_tree') clock.next(); },
     /** Where its toy lands, against `home`; see `SPOT`. */
     throwTo: SPOT,
     /** Says no while there is yarn already. */
@@ -111,5 +114,7 @@ export function createCat() {
   return cat;
 }
 export type CatBrain = ReturnType<typeof createCat>;
+
+export const createCatFeeder = (random?: () => number) => createFeeder<CatState>({ walk: 'orbit_tree', beg: 'beg', eat: 'eat', lick: 'lick', bite: 0.9, speed: 1.7 }, random);
 
 export const catVisibility = petVisibility('merryconnect.v1.cat');

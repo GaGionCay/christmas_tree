@@ -34,6 +34,11 @@ export const CAT_POSES: Record<CatState, Pose> = {
   stalk: { ...SIT, lean: 0.06, y: 0.25, length: 1.55, headY: 0.4, headZ: 0.47, legs: 0.68, tailLift: 0.05, tailCurl: 0.1 },
   pounce: { ...SIT, lean: -0.3, y: 0.4, length: 1.6, headY: 0.62, headZ: 0.46, tailLift: 1.2, tailCurl: 0.2 },
   bat: { ...SIT, lean: 0.12, y: 0.29, length: 1.5, headY: 0.43, headZ: 0.45, nod: 0.3, legs: 0.82, tailLift: 0.9, tailCurl: 0.5 },
+  // sitting up, chin raised, a paw asking
+  beg: { ...SIT, headY: 0.76, nod: -0.35, tilt: 0.28, paws: 0.5, tailLift: 0.9, tailCurl: 0.6 },
+  // crouched with its mouth down in the bowl
+  eat: { ...SIT, lean: 0.14, y: 0.22, length: 1.4, headY: 0.154, headZ: 0.45, nod: 0.6, legs: 0.5, tailLift: 0.25, tailCurl: 0.8, eyes: 0.7 },
+  lick: { ...SIT, nod: -0.05, eyes: 0.35 },
 };
 /** How far from the trunk it keeps at that angle: a little closer in at the front, to stay above the bar along the bottom of the screen. */
 export const catRadius = (angle: number, width: number) => Math.max(RADIUS, width + 0.75) - 0.35 * Math.max(0, Math.cos(angle)) ** 2;
@@ -312,6 +317,8 @@ export function buildCat() {
 
   const now: Pose = { ...SIT };
   let facing = 0, aloof = 0, first = true;
+  /** How far it is bent to its bowl, and where the last bite had its mouth. */
+  let atBowl = 0, bite = { dip: 0, x: 0, z: 0 };
   /** `width` is how wide the lowest branches reach, for the wider trees; `size` shrinks it on phones. */
   const update = (brain: CatBrain, time: number, delta: number, still: boolean, width = 0, size = 1) => {
     group.scale.setScalar(CAT_SCALE * size);
@@ -353,15 +360,28 @@ export function buildCat() {
     const washing = now.paws * Math.sin(t * 5);
     head.position.set(now.headX, now.headY + licking * 0.02 + walkBob(walking, t), now.headZ);
     head.rotation.set(now.nod + licking * 0.12 + washing * 0.1, now.turn, now.tilt);
+    // at the bowl its head comes down with each bite, on the very piece it takes
+    // eased in and out, so that the head never jumps as a meal begins or ends
+    const eating = state === 'eat', dip = eating ? brain.act!.t : 0;
+    if (eating) bite = { dip, ...brain.act!.aim! };
+    atBowl = still || first ? Number(eating) : atBowl + (Number(eating) - atBowl) * k;
+    head.position.x += (bite.x / CAT_SCALE) * atBowl;
+    head.position.y += (1 - bite.dip) * 0.09 * atBowl;
+    head.position.z += (bite.z / CAT_SCALE) * atBowl;
     // the collar stays on the chest, under the chin, and flattens as the cat curls up
-    ruff.position.set(head.position.x * 0.5, head.position.y - 0.19, head.position.z * 0.7);
+    // held clear of the bowl while it eats
+    ruff.position.set(head.position.x * 0.5, THREE.MathUtils.lerp(head.position.y - 0.19, 0.14, atBowl), head.position.z * (0.7 - 0.25 * atBowl));
     ruff.scale.setScalar(0.65 + 0.35 * now.legs);
     const sitting = THREE.MathUtils.clamp(-now.lean / 0.75, 0, 1);
     haunches.forEach((hip, i) => {
       hip.position.set((i ? 1 : -1) * 0.13, now.y - 0.14, -0.12);
       hip.scale.setScalar(0.6 + 0.4 * sitting);
     });
-    tongue.visible = state === 'groom_lick' && licking > 0;
+    const lips = state === 'lick' ? Math.sin(t * 7) : 0;
+    tongue.visible = (state === 'groom_lick' && licking > 0) || state === 'lick' || dip > 0.6;
+    // round the lips after a meal
+    tongue.position.x = lips * 0.022;
+    tongue.position.y = chin.y - 0.004 + Math.abs(lips) * 0.012;
     for (const eye of eyes) eye.scale.y = EYES * Math.max(0.1, now.eyes);
     const twitch = brain.poked > 0 || state === 'excited_look_up' ? Math.sin(t * 28) * 0.25 : 0;
     ears.forEach((ear, i) => { ear.rotation.z = (i ? -1 : 1) * 0.42 + (i ? twitch : 0); });
@@ -413,5 +433,8 @@ export function buildCat() {
     }),
   });
 
-  return { group, update, rim, above, gait };
+  /** Where its mouth is, in the scene. */
+  const mouthAt = (out: THREE.Vector3) => { group.updateWorldMatrix(true, true); return head.localToWorld(out.set(0, -0.066, 0.135)); };
+
+  return { group, update, rim, above, gait, mouth: mouthAt };
 }

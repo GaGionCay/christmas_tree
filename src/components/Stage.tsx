@@ -1,7 +1,9 @@
 import { Component, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { catVisibility, CAT_NAME, createCat } from '../lib/cat';
+import { catVisibility, CAT_NAME, createCat, createCatFeeder } from '../lib/cat';
 import { dogSays } from '../services/dogVoice';
-import { createDog, dogVisibility } from '../lib/dog';
+import { createDog, createDogFeeder, dogVisibility } from '../lib/dog';
+import FeedMenu, { FEED_TITLE, HUNGRY } from './FeedMenu';
+import type { PetId } from '../data/food';
 import { createPlay } from '../lib/play';
 import { catSays } from '../services/catVoice';
 import { musicThemeOf } from '../services/audioEngine';
@@ -26,7 +28,7 @@ export const webglAvailable = (() => {
   return probeWebgl();
 })();
 
-export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope' | 'cat' | 'onCat' | 'dog' | 'onDog' | 'play' | 'follow'>) {
+export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'openedGifts' | 'scope' | 'cat' | 'onCat' | 'dog' | 'onDog' | 'play' | 'follow' | 'feed' | 'onFeed'>) {
   const { t, role, progress } = useStore();
   const [hover, setHover] = useState<Hover | null>(null);
   const [lost, setLost] = useState(false);
@@ -54,11 +56,15 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
   const yarnOut = useSyncExternalStore(brain.game.subscribe, () => brain.playing);
   const boneOut = useSyncExternalStore(hound.game.subscribe, () => hound.playing);
   const [romp] = useState(createPlay);
+  const [feed] = useState(() => ({ cat: createCatFeeder(), dog: createDogFeeder() }));
+  const catMeal = useSyncExternalStore(feed.cat.subscribe, feed.cat.snapshot);
+  const dogMeal = useSyncExternalStore(feed.dog.subscribe, feed.dog.snapshot);
+  const [menu, setMenu] = useState<PetId | null>(null);
   // a game needs both of them
   useEffect(() => { if (!catShown || !dogShown) romp.stop(brain, hound); }, [romp, brain, hound, catShown, dogShown]);
   const [bubble, setBubble] = useState<{ text: string; x?: number; y?: number; who?: 'cat' | 'dog' } | null>(null);
   // the 3D view moves what is said over a pet, and the cat's name, along with it
-  const follow = useRef<Partial<Record<'cat' | 'dog', HTMLElement | null>>>({});
+  const follow = useRef<Partial<Record<'cat' | 'dog' | 'catAsk' | 'dogAsk', HTMLElement | null>>>({});
   useEffect(() => {
     if (!bubble) return;
     const gone = setTimeout(() => setBubble(null), 2600);
@@ -86,7 +92,7 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
     dogSays(sound);
     setBubble({ x, y, who: 'dog', text: sound === 'woof' ? t('🐶 Woof woof! 💕', '🐶 Gâu gâu! 💕') : t('🐶 Hehe, more please! 🐾', '🐶 Hehe, thích quá! 🐾') });
   };
-  const full: SceneProps = { ...props, cat: catShown ? brain : undefined, onCat: petCat, dog: dogShown ? hound : undefined, onDog: petDog, play: romp, follow, openedGifts: progress.gifts ?? [], scope: `${role}:${props.tree.id}`, view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };
+  const full: SceneProps = { ...props, cat: catShown ? brain : undefined, onCat: petCat, dog: dogShown ? hound : undefined, onDog: petDog, play: romp, follow, feed, onFeed: setMenu, openedGifts: progress.gifts ?? [], scope: `${role}:${props.tree.id}`, view: { ...view, hoverId: hover?.id ?? null }, onHover: setHover, onLost: () => setLost(true) };
   const flat = <TreeFlat {...full} />;
 
   const card = hover && tree.cards.find((c) => c.id === hover.id);
@@ -116,6 +122,14 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
         : t(`🔒 Open ${remaining} more card(s) to unlock`, `🔒 Còn ${remaining} thiệp nữa để mở khóa`);
   }
 
+  const pets = ([
+    { id: 'dog', shown: dogShown, feeder: feed.dog, face: '🐶' },
+    { id: 'cat', shown: catShown, feeder: feed.cat, face: '🐱' },
+  ] as const).filter((p) => p.shown);
+  // these two are only read so that a change in either draws them again
+  void catMeal; void dogMeal;
+  const flatView = !webglAvailable || lost;
+
   return (
     <div className="absolute inset-0">
       {webglAvailable && !lost ? (
@@ -130,16 +144,45 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
         // running dog and its bone, so there they stand up the right-hand side, under the header
         <div className="pointer-events-none absolute inset-x-0 bottom-[calc(4.75rem+var(--sab))] z-[5] flex justify-center gap-2 short:bottom-[calc(0.75rem+var(--sab))] max-sm:bottom-auto max-sm:left-auto max-sm:right-[calc(0.5rem+var(--sar))] max-sm:top-36 max-sm:flex-col">
           {dogShown && (
-            <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50" disabled={boneOut}
+            <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50" disabled={boneOut || !!feed.dog.bowl}
               onClick={() => hound.throwToy()} aria-label={t('Throw a bone', 'Ném xương')}>🦴 <span className="max-sm:sr-only">{t('Throw a bone', 'Ném xương')}</span></button>
           )}
           {catShown && (
-            <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50" disabled={yarnOut}
+            <button type="button" className="btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50" disabled={yarnOut || !!feed.cat.bowl}
               onClick={() => brain.throwToy()} aria-label={t('Throw yarn', 'Ném cuộn len cho Nhím')}>🧶 <span className="max-sm:sr-only">{t('Throw yarn', 'Ném cuộn len cho Nhím')}</span></button>
           )}
         </div>
       )}
-      {catShown && (bubble?.who === 'cat' || hover?.id === 'cat') && (
+      {!view.openMode && pets.length > 0 && (
+        // up the right-hand side, clear of the pets and their bowls; on a phone under the toys' buttons
+        <div className="pointer-events-none absolute right-[calc(0.5rem+var(--sar))] top-36 z-[5] flex flex-col items-end gap-2 max-sm:top-60 short:top-24">
+          {pets.map(({ id, feeder, face }) => (
+            <button key={id} type="button" disabled={!!feeder.bowl} onClick={() => setMenu(id)} aria-label={FEED_TITLE[id]} title={FEED_TITLE[id]}
+              className={`btn glass pointer-events-auto !bg-slate-900/55 text-xs disabled:opacity-50 ${feeder.asking ? 'hungry' : ''}`}>
+              {face}🍽️ <span className="max-sm:sr-only">{FEED_TITLE[id]}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {!flatView && !view.openMode && pets.map(({ id, feeder }) => feeder.asking && !(bubble?.who === id) && (
+        // the 3D view keeps it over the pet's head
+        <button key={id} type="button" data-testid={`${id}-hungry`} ref={(el) => { follow.current[`${id}Ask`] = el; }} onClick={() => setMenu(id)}
+          className={`glass hungry absolute z-20 flex w-max -translate-x-1/2 -translate-y-full cursor-pointer flex-col items-center rounded-2xl !border-amber-300 px-3 py-1.5 ${feeder.first ? 'text-sm' : 'text-xs'}`}
+          style={{ left: id === 'cat' ? '75%' : '25%', top: '60%' }}>
+          <span className={feeder.first ? 'text-3xl' : 'text-xl'} aria-hidden>🍽️</span>
+          <span role="status" className="font-semibold text-amber-200">{HUNGRY[id]}</span>
+          {feeder.first && <span className="text-[11px]">Chạm để cho ăn</span>}
+        </button>
+      ))}
+      {menu && !view.openMode && (menu === 'cat' ? catShown : dogShown) && (
+        <FeedMenu pet={menu} onClose={() => setMenu(null)} onPick={(food) => {
+          // the games stop for a meal
+          romp.stop(brain, hound);
+          feed[menu].serve(food);
+          setMenu(null);
+        }} />
+      )}
+      {catShown && (bubble?.who === 'cat' || (hover?.id === 'cat' && !feed.cat.asking)) && (
         // one stack, so that what is said or hinted stays above the name and never over it
         <div ref={(el) => { follow.current.cat = el; }} className="pointer-events-none absolute z-20 flex w-max -translate-x-1/2 -translate-y-full flex-col items-center gap-1"
           style={bubble?.who === 'cat' ? { left: bubble.x, top: bubble.y! - 40 } : { left: hover!.x, top: hover!.y - 10 }}>

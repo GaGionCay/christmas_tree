@@ -1971,3 +1971,30 @@ describe('a prompt for another theme, and the cat', () => {
     fireEvent.click(screen.getByLabelText(/Chó cạnh cây/));
   });
 });
+
+describe('feeding the pets', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('shows the hunger sign, offers Vietnamese food and lets the pet eat it up', async () => {
+    markGuideSeen();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    await visit();
+    const wait = (seconds: number) => act(async () => { vi.advanceTimersByTime(seconds * 1000); });
+    expect(screen.queryByTestId('cat-hungry')).toBeNull();
+    await wait(31);
+    fireEvent.click(screen.getByTestId('cat-hungry'));
+    const menu = screen.getByRole('dialog', { name: 'Cho Nhím ăn' });
+    expect(within(menu).getAllByRole('button').map((b) => b.textContent)).toEqual(['✕', 'Catsrang', "Cat's Eye", 'Whiskas']);
+    fireEvent.click(within(menu).getByRole('button', { name: 'Whiskas' }));
+    expect(screen.queryByTestId('cat-hungry')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Cho Nhím ăn' })).toHaveProperty('disabled', true);
+    await wait(5);
+    expect(Number(screen.getByTestId('cat-bowl').dataset.left)).toBeLessThan(18);
+    await wait(30);
+    expect(screen.queryByTestId('cat-bowl')).toBeNull();
+    // the dog has its own button and its own food
+    fireEvent.click(screen.getByRole('button', { name: 'Cho cún ăn' }));
+    expect(within(screen.getByRole('dialog', { name: 'Cho cún ăn' })).getAllByRole('button').map((b) => b.textContent))
+      .toEqual(['✕', 'Royal Canin', 'SmartHeart', 'Ganador', 'Zenith']);
+  });
+});
