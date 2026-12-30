@@ -292,7 +292,10 @@ export default function Stage(props: Omit<SceneProps, 'onHover' | 'onLost' | 'op
       </div>
       {watching ? (
         <>
-          <button type="button" className="btn btn-gold absolute left-1/2 top-3 z-20 min-h-12 -translate-x-1/2 px-8 text-base font-bold shadow-lg" onClick={() => props.onWatch?.(null)}>
+          {/* on a phone the top is where a pet's sign goes, above its head: the way out is down beside the pet buttons */}
+          <button type="button" className={`btn btn-gold absolute z-20 min-h-12 text-base font-bold shadow-lg ${phone
+            ? 'bottom-[calc(0.75rem+var(--sab))] left-[calc(0.5rem+var(--sal))] px-5'
+            : 'left-1/2 top-3 -translate-x-1/2 px-8'}`} onClick={() => props.onWatch?.(null)}>
             ✕ {t('Exit', 'Thoát')}
           </button>
           {/* in one row along the bottom, below the pet */}
